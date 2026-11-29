@@ -660,6 +660,33 @@ index 1c8033b..9c9ecce 100644
  				msg("The %s was really a monster!", o_name);
  
  			/* Clear the mimicry */
+diff --git a/src/obj-desc.c b/src/obj-desc.c
+--- a/src/obj-desc.c
++++ b/src/obj-desc.c
+@@ -630,10 +630,10 @@ size_t object_desc(char *buf, size_t max, const struct object *obj,
+ 				ignore_item_ok(p, obj) ? " {ignore}" : "");
+ 
+ 	/* Egos and kinds whose name we know are seen */
+-	if (obj->known->ego && !spoil)
++	if (obj->known->ego && !spoil && !(mode & ODESC_NO_SEEN))
+ 		obj->ego->everseen = true;
+ 
+-	if (object_flavor_is_aware(obj) && !spoil)
++	if (object_flavor_is_aware(obj) && !spoil && !(mode & ODESC_NO_SEEN))
+ 		obj->kind->everseen = true;
+ 
+ 	/** Construct the name **/
+diff --git a/src/obj-desc.h b/src/obj-desc.h
+--- a/src/obj-desc.h
++++ b/src/obj-desc.h
+@@ -39,6 +39,7 @@ enum {
+ 	ODESC_CAPITAL = 0x80,	/*!< Capitalise object name */
+ 	ODESC_TERSE = 0x100,  	/*!< Make terse names */
+ 	ODESC_NOEGO = 0x200,  	/*!< Don't show ego names */
++	ODESC_NO_SEEN = 0x800,
+ 	ODESC_ALTNUM = 0x400	/*!< Use the high 16 bits of mode rather
+ 					than obj->number as the number
+ 					of objects; not fully compatible
 diff --git a/src/obj-knowledge.c b/src/obj-knowledge.c
 index f87027f..7f57080 100644
 --- a/src/obj-knowledge.c
