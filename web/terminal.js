@@ -478,20 +478,19 @@ function canLookAtDiscoveries() {
 }
 
 function lookAtDiscovery(index) {
-    if (!canLookAtDiscoveries() || !currentDiscoveries()?.finds[index]) return false;
+    if (!canLookAtDiscoveries() || !currentDiscoveries()?.finds[index]) return;
     const opening = discoveryIndex === undefined;
     discoveryIndex = index;
     keyboardOpen = false;
     updateControls();
     draw();
     if (opening) discoveryBack.focus({ preventScroll: true });
-    return true;
 }
 
 function lookAtDiscoveryCell(cell) {
     const finds = currentDiscoveries()?.finds;
     const index = finds?.findIndex(find => find.cell === cell) ?? -1;
-    return index >= 0 && lookAtDiscovery(index);
+    if (index >= 0) lookAtDiscovery(index);
 }
 
 function stepDiscovery(delta) {
@@ -3764,8 +3763,10 @@ for (const view of [views.map, views.target]) {
         const cellX = left + column;
         const cellY = top + row;
         if (view === views.map && !containsCell(view.region, { x: cellX, y: cellY })) return;
-        if (view === views.map && !openMenu && lookAtDiscoveryCell(cellY * source.width + cellX)) return;
-        if (discoveryIndex !== undefined) return;
+        if (discoveryIndex !== undefined) {
+            if (view === views.map && !openMenu) lookAtDiscoveryCell(cellY * source.width + cellX);
+            return;
+        }
         if (mapDirectionAction && view === views.map) {
             const target = mapDirectionAction.targets.find((cell) => cell.x === cellX && cell.y === cellY);
             if (!openMenu && target) sendMapAction(mapDirectionAction, target);
