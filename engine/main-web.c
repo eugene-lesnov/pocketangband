@@ -2091,16 +2091,17 @@ EM_JS(void, flush_input, (void), {
     Module['flushInput']();
 });
 
-EM_ASYNC_JS(int, persist_profile, (int saved, int outcome, int automatic, const char *path), {
+EM_ASYNC_JS(int, persist_profile, (int saved, int outcome, int automatic, int lore_saved, const char *path), {
     Module['saveSlot'] = UTF8ToString(path).split("/").pop();
-    return (await Module['persistProfile'](!!saved, !!outcome, !!automatic)) ? 1 : 0;
+    return (await Module['persistProfile'](!!saved, !!outcome, !!automatic, !!lore_saved)) ? 1 : 0;
 });
 
 bool web_persist_profile(bool saved)
 {
     bool automatic = player && !player->is_dead && (background_save || player->upkeep->autosave);
+    bool lore_saved = saved && lore_save("lore.txt");
     background_save = false;
-    bool ok = persist_profile(saved, player && player->is_dead, automatic, savefile);
+    bool ok = persist_profile(saved, player && player->is_dead, automatic, lore_saved, savefile);
     if (ok && player) {
         checkpoint_energy = player->total_energy;
         store_changed = false;

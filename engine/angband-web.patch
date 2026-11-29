@@ -537,7 +537,7 @@ index 317a820..4daa718 100644
  
  	/* Handle stuff */
  	handle_stuff(player);
-@@ -1049,11 +1190,25 @@ bool save_game_checked(void)
+@@ -1049,11 +1190,27 @@ bool save_game_checked(void)
  	/* The player is not dead */
  	my_strcpy(player->died_from, "(saved)", sizeof(player->died_from));
  
@@ -549,11 +549,13 @@ index 317a820..4daa718 100644
 +	/* Refresh */
 +	Term_fresh();
 +
-+	/* Save monster memory to user directory */
++#ifndef __EMSCRIPTEN__
++	/* The web profile saves monster memory with every checkpoint. */
 +	if (!lore_save("lore.txt")) {
 +		msg("Lore save failed!");
 +		event_signal(EVENT_MESSAGE_FLUSH);
 +	}
++#endif
 +
  	/* Forbid suspend */
  	signals_ignore_tstp();
