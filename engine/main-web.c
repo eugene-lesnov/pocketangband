@@ -906,6 +906,29 @@ EM_JS(void, web_set_store, (const char *name, bool home, bool inspect_only, bool
         inspectOnly: !!inspect_only, itemActions: !!item_actions };
 });
 
+static struct store *pending_store;
+
+void web_request_store(void)
+{
+    pending_store = store_at(cave, player->grid);
+    player->upkeep->energy_use = z_info->move_energy;
+}
+
+void web_open_pending_store(void)
+{
+    struct store *store = pending_store;
+    pending_store = NULL;
+    if (!store || player->is_dead || !player->upkeep->playing ||
+        store_at(cave, player->grid) != store || player_is_shapechanged(player)) return;
+
+    /* Transactions can be saved once the entrance turn and the world's response are complete. */
+    if (checkpoint_energy != player->total_energy) store_changed = true;
+    player_visit_store();
+    player->upkeep->energy_use = 0;
+    /* Equipment and inscriptions may also have changed since the last transaction. */
+    store_changed = true;
+}
+
 EM_JS(void, enter_store_menu, (void), {
     if (!Module['storeMenus']) Module['storeMenus'] = [];
     Module['storeMenus'].push(null);
