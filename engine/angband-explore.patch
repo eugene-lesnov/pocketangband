@@ -609,7 +609,7 @@ index c204fa5..2ee7e72 100644
  
  	/* Out of options - monster is paralyzed by fear (unless attacked) */
 diff --git a/src/mon-util.c b/src/mon-util.c
-index 1c8033b..5c32c31 100644
+index 1c8033b..4808909 100644
 --- a/src/mon-util.c
 +++ b/src/mon-util.c
 @@ -453,7 +453,7 @@ void update_mon(struct monster *mon, struct chunk *c, bool full)
@@ -631,17 +631,18 @@ index 1c8033b..5c32c31 100644
  				disturb(player);
  
  			/* Re-draw monster list window */
-@@ -573,6 +574,9 @@ void monster_swap(struct loc grid1, struct loc grid2)
+@@ -573,6 +574,10 @@ void monster_swap(struct loc grid1, struct loc grid2)
  	m1 = cave->squares[grid1.y][grid1.x].mon;
  	m2 = cave->squares[grid2.y][grid2.x].mon;
  
-+	if (m1 < 0 || m2 < 0)
++	if ((m1 < 0 || m2 < 0) &&
++			(!player->upkeep->exploring || !player->upkeep->explore_discovery))
 +		clear_explore_marks(player);
 +
  	/* Update grids */
  	square_set_mon(cave, grid1, m2);
  	square_set_mon(cave, grid2, m1);
-@@ -726,7 +730,8 @@ void become_aware(struct chunk *c, struct monster *mon)
+@@ -726,7 +731,8 @@ void become_aware(struct chunk *c, struct monster *mon)
  			object_desc(o_name, sizeof(o_name), obj, ODESC_BASE, player);
  
  			/* Print a message */
@@ -1062,7 +1063,7 @@ index 7679b38..e9d32b4 100644
  
  #endif /* !PLAYER_PATH_H */
 diff --git a/src/player-util.c b/src/player-util.c
-index 3da8c22..3ae07b3 100644
+index 3da8c22..a6b9a6d 100644
 --- a/src/player-util.c
 +++ b/src/player-util.c
 @@ -23,6 +23,7 @@
@@ -1118,51 +1119,47 @@ index 3da8c22..3ae07b3 100644
  	/* Handle store doors, or notice objects */
  	if (square_isshop(cave, p->grid)) {
  		if (player_is_shapechanged(p)) {
-@@ -1634,6 +1643,93 @@ void player_handle_post_move(struct player *p, bool eval_trap,
+@@ -1634,6 +1643,88 @@ void player_handle_post_move(struct player *p, bool eval_trap,
  	search(p);
  }
  
 +void clear_explore_marks(struct player *p)
 +{
-+	if (p->upkeep->explore_marks)
-+		p->upkeep->explore_marks->n = 0;
++	p->upkeep->explore_find_count = 0;
++	p->upkeep->explore_first_is_monster = false;
 +}
 +
 +bool notice_explore_discovery(struct player *p, struct loc grid,
 +		const char *name, bool is_monster)
 +{
 +	struct player_upkeep *upkeep = p->upkeep;
++	struct explore_find *find;
 +	int index;
 +
-+	if (!upkeep->exploring && !upkeep->explore_discovery)
-+		return false;
-+
-+	if (!upkeep->explore_discovery) {
-+		clear_explore_marks(p);
-+		upkeep->explore_find_count = 0;
-+		upkeep->explore_first_is_monster = false;
-+	}
-+	upkeep->explore_discovery = true;
-+	if (!upkeep->explore_marks)
-+		upkeep->explore_marks = point_set_new(4);
-+	if (!point_set_contains(upkeep->explore_marks, grid))
-+		add_to_point_set(upkeep->explore_marks, grid);
 +	if (!upkeep->exploring)
-+		return true;
++		return upkeep->explore_discovery;
 +
-+	index = upkeep->explore_find_count++;
++	if (!upkeep->explore_discovery)
++		clear_explore_marks(p);
++	upkeep->explore_discovery = true;
++
++	index = upkeep->explore_find_count;
++	if (index == upkeep->explore_find_capacity) {
++		upkeep->explore_find_capacity = index ? 2 * index : 4;
++		upkeep->explore_finds = mem_realloc(upkeep->explore_finds,
++			upkeep->explore_find_capacity * sizeof(*upkeep->explore_finds));
++	}
 +	if (is_monster && !upkeep->explore_first_is_monster) {
 +		upkeep->explore_first_is_monster = true;
-+		if (index > 0)
-+			upkeep->explore_finds[1] = upkeep->explore_finds[0];
++		memmove(upkeep->explore_finds + 1, upkeep->explore_finds,
++			index * sizeof(*upkeep->explore_finds));
 +		index = 0;
 +	}
-+	if (index < (int)N_ELEMENTS(upkeep->explore_finds)) {
-+		upkeep->explore_finds[index].grid = grid;
-+		my_strcpy(upkeep->explore_finds[index].name,
-+			p->timed[TMD_IMAGE] ? "something strange" : name,
-+			sizeof(upkeep->explore_finds[index].name));
-+	}
++	find = &upkeep->explore_finds[index];
++	find->grid = grid;
++	my_strcpy(find->name, p->timed[TMD_IMAGE] ? "something strange" : name,
++		sizeof(find->name));
++	upkeep->explore_find_count++;
 +	return true;
 +}
 +
@@ -1175,18 +1172,17 @@ index 3da8c22..3ae07b3 100644
 +	notice_explore_discovery(p, mon->grid, name, true);
 +}
 +
-+static void describe_explore_find(char *buf, size_t size,
++void describe_explore_find(char *buf, size_t size,
 +		const struct player *p, int index)
 +{
-+	struct loc grid = p->upkeep->explore_finds[index].grid;
-+	const char *name = p->upkeep->explore_finds[index].name;
++	const struct explore_find *find = &p->upkeep->explore_finds[index];
 +	char coordinates[32];
 +
-+	if (loc_eq(p->grid, grid)) {
-+		strnfmt(buf, size, "%s at your feet", name);
++	if (loc_eq(p->grid, find->grid)) {
++		strnfmt(buf, size, "%s at your feet", find->name);
 +	} else {
-+		coords_desc(coordinates, sizeof(coordinates), grid.y, grid.x);
-+		strnfmt(buf, size, "%s (%s)", name, coordinates);
++		coords_desc(coordinates, sizeof(coordinates), find->grid.y, find->grid.x);
++		strnfmt(buf, size, "%s (%s)", find->name, coordinates);
 +	}
 +}
 +
@@ -1212,7 +1208,7 @@ index 3da8c22..3ae07b3 100644
  /*
   * Something has happened to disturb the player.
   *
-@@ -1644,17 +1740,20 @@ void player_handle_post_move(struct player *p, bool eval_trap,
+@@ -1644,17 +1735,20 @@ void player_handle_post_move(struct player *p, bool eval_trap,
   */
  void disturb(struct player *p)
  {
@@ -1235,7 +1231,7 @@ index 3da8c22..3ae07b3 100644
  		p->upkeep->running = 0;
  		mem_free(p->upkeep->steps);
  		p->upkeep->steps = NULL;
-@@ -1672,6 +1771,9 @@ void disturb(struct player *p)
+@@ -1672,6 +1766,9 @@ void disturb(struct player *p)
  
  	/* Flush input */
  	event_signal(EVENT_INPUT_FLUSH);
@@ -1245,7 +1241,7 @@ index 3da8c22..3ae07b3 100644
  }
  
  /**
-@@ -1693,9 +1795,11 @@ void search(struct player *p)
+@@ -1693,9 +1790,11 @@ void search(struct player *p)
  
  			/* Secret doors */
  			if (square_issecretdoor(cave, grid)) {
@@ -1259,7 +1255,7 @@ index 3da8c22..3ae07b3 100644
  			}
  
  			/* Traps on chests */
-@@ -1706,9 +1810,11 @@ void search(struct player *p)
+@@ -1706,9 +1805,11 @@ void search(struct player *p)
  				}
  
  				if (obj->known->pval != obj->pval) {
@@ -1274,7 +1270,7 @@ index 3da8c22..3ae07b3 100644
  			}
  		}
 diff --git a/src/player-util.h b/src/player-util.h
-index a7e39a1..3e2d115 100644
+index a7e39a1..d0c6cb1 100644
 --- a/src/player-util.h
 +++ b/src/player-util.h
 @@ -109,6 +109,7 @@ void player_resting_set_count(struct player *p, int16_t count);
@@ -1285,7 +1281,7 @@ index a7e39a1..3e2d115 100644
  void player_resting_complete_special(struct player *p);
  int player_get_resting_repeat_count(struct player *p);
  void player_set_resting_repeat_count(struct player *p, int16_t count);
-@@ -118,6 +119,10 @@ bool player_is_immune(const struct player *p, int element);
+@@ -118,6 +119,12 @@ bool player_is_immune(const struct player *p, int element);
  void player_place(struct chunk *c, struct player *p, struct loc grid);
  void player_handle_post_move(struct player *p, bool eval_trap,
  		bool is_involuntary);
@@ -1293,24 +1289,25 @@ index a7e39a1..3e2d115 100644
 +bool notice_explore_discovery(struct player *p, struct loc grid,
 +		const char *name, bool is_monster);
 +void notice_explore_monster(struct player *p, const struct monster *mon);
++void describe_explore_find(char *buf, size_t size, const struct player *p,
++		int index);
  void disturb(struct player *p);
  void search(struct player *p);
  bool player_has_monster_in_view(const struct player *p);
 diff --git a/src/player.c b/src/player.c
-index 26e86e0..e3d93fa 100644
+index 26e86e0..35eb07c 100644
 --- a/src/player.c
 +++ b/src/player.c
-@@ -441,6 +441,8 @@ void player_cleanup_members(struct player *p)
+@@ -441,6 +441,7 @@ void player_cleanup_members(struct player *p)
  		mem_free(p->upkeep->quiver);
  		mem_free(p->upkeep->inven);
  		mem_free(p->upkeep->steps);
-+		if (p->upkeep->explore_marks)
-+			point_set_dispose(p->upkeep->explore_marks);
++		mem_free(p->upkeep->explore_finds);
  		mem_free(p->upkeep);
  		p->upkeep = NULL;
  	}
 diff --git a/src/player.h b/src/player.h
-index 36a6151..1b0128f 100644
+index 36a6151..e7912fe 100644
 --- a/src/player.h
 +++ b/src/player.h
 @@ -481,6 +481,15 @@ struct player_upkeep {
@@ -1319,13 +1316,13 @@ index 36a6151..1b0128f 100644
  	bool running_firststep;		/* Is this our first step running or following a precomputed path? */
 +	bool exploring;
 +	bool explore_discovery;
-+	struct point_set *explore_marks;
-+	int explore_find_count;
 +	bool explore_first_is_monster;
-+	struct {
++	int explore_find_count;
++	int explore_find_capacity;
++	struct explore_find {
 +		struct loc grid;
 +		char name[160];
-+	} explore_finds[2];
++	} *explore_finds;
  
  	struct object **quiver;	/* Quiver objects */
  	struct object **inven;	/* Inventory objects */

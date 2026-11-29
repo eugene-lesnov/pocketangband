@@ -113,9 +113,17 @@ const mapKeyboardToggle = document.querySelector("#map-keyboard-toggle");
 const openMenu = document.querySelector("#open-menu");
 const discoveryArrow = document.querySelector("#discovery-arrow");
 const exploreCamera = new ExploreCamera(discoveryArrow,
-    [mapStatus, monsterHealth, zoom, mapKeyboardToggle, openMenu, openMapLists, saveStatus], draw);
+    [mapStatus, monsterHealth, zoom, mapKeyboardToggle, openMenu, openMapLists, saveStatus], lookAtDiscoveryCell);
 const stopAction = document.querySelector("#stop-action");
+const exploreActions = document.querySelector("#explore-actions");
 const exploreAction = document.querySelector("#explore-action");
+const lookDiscoveries = document.querySelector("#look-discoveries");
+const discoveryLook = document.querySelector("#discovery-look");
+const discoveryDescription = document.querySelector("#discovery-description");
+const discoveryBack = document.querySelector("#discovery-back");
+const previousDiscovery = document.querySelector("#previous-discovery");
+const nextDiscovery = document.querySelector("#next-discovery");
+const discoveryPosition = document.querySelector("#discovery-position");
 const nearest = document.querySelector("#nearest");
 const targetActions = document.querySelector("#target-actions");
 const previousTarget = document.querySelector("#previous-target");
@@ -390,6 +398,7 @@ let runMode = false;
 let runningFromPad = false;
 let exploring = false;
 let exploreResting = false;
+let discoveryIndex;
 let playingGame = false;
 let saving = false;
 let deletingSave = false;
@@ -453,6 +462,49 @@ function applyPreferences() {
 }
 applyPreferences();
 
+function currentDiscoveries(source = views.map.frame) {
+    const marks = world?.mapStatus?.discoveries;
+    const player = source?.player;
+    if (marks?.finds.length && player && player.depth === world.depth &&
+        player.x === marks.x && player.y === marks.y) return marks;
+}
+
+function canLookAtDiscoveries() {
+    return mode === "command" && activeView === views.map && !activeView.viewport.hidden &&
+        request !== undefined && !saving && !stopped && !openPanel && !context.mapCell &&
+        mapLists.hidden && messagePause.hidden;
+}
+
+function lookAtDiscovery(index) {
+    if (!canLookAtDiscoveries() || !currentDiscoveries()?.finds[index]) return false;
+    const opening = discoveryIndex === undefined;
+    discoveryIndex = index;
+    keyboardOpen = false;
+    updateControls();
+    draw();
+    if (opening) discoveryBack.focus({ preventScroll: true });
+    return true;
+}
+
+function lookAtDiscoveryCell(cell) {
+    const finds = currentDiscoveries()?.finds;
+    const index = finds?.findIndex(find => find.cell === cell) ?? -1;
+    return index >= 0 && lookAtDiscovery(index);
+}
+
+function stepDiscovery(delta) {
+    const count = currentDiscoveries()?.finds.length;
+    if (count > 1) lookAtDiscovery((discoveryIndex + delta + count) % count);
+}
+
+function closeDiscoveryLook() {
+    discoveryIndex = undefined;
+    exploreCamera.reset();
+    updateControls();
+    draw();
+    if (!lookDiscoveries.hidden) lookDiscoveries.focus({ preventScroll: true });
+}
+
 function draw() {
     if (drawPending) return;
     drawPending = true;
@@ -474,12 +526,12 @@ function draw() {
             (view === views.map || containsCell(region, context.target)) ?
             context.target : undefined;
         const listCell = map ? context.listSelection?.cell : undefined;
-        const selected = listCell ?? target ?? (map ? context.mapCell : undefined);
+        const marks = map && !exploring ? currentDiscoveries(source) : undefined;
+        const discovery = marks?.finds[discoveryIndex];
+        const selected = discovery ?? listCell ?? target ?? (map ? context.mapCell : undefined);
         const cursor = selected ? selected.y * source.width + selected.x : source.cursor;
         const path = aiming && view !== views.terminal ? context.aimPath : undefined;
-        const marks = map && !exploring && world?.mapStatus?.discoveries;
-        const discoveries = marks && source.player?.depth === world.depth &&
-            source.player.x === marks.x && source.player.y === marks.y ? marks.cells : undefined;
+        const discoveries = marks?.cells;
         const frameStop = showDiscoveries && discoveries?.size && !exploreCamera.framed;
         const mapActions = view === views.map ? context.mapCell?.actions : undefined;
         const choosing = view === views.map ? mapDirectionAction : undefined;
@@ -507,7 +559,7 @@ function draw() {
                 centerCell(view, selected?.actions ? selected : cell,
                     listCell && reading ? source.player : undefined, listCell && !reading);
             }
-            if (showDiscoveries && discoveries?.size) exploreCamera.update(view, discoveries);
+            if (showDiscoveries && discoveries?.size) exploreCamera.update(view, discoveries, discovery?.cell);
             else discoveryArrow.hidden = true;
             region = visibleMapRegion(view);
         }
@@ -1124,7 +1176,8 @@ function updateControls() {
     const liveCharacter = mode === "character" && playingGame;
     const editableName = liveCharacter && context.nameMaxBytes !== undefined;
     const editingName = !characterNameEditor.hidden;
-    const canOpenKeyboard = unavailableScreen.hidden && !isTextEntry(mode) && !modesWithoutKeyboard.has(mode) && !openPanel &&
+    const canOpenKeyboard = discoveryIndex === undefined && unavailableScreen.hidden &&
+        !isTextEntry(mode) && !modesWithoutKeyboard.has(mode) && !openPanel &&
         !menu?.birth && !menu?.noKeyboard && !outcome && !resultChild;
     const showKeyboard = keyboardOpen && canOpenKeyboard && !exploring;
     const stopVisible = running || !stopAction.hidden;
@@ -1168,7 +1221,7 @@ function updateDirectionPad(disabled, choosing, stopVisible, showKeyboard) {
     const selectable = isTargeting() || isDirectionPrompt();
     views.target.viewport.classList.toggle("selectable", selectable && mode !== "locate");
     const usingPad = !openPanel && (command || selectable);
-    const showPad = !choosing && !(command && showKeyboard) &&
+    const showPad = discoveryIndex === undefined && !choosing && !(command && showKeyboard) &&
         (usingPad || (playingGame && main.classList.contains("in-world")));
     setActions(directionPad, showPad, disabled || !usingPad || stopVisible);
     directionPad.classList.toggle("run-direction", mode === "run-direction");
@@ -1191,18 +1244,28 @@ function updateDirectionPad(disabled, choosing, stopVisible, showKeyboard) {
 
 function updateMapControls(disabled, showKeyboard, stopVisible) {
     const command = mode === "command" && unavailableScreen.hidden;
-    const mapCommandsAvailable = command && !openPanel && !stopVisible;
+    const looking = discoveryIndex !== undefined;
+    main.classList.toggle("looking-discovery", looking);
+    const mapCommandsAvailable = command && !openPanel && !stopVisible && !looking;
     const showPlayActions = mapCommandsAvailable && !showKeyboard;
     const inspectingCell = showPlayActions && !!context.mapCell?.actions;
     const focusStop = exploring && document.activeElement === exploreAction;
-    vitals.disabled = disabled || !(command || context.character);
+    vitals.disabled = disabled || looking || !(command || context.character);
     stopAction.hidden = !stopVisible;
     setActions(playKeys, showPlayActions || stopVisible, disabled && !stopVisible);
     playKeys.classList.toggle("stopping", stopVisible);
     const commanding = !!world?.quickActions?.commanding;
     setActions(quickActionKeys, (showPlayActions || exploring) && !commanding, disabled || exploring);
     setActions(monsterCommands, showPlayActions && commanding, disabled);
-    exploreAction.hidden = commanding;
+    exploreActions.hidden = commanding;
+    const finds = world?.mapStatus?.discoveries?.finds;
+    lookDiscoveries.hidden = !showPlayActions || !canLookAtDiscoveries() || !finds?.length;
+    setActions(discoveryLook, looking, disabled);
+    if (looking && finds?.[discoveryIndex]) {
+        discoveryDescription.textContent = finds[discoveryIndex].description;
+        previousDiscovery.hidden = nextDiscovery.hidden = discoveryPosition.hidden = finds.length < 2;
+        discoveryPosition.textContent = `${discoveryIndex + 1} / ${finds.length}`;
+    }
     movementMode.hidden = commanding || !(showPlayActions || runningFromPad || exploring);
     walkMode.disabled = runModeButton.disabled = exploring || (stopVisible ? stopAction.disabled : disabled);
     if (focusStop) stopAction.focus({ preventScroll: true });
@@ -1591,7 +1654,9 @@ function updateView(state = world, region = views.target.crop) {
     const previous = activeView;
     const previousSpeed = world?.speed;
     world = state;
-    if (!world?.mapStatus?.discoveries?.cells.size) exploreCamera.reset();
+    const discoveries = world?.mapStatus?.discoveries;
+    if (!discoveries?.finds.length) exploreCamera.reset();
+    if (mode !== "command" || !discoveries?.finds[discoveryIndex]) discoveryIndex = undefined;
     const choosing = isChoosing();
     activeList = choosing ? pickerList : pageList;
     main.classList.toggle("choosing", choosing);
@@ -2274,7 +2339,8 @@ function clearPendingInput() {
 }
 
 function sendInput(input) {
-    if (request === undefined || saving || deletingSave || stopped || applyingUpdate || !messagePause.hidden) return false;
+    if (request === undefined || discoveryIndex !== undefined || saving || deletingSave || stopped ||
+        applyingUpdate || !messagePause.hidden) return false;
     if (context.quantity?.valid === false && input.type === "key" && input.code === keyCode("Enter")) return false;
     if (context.trade && input.type === "key") {
         if (input.code === keyCode("Enter") && !context.trade.amount) return false;
@@ -3627,6 +3693,10 @@ function interruptAction(button) {
 }
 
 stopAction.addEventListener("click", () => interruptAction(stopAction));
+lookDiscoveries.addEventListener("click", () => lookAtDiscovery(0));
+discoveryBack.addEventListener("click", closeDiscoveryLook);
+previousDiscovery.addEventListener("click", () => stepDiscovery(-1));
+nextDiscovery.addEventListener("click", () => stepDiscovery(1));
 movementMode.addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (!button || movementMode.hidden || button.disabled || !messagePause.hidden ||
@@ -3662,6 +3732,8 @@ for (const view of [views.map, views.target]) {
         const cellX = left + column;
         const cellY = top + row;
         if (view === views.map && !containsCell(view.region, { x: cellX, y: cellY })) return;
+        if (view === views.map && !openMenu && lookAtDiscoveryCell(cellY * source.width + cellX)) return;
+        if (discoveryIndex !== undefined) return;
         if (mapDirectionAction && view === views.map) {
             const target = mapDirectionAction.targets.find((cell) => cell.x === cellX && cell.y === cellY);
             if (!openMenu && target) sendMapAction(mapDirectionAction, target);
@@ -3822,6 +3894,18 @@ window.addEventListener("pageshow", () => {
 
 document.addEventListener("keydown", (event) => {
     if (deleteSaveDialog.open || messageDialog.open) return;
+    if (discoveryIndex !== undefined) {
+        if (event.isComposing || event.altKey || event.metaKey || event.repeat) return;
+        if (event.ctrlKey) {
+            if (event.key.toLowerCase() !== "p") return;
+            openMessageRecall();
+        } else if (event.key === "Escape") closeDiscoveryLook();
+        else if (event.key === "-") stepDiscovery(-1);
+        else if (event.key === "+") stepDiscovery(1);
+        else return;
+        event.preventDefault();
+        return;
+    }
     if (menu?.search || event.target === knowledgeSearch) {
         if (event.isComposing) return;
         if (event.key === "Escape") {

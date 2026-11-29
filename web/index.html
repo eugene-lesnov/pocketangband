@@ -91,7 +91,7 @@
                     </div>
                 </div>
             </div>
-            <button id="discovery-arrow" type="button" aria-label="Show Explore discovery" hidden>
+            <button id="discovery-arrow" type="button" aria-label="Show Explore discovery" aria-controls="discovery-look" hidden>
                 <span aria-hidden="true">
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -370,6 +370,15 @@
                         <button id="next-target" type="button" data-key="+" aria-label="Next place">Place ›</button>
                         <button id="confirm-target" type="button" data-key="t">Select target</button>
                     </fieldset>
+                    <fieldset id="discovery-look" aria-label="Explore discoveries" disabled hidden>
+                        <p id="discovery-description" role="status"></p>
+                        <div id="discovery-navigation">
+                            <button id="discovery-back" type="button" aria-keyshortcuts="Escape">Back</button>
+                            <button id="previous-discovery" type="button" aria-label="Previous place" aria-keyshortcuts="-">‹ Place</button>
+                            <span id="discovery-position"></span>
+                            <button id="next-discovery" type="button" aria-label="Next place" aria-keyshortcuts="+">Place ›</button>
+                        </div>
+                    </fieldset>
                     <fieldset id="play-keys" aria-label="Game controls" disabled hidden>
                         <fieldset id="quick-actions" aria-label="Quick actions" disabled hidden>
                             <div id="primary-actions">
@@ -385,7 +394,10 @@
                             <button id="walk-mode" type="button" aria-pressed="true">Walk</button>
                             <button id="run-mode" type="button" aria-pressed="false">Run</button>
                         </div>
-                        <button id="explore-action" type="button" data-key="p" aria-label="Start exploring">Explore</button>
+                        <div id="explore-actions">
+                            <button id="explore-action" type="button" data-key="p" aria-label="Start exploring">Explore</button>
+                            <button id="look-discoveries" type="button" aria-label="Look at Explore discoveries" aria-controls="discovery-look" hidden>Look</button>
+                        </div>
                         <button id="stop-action" type="button" hidden>Stop</button>
                     </fieldset>
                     <fieldset id="keyboard-utilities" aria-label="Keyboard controls" disabled hidden></fieldset>

@@ -78,26 +78,22 @@ function placeArrow(button, target, screen, controls, protectedCells) {
 }
 
 export class ExploreCamera {
-    constructor(button, controls, draw) {
+    constructor(button, controls, select) {
         this.button = button;
         this.controls = controls;
         this.reset();
         button.addEventListener("click", () => {
-            if (button.hidden) return;
-            this.reveal = this.target;
-            this.first = this.target + 1;
-            draw();
+            if (!button.hidden) select(this.target);
         });
     }
 
     reset() {
         this.framed = false;
-        this.first = 0;
-        this.reveal = undefined;
+        this.target = undefined;
         this.button.hidden = true;
     }
 
-    update(view, discoveries) {
+    update(view, discoveries, selection) {
         const { viewport, gridElement, grid } = view;
         const origin = viewport.getBoundingClientRect();
         const surface = gridElement.getBoundingClientRect();
@@ -113,12 +109,12 @@ export class ExploreCamera {
             return rect(Math.floor(left), Math.floor(top), Math.ceil(left + width), Math.ceil(top + height));
         };
         const hero = cellRect(view.frame.player.x, view.frame.player.y);
-        const marks = [...discoveries].map(index => cellRect(index % grid.columns, Math.floor(index / grid.columns)));
+        const indices = [...discoveries];
+        const marks = indices.map(index => cellRect(index % grid.columns, Math.floor(index / grid.columns)));
         const cells = [hero, ...marks];
-        let focus = this.framed ? [] : cells;
-        if (marks[this.reveal]) focus = [marks[this.reveal]];
+        const selected = marks[indices.indexOf(selection)];
+        const focus = selected ? [selected] : this.framed ? [] : cells;
         this.framed = true;
-        this.reveal = undefined;
         if (focus.some(cell => !visible(cell, screen, boxes))) {
             const marginX = Math.ceil(width), marginY = Math.ceil(height);
             const padded = rect(marginX, marginY, screen.right - marginX, screen.bottom - marginY);
@@ -139,10 +135,9 @@ export class ExploreCamera {
             }
         }
         for (let i = 0; i < marks.length; i++) {
-            const index = (this.first + i) % marks.length;
-            if (visible(marks[index], screen, boxes)) continue;
-            placeArrow(this.button, marks[index], screen, boxes, cells.filter(cell => visible(cell, screen, boxes)));
-            this.target = index;
+            if (visible(marks[i], screen, boxes)) continue;
+            placeArrow(this.button, marks[i], screen, boxes, cells.filter(cell => visible(cell, screen, boxes)));
+            this.target = indices[i];
             return;
         }
         this.button.hidden = true;

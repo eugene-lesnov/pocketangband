@@ -1216,8 +1216,14 @@ EM_JS(void, add_map_indicator, (const char *label, const char *color, const char
     });
 });
 
-EM_JS(void, set_explore_marks, (int x, int y, const int *cells, int count), {
-    Module['worldMapStatus'].discoveries = { x, y, cells: new Set(HEAP32.subarray(cells >>> 2, (cells >>> 2) + count)) };
+EM_JS(void, start_explore_discoveries, (int x, int y), {
+    Module['worldMapStatus'].discoveries = { x, y, cells: new Set(), finds: [] };
+});
+
+EM_JS(void, add_explore_discovery, (int x, int y, int cell, const char *description), {
+    const discoveries = Module['worldMapStatus'].discoveries;
+    discoveries.cells.add(cell);
+    discoveries.finds.push({ x, y, cell, description: UTF8ToString(description) });
 });
 
 static void publish_map_indicator(const char *label, int attr, const char *description)
@@ -1353,17 +1359,18 @@ static void publish_world(bool commands)
 
     start_world_status();
     publish_map_status();
-    const struct point_set *marks = player->upkeep->explore_marks;
-    if (marks && marks->n) {
-        int cells[marks->n], count = 0;
-        for (int i = 0; i < marks->n; ++i) {
-            int x = (marks->pts[i].x - map->offset_x) * tile_width;
-            int y = (marks->pts[i].y - map->offset_y) * tile_height;
-            if (x >= 0 && x < map->wid && y >= 0 && y < map->hgt)
-                cells[count++] = y * map->wid + x;
+    if (player->upkeep->explore_find_count) {
+        start_explore_discoveries((player->grid.x - map->offset_x) * tile_width,
+            (player->grid.y - map->offset_y) * tile_height);
+        for (int i = 0; i < player->upkeep->explore_find_count; ++i) {
+            struct loc grid = player->upkeep->explore_finds[i].grid;
+            int x = (grid.x - map->offset_x) * tile_width;
+            int y = (grid.y - map->offset_y) * tile_height;
+            if (x < 0 || x >= map->wid || y < 0 || y >= map->hgt) continue;
+            char description[192];
+            describe_explore_find(description, sizeof(description), player, i);
+            add_explore_discovery(x, y, y * map->wid + x, description);
         }
-        set_explore_marks((player->grid.x - map->offset_x) * tile_width,
-            (player->grid.y - map->offset_y) * tile_height, cells, count);
     }
     publish_stats(commands);
     publish_monster_health();
