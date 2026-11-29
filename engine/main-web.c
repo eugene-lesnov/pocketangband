@@ -186,7 +186,8 @@ bool web_edit_autoinscription(struct object_kind *kind, const char *rune, const 
 
 const char *web_set_text_prompt(const char *prompt)
 {
-    if (text_entry && (text_entry->item || text_entry->automatic)) Term_gotoxy(0, 0);
+    if (input_mode == WEB_INPUT_QUANTITY || (text_entry && (text_entry->item || text_entry->automatic)))
+        Term_gotoxy(0, 0);
     return web_set_prompt(prompt);
 }
 
