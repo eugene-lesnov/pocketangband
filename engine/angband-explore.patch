@@ -1063,7 +1063,7 @@ index 7679b38..e9d32b4 100644
  
  #endif /* !PLAYER_PATH_H */
 diff --git a/src/player-util.c b/src/player-util.c
-index 3da8c22..a6b9a6d 100644
+index 3da8c22..6010282 100644
 --- a/src/player-util.c
 +++ b/src/player-util.c
 @@ -23,6 +23,7 @@
@@ -1119,14 +1119,14 @@ index 3da8c22..a6b9a6d 100644
  	/* Handle store doors, or notice objects */
  	if (square_isshop(cave, p->grid)) {
  		if (player_is_shapechanged(p)) {
-@@ -1634,6 +1643,88 @@ void player_handle_post_move(struct player *p, bool eval_trap,
+@@ -1634,6 +1643,90 @@ void player_handle_post_move(struct player *p, bool eval_trap,
  	search(p);
  }
  
 +void clear_explore_marks(struct player *p)
 +{
 +	p->upkeep->explore_find_count = 0;
-+	p->upkeep->explore_first_is_monster = false;
++	p->upkeep->explore_monster_count = 0;
 +}
 +
 +bool notice_explore_discovery(struct player *p, struct loc grid,
@@ -1149,11 +1149,13 @@ index 3da8c22..a6b9a6d 100644
 +		upkeep->explore_finds = mem_realloc(upkeep->explore_finds,
 +			upkeep->explore_find_capacity * sizeof(*upkeep->explore_finds));
 +	}
-+	if (is_monster && !upkeep->explore_first_is_monster) {
-+		upkeep->explore_first_is_monster = true;
-+		memmove(upkeep->explore_finds + 1, upkeep->explore_finds,
-+			index * sizeof(*upkeep->explore_finds));
-+		index = 0;
++	if (is_monster) {
++		int first_other = upkeep->explore_monster_count++;
++
++		memmove(upkeep->explore_finds + first_other + 1,
++			upkeep->explore_finds + first_other,
++			(index - first_other) * sizeof(*upkeep->explore_finds));
++		index = first_other;
 +	}
 +	find = &upkeep->explore_finds[index];
 +	find->grid = grid;
@@ -1208,7 +1210,7 @@ index 3da8c22..a6b9a6d 100644
  /*
   * Something has happened to disturb the player.
   *
-@@ -1644,17 +1735,20 @@ void player_handle_post_move(struct player *p, bool eval_trap,
+@@ -1644,17 +1737,20 @@ void player_handle_post_move(struct player *p, bool eval_trap,
   */
  void disturb(struct player *p)
  {
@@ -1231,7 +1233,7 @@ index 3da8c22..a6b9a6d 100644
  		p->upkeep->running = 0;
  		mem_free(p->upkeep->steps);
  		p->upkeep->steps = NULL;
-@@ -1672,6 +1766,9 @@ void disturb(struct player *p)
+@@ -1672,6 +1768,9 @@ void disturb(struct player *p)
  
  	/* Flush input */
  	event_signal(EVENT_INPUT_FLUSH);
@@ -1241,7 +1243,7 @@ index 3da8c22..a6b9a6d 100644
  }
  
  /**
-@@ -1693,9 +1790,11 @@ void search(struct player *p)
+@@ -1693,9 +1792,11 @@ void search(struct player *p)
  
  			/* Secret doors */
  			if (square_issecretdoor(cave, grid)) {
@@ -1255,7 +1257,7 @@ index 3da8c22..a6b9a6d 100644
  			}
  
  			/* Traps on chests */
-@@ -1706,9 +1805,11 @@ void search(struct player *p)
+@@ -1706,9 +1807,11 @@ void search(struct player *p)
  				}
  
  				if (obj->known->pval != obj->pval) {
@@ -1307,7 +1309,7 @@ index 26e86e0..35eb07c 100644
  		p->upkeep = NULL;
  	}
 diff --git a/src/player.h b/src/player.h
-index 36a6151..e7912fe 100644
+index 36a6151..8652b38 100644
 --- a/src/player.h
 +++ b/src/player.h
 @@ -481,6 +481,15 @@ struct player_upkeep {
@@ -1316,7 +1318,7 @@ index 36a6151..e7912fe 100644
  	bool running_firststep;		/* Is this our first step running or following a precomputed path? */
 +	bool exploring;
 +	bool explore_discovery;
-+	bool explore_first_is_monster;
++	int explore_monster_count;
 +	int explore_find_count;
 +	int explore_find_capacity;
 +	struct explore_find {
