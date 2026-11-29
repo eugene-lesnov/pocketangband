@@ -10,11 +10,9 @@ let backgroundSavePending = false;
 let interruptPending = false;
 let runningRequest;
 let exploreResting = false;
-let checkpointTimer;
 let readMessageRecall;
 
 function wakeInput(action) {
-    clearTimeout(checkpointTimer);
     const { wake } = waiting;
     waiting = undefined;
     wake(action);
@@ -178,11 +176,6 @@ async function deleteProfileFiles(idbfs, paths) {
 async function play(afterRun) {
     let world;
     let fileDownloadError;
-    let currentTurns = 0;
-    let savedTurns = -1;
-    let attemptedTurns = 0;
-    let checkpointStarted = false;
-    let saveAttempt = Date.now();
     let lastError;
     let finish;
     const exited = new Promise((resolve) => {
@@ -206,7 +199,6 @@ async function play(afterRun) {
         },
         sendWorld(state) {
             world = state;
-            currentTurns = state.turns;
         },
         sendMessageRecall(recall, entries) {
             self.postMessage({ type: "message-recall", recall, entries });
@@ -229,27 +221,13 @@ async function play(afterRun) {
             runningRequest = undefined;
             exploreResting = false;
             if (!playing) backgroundSavePending = false;
-            const checkpoint = !checkpointStarted || (currentTurns !== savedTurns &&
-                (currentTurns - attemptedTurns >= 10 || Date.now() - saveAttempt >= 15_000));
-            if (mode === "command" && (backgroundSavePending || checkpoint)) {
+            if (mode === "command" && backgroundSavePending) {
                 backgroundSavePending = false;
-                checkpointStarted = true;
-                attemptedTurns = currentTurns;
-                saveAttempt = Date.now();
                 world = undefined;
                 return "background-save";
             }
             return new Promise((resolve) => {
                 waiting = { request: ++request, mode, region, playing, context, menu, wake: resolve, readListDetails };
-                if (mode === "command" && currentTurns !== savedTurns) {
-                    const pendingRequest = request;
-                    checkpointTimer = setTimeout(() => {
-                        if (waiting?.request !== pendingRequest) return;
-                        attemptedTurns = currentTurns;
-                        saveAttempt = Date.now();
-                        wakeInput("background-save");
-                    }, Math.max(0, 15_000 - (Date.now() - saveAttempt)));
-                }
                 const data = context.resultsFile?.data;
                 if (fileDownloadError) {
                     context.prompt = fileDownloadError;
@@ -305,14 +283,12 @@ async function play(afterRun) {
             return 1;
         },
         async persistProfile(saved, outcome, automatic) {
-            saveAttempt = Date.now();
             let ok = false;
             if (saved) {
                 self.postMessage({ type: "saving", outcome, automatic });
                 ok = await game.syncProfile();
                 if (ok) {
                     backgroundSavePending = false;
-                    savedTurns = currentTurns;
                     if (!outcome) preferredSaveSlot = game.saveSlot;
                 }
             }
@@ -334,7 +310,6 @@ async function play(afterRun) {
         },
         onExit(code) {
             readMessageRecall = undefined;
-            clearTimeout(checkpointTimer);
             finish({ type: "exit", code, message: lastError, afterRun: game.afterRun });
         },
     });

@@ -30,6 +30,7 @@
 #include "player-timed.h"
 #include "player-util.h"
 #include "project.h"
+#include "savefile.h"
 #include "store.h"
 #include "target.h"
 #include "trap.h"
@@ -65,6 +66,8 @@ static const char *cast_warning;
 static cmd_code direction_command;
 static bool pace_run;
 static bool background_save;
+static bool store_changed;
+static uint32_t checkpoint_energy = UINT32_MAX;
 static bool action_messages_pending;
 static void web_text_color(char *buffer, size_t size, int attr);
 static const char *const input_modes[] = {
@@ -1130,10 +1133,10 @@ enum { LOW_LIGHT_FUEL = 50 };
 
 EM_JS(void, send_world, (int depth, int hp, int max_hp, int sp, int max_sp, int ac, bool low_hp,
         bool magic, const char *speed, const char *light, const char *food_grade, int food, int x, int y,
-        const char *last_message, int repeat_count, bool roguelike, bool commands, int turns), {
+        const char *last_message, int repeat_count, bool roguelike, bool commands), {
     Module['sendWorld']({ depth, hp, maxHp: max_hp, sp, maxSp: max_sp, ac, lowHp: !!low_hp,
         magic: !!magic, speed: UTF8ToString(speed), light: UTF8ToString(light),
-        food, foodGrade: UTF8ToString(food_grade), x, y, roguelike: !!roguelike, turns,
+        food, foodGrade: UTF8ToString(food_grade), x, y, roguelike: !!roguelike,
         lastMessage: last_message ? { text: UTF8ToString(last_message), count: repeat_count } : null,
         conditions: Module['worldConditions'], stats: Module['worldStats'],
         mapStatus: Module['worldMapStatus'],
@@ -1392,7 +1395,7 @@ static void publish_world(bool commands)
         food_grade, player->timed[TMD_FOOD] / 100,
         player->grid.x - map->offset_x, player->grid.y - map->offset_y,
         messages_num() ? message_str(0) : NULL, message_count(0),
-        OPT(player, rogue_like_commands), commands, player->total_energy / 100);
+        OPT(player, rogue_like_commands), commands);
 }
 
 static double last_interrupt_poll;
@@ -2025,7 +2028,17 @@ bool web_persist_profile(bool saved)
 {
     bool automatic = player && !player->is_dead && (background_save || player->upkeep->autosave);
     background_save = false;
-    return persist_profile(saved, player && player->is_dead, automatic, savefile);
+    bool ok = persist_profile(saved, player && player->is_dead, automatic, savefile);
+    if (ok && player) {
+        checkpoint_energy = player->total_energy;
+        store_changed = false;
+    }
+    return ok;
+}
+
+static void stock_changed(game_event_type type, game_event_data *data, void *user)
+{
+    store_changed = true;
 }
 
 EM_ASYNC_JS(bool, web_sync_profile, (void), {
@@ -2054,6 +2067,13 @@ static ui_event_type wait_for_input(void)
     if (mode == WEB_INPUT_TARGET && !map_visible) mode = WEB_INPUT_DETAILS;
     if (mode == WEB_INPUT_DIRECTION && direction_command == CMD_RUN) mode = WEB_INPUT_RUN_DIRECTION;
     pace_run = mode == WEB_INPUT_RUN_DIRECTION;
+
+    if (playing && character_dungeon &&
+        ((mode == WEB_INPUT_COMMAND && (checkpoint_energy != player->total_energy || store_changed)) ||
+            (mode == WEB_INPUT_MENU && store_changed))) {
+        background_save = true;
+        web_persist_profile(savefile_save(savefile));
+    }
 
     bool new_messages = (playing || mode == WEB_INPUT_MORE) && web_has_pending_messages();
     if (mode != WEB_INPUT_MORE) web_mark_messages_displayed();
@@ -2209,6 +2229,7 @@ errr init_web(int argc, char **argv)
     (void)argv;
     if (!init_graphics_modes()) return 1;
     confirm_debug_hook = web_confirm_debug;
+    event_add_handler(EVENT_STORECHANGED, stock_changed, NULL);
     init_terminal(&terminal, 0, 80, 24);
     init_terminal(&map, WEB_MAP_TERM, 1, 1);
     map.fixed_shape = false;
