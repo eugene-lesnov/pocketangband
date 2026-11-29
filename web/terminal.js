@@ -1554,6 +1554,8 @@ function showEarlierMessages(count) {
 }
 
 function renderJournal() {
+    const notice = main.classList.contains("in-world") && !!journalEntries?.at(-1)?.notice;
+    journal.classList.toggle("notice", notice);
     if (journalPrompt || !journalEntries?.length) {
         showEarlierMessages(0);
         if (latestMessage.childElementCount || latestMessage.textContent !== journalPrompt) {
@@ -1562,7 +1564,7 @@ function renderJournal() {
         return;
     }
     const lines = Number(getComputedStyle(journal).getPropertyValue("--journal-lines"));
-    let first = Math.max(0, journalEntries.length - lines);
+    let first = Math.max(0, journalEntries.length - (notice ? 1 : lines));
     latestMessage.replaceChildren(...journalEntries.slice(first).map(journalEntry));
     showEarlierMessages(first);
     while (latestMessage.childElementCount > 1 && latestMessage.scrollHeight > latestMessage.clientHeight) {

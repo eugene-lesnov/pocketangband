@@ -1,8 +1,8 @@
 diff --git a/docs/command.rst b/docs/command.rst
-index 52e13dc..82050cc 100644
+index 52e13dc..99853d1 100644
 --- a/docs/command.rst
 +++ b/docs/command.rst
-@@ -157,16 +157,31 @@ Go down staircase (``>``)
+@@ -157,16 +157,33 @@ Go down staircase (``>``)
    :ref:`Pathfinding <pathfinding-player>` has more information about how the
    path is calculated and what happens when following the path.
  
@@ -32,11 +32,13 @@ index 52e13dc..82050cc 100644
 +  level if they are reachable. The usual pickup rules apply, including
 +  limits such as ``=g5``. Ignored items are skipped.
 +
-+  Exploration stops with "Something is here." when you notice a monster,
-+  staircase, trap, secret door, or other new item of interest. Several
-+  discoveries on the same step give one message. Pressing ``p`` again
-+  lets you pass items you have already seen. Other disturbances can
-+  also stop exploration.
++  Exploration stops when you notice a monster, staircase, trap, secret
++  door, or other new item of interest. One message describes the discoveries
++  and gives their positions relative to you, using the same coordinates
++  as Look. If you notice three or more things at once, the message describes
++  one (a monster if present) and counts the other discoveries. Pressing
++  ``p`` again lets you pass items you have already seen. Other disturbances
++  can also stop exploration.
 +  When no route remains, exploration reports whether a known obstacle
 +  separates you from an unexplored area and whether any known items for
 +  pickup are out of reach. Press Escape to interrupt resting or movement,
@@ -137,7 +139,7 @@ index 3b16564..0cb66a6 100644
    a    Zap a rod (Activate)            A    Activate an object
    b    (walk - south west)             B    (run - south west)
 diff --git a/src/Makefile.inc b/src/Makefile.inc
-index cf0ff40..b1a23bb 100644
+index cf0ff40..47507ad 100644
 --- a/src/Makefile.inc
 +++ b/src/Makefile.inc
 @@ -54,7 +54,7 @@ depgen:
@@ -158,8 +160,17 @@ index cf0ff40..b1a23bb 100644
  ./obj-list.o: obj-list.c angband.h h-basic.h z-bitflag.h z-form.h z-virt.h \
   z-color.h z-util.h z-rand.h config.h game-event.h z-type.h message.h \
   list-message.h player.h guid.h obj-properties.h z-file.h list-tvals.h \
+@@ -978,7 +978,7 @@ depgen:
+  list-object-modifiers.h object.h z-quark.h z-dice.h z-expression.h \
+  list-elements.h list-origins.h option.h list-options.h \
+  list-player-flags.h cave.h list-square-flags.h list-terrain-flags.h \
+- list-terrain.h cmd-core.h game-input.h game-world.h generate.h monster.h \
++ list-terrain.h cmd-core.h game-input.h game-world.h generate.h mon-desc.h monster.h \
+  target.h mon-predicate.h mon-timed.h list-mon-timed.h mon-blows.h \
+  list-mon-temp-flags.h list-mon-race-flags.h list-mon-spells.h \
+  list-room-flags.h init.h datafile.h parser.h list-parser-errors.h \
 diff --git a/src/cave-square.c b/src/cave-square.c
-index 9bac394..147bcf3 100644
+index 9bac394..ae33f0b 100644
 --- a/src/cave-square.c
 +++ b/src/cave-square.c
 @@ -27,6 +27,7 @@
@@ -170,7 +181,7 @@ index 9bac394..147bcf3 100644
  #include "trap.h"
  
  
-@@ -1273,8 +1274,18 @@ void square_set_feat(struct chunk *c, struct loc grid, int feat)
+@@ -1273,8 +1274,20 @@ void square_set_feat(struct chunk *c, struct loc grid, int feat)
   */
  static void square_set_known_feat(struct chunk *c, struct loc grid, int feat)
  {
@@ -183,7 +194,9 @@ index 9bac394..147bcf3 100644
 +		return;
 +
 +	if (feat != FEAT_NONE && square_isstairs(c, grid) && square_isseen(c, grid)) {
-+		notice_explore_discovery(player, grid);
++		const char *name = square_isupstairs(c, grid) ?
++			"a staircase leading up" : "a staircase leading down";
++		notice_explore_discovery(player, grid, name, false);
 +	}
 +	known->explore_neighbors = 0;
 +	known->feat = feat;
@@ -204,7 +217,7 @@ index 83bb47b..cc5ea5a 100644
  	int light;
  	int16_t mon;
 diff --git a/src/cmd-cave.c b/src/cmd-cave.c
-index 918fc80..27a66ab 100644
+index 918fc80..fa6b1a5 100644
 --- a/src/cmd-cave.c
 +++ b/src/cmd-cave.c
 @@ -1068,6 +1068,12 @@ void move_player(int dir, bool disarm)
@@ -212,7 +225,7 @@ index 918fc80..27a66ab 100644
  	if (m_idx > 0) {
  		/* Attack monsters */
 +		if (player->upkeep->exploring && monster_is_obvious(mon)) {
-+			notice_explore_discovery(player, grid);
++			notice_explore_monster(player, mon);
 +			disturb(player);
 +			player->upkeep->energy_use = 0;
 +			return;
@@ -324,7 +337,7 @@ index 918fc80..27a66ab 100644
 +	for (int i = 1; i < cave_monster_max(cave); ++i) {
 +		const struct monster *mon = cave_monster(cave, i);
 +		if (mon->race && monster_is_obvious(mon) && monster_is_in_view(mon))
-+			notice_explore_discovery(player, mon->grid);
++			notice_explore_monster(player, mon);
 +	}
 +	if (upkeep->explore_discovery) {
 +		disturb(player);
@@ -542,6 +555,42 @@ index d384de8..68045d5 100644
  	/* Cancel any command */
  	player_clear_timed(player, TMD_COMMAND, false, false);
  
+diff --git a/src/mon-desc.c b/src/mon-desc.c
+index 3a9e6e6..810a89f 100644
+--- a/src/mon-desc.c
++++ b/src/mon-desc.c
+@@ -80,7 +80,8 @@ void get_mon_name(char *buf, size_t buflen,
+  * Reflexives are acquired by requesting Objective plus Possessive.
+  *
+  * Note that "offscreen" monsters will get a special "(offscreen)"
+- * notation in their name if they are visible but offscreen.  This
++ * notation in their name if they are visible but offscreen, unless
++ * MDESC_NO_OFFSCREEN is set.  This
+  * may look silly with possessives, as in "the rat's (offscreen)".
+  * Perhaps the "offscreen" descriptor should be abbreviated.
+  *
+@@ -233,7 +234,7 @@ void monster_desc(char *desc, size_t max, const struct monster *mon, int mode)
+ 		}
+ 
+ 		/* Mention "offscreen" monsters */
+-		if (!panel_contains(mon->grid.y, mon->grid.x)) {
++		if (!(mode & MDESC_NO_OFFSCREEN) && !panel_contains(mon->grid.y, mon->grid.x)) {
+ 			my_strcat(desc, " (offscreen)", max);
+ 		}
+ 	}
+diff --git a/src/mon-desc.h b/src/mon-desc.h
+index 3b7c393..9d17e5c 100644
+--- a/src/mon-desc.h
++++ b/src/mon-desc.h
+@@ -38,6 +38,8 @@
+ 					"Wormtongue, Agent of Saruman" as an
+ 					example, add a comma after the name */
+ 
++#define MDESC_NO_OFFSCREEN 0x400
++
+ /* "someone", "something", or "the kobold" at the start of a message */
+ #define MDESC_STANDARD  (MDESC_CAPITAL | MDESC_IND_HID | MDESC_PRO_HID | MDESC_COMMA)
+ 
 diff --git a/src/mon-move.c b/src/mon-move.c
 index c204fa5..2ee7e72 100644
 --- a/src/mon-move.c
@@ -603,7 +652,7 @@ index 1c8033b..5c32c31 100644
  
  			/* Clear the mimicry */
 diff --git a/src/obj-knowledge.c b/src/obj-knowledge.c
-index f87027f..bd5b1d1 100644
+index f87027f..7f57080 100644
 --- a/src/obj-knowledge.c
 +++ b/src/obj-knowledge.c
 @@ -18,6 +18,7 @@
@@ -624,7 +673,7 @@ index f87027f..bd5b1d1 100644
  
  	/* Make new known objects, fully know sensed ones, relocate old ones */
  	if (known_obj == NULL) {
-@@ -948,6 +952,13 @@ void object_see(struct player *p, struct object *obj)
+@@ -948,6 +952,16 @@ void object_see(struct player *p, struct object *obj)
  			pile_insert_end(&p->cave->squares[grid.y][grid.x].obj, known_obj);
  		}
  	}
@@ -632,8 +681,11 @@ index f87027f..bd5b1d1 100644
 +	if (discovery && square_isseen(cave, grid) && !ignore_item_ok(p, obj)) {
 +		if (auto_pickup_okay(obj) > 0)
 +			p->upkeep->step_count = 0;
-+		else
-+			notice_explore_discovery(p, grid);
++		else {
++			char name[160];
++			object_desc(name, sizeof(name), obj, ODESC_PREFIX | ODESC_NO_SEEN, p);
++			notice_explore_discovery(p, grid, name, false);
++		}
 +	}
  }
  
@@ -1010,10 +1062,18 @@ index 7679b38..e9d32b4 100644
  
  #endif /* !PLAYER_PATH_H */
 diff --git a/src/player-util.c b/src/player-util.c
-index 3da8c22..5c362ce 100644
+index 3da8c22..3ae07b3 100644
 --- a/src/player-util.c
 +++ b/src/player-util.c
-@@ -1488,6 +1488,18 @@ void player_resting_step_turn(struct player *p)
+@@ -23,6 +23,7 @@
+ #include "game-world.h"
+ #include "generate.h"
+ #include "init.h"
++#include "mon-desc.h"
+ #include "mon-predicate.h"
+ #include "obj-chest.h"
+ #include "obj-gear.h"
+@@ -1488,6 +1489,18 @@ void player_resting_step_turn(struct player *p)
  	player_turns_rested++;
  }
  
@@ -1032,7 +1092,7 @@ index 3da8c22..5c362ce 100644
  /**
   * Handle the conditions for conditional resting (resting with the REST_
   * constants).
-@@ -1502,14 +1514,7 @@ void player_resting_complete_special(struct player *p)
+@@ -1502,14 +1515,7 @@ void player_resting_complete_special(struct player *p)
  			/* Stop resting */
  			disturb(p);
  	} else if (p->upkeep->resting == REST_COMPLETE) {
@@ -1048,7 +1108,7 @@ index 3da8c22..5c362ce 100644
  			/* Stop resting */
  			disturb(p);
  	} else if (p->upkeep->resting == REST_SOME_POINTS) {
-@@ -1598,6 +1603,9 @@ void player_place(struct chunk *c, struct player *p, struct loc grid)
+@@ -1598,6 +1604,9 @@ void player_place(struct chunk *c, struct player *p, struct loc grid)
  void player_handle_post_move(struct player *p, bool eval_trap,
  		bool is_involuntary)
  {
@@ -1058,7 +1118,7 @@ index 3da8c22..5c362ce 100644
  	/* Handle store doors, or notice objects */
  	if (square_isshop(cave, p->grid)) {
  		if (player_is_shapechanged(p)) {
-@@ -1634,6 +1642,29 @@ void player_handle_post_move(struct player *p, bool eval_trap,
+@@ -1634,6 +1643,93 @@ void player_handle_post_move(struct player *p, bool eval_trap,
  	search(p);
  }
  
@@ -1068,27 +1128,91 @@ index 3da8c22..5c362ce 100644
 +		p->upkeep->explore_marks->n = 0;
 +}
 +
-+bool notice_explore_discovery(struct player *p, struct loc grid)
++bool notice_explore_discovery(struct player *p, struct loc grid,
++		const char *name, bool is_monster)
 +{
 +	struct player_upkeep *upkeep = p->upkeep;
++	int index;
 +
 +	if (!upkeep->exploring && !upkeep->explore_discovery)
 +		return false;
 +
-+	if (!upkeep->explore_discovery)
++	if (!upkeep->explore_discovery) {
 +		clear_explore_marks(p);
++		upkeep->explore_find_count = 0;
++		upkeep->explore_first_is_monster = false;
++	}
 +	upkeep->explore_discovery = true;
 +	if (!upkeep->explore_marks)
 +		upkeep->explore_marks = point_set_new(4);
 +	if (!point_set_contains(upkeep->explore_marks, grid))
 +		add_to_point_set(upkeep->explore_marks, grid);
++	if (!upkeep->exploring)
++		return true;
++
++	index = upkeep->explore_find_count++;
++	if (is_monster && !upkeep->explore_first_is_monster) {
++		upkeep->explore_first_is_monster = true;
++		if (index > 0)
++			upkeep->explore_finds[1] = upkeep->explore_finds[0];
++		index = 0;
++	}
++	if (index < (int)N_ELEMENTS(upkeep->explore_finds)) {
++		upkeep->explore_finds[index].grid = grid;
++		my_strcpy(upkeep->explore_finds[index].name,
++			p->timed[TMD_IMAGE] ? "something strange" : name,
++			sizeof(upkeep->explore_finds[index].name));
++	}
 +	return true;
++}
++
++void notice_explore_monster(struct player *p, const struct monster *mon)
++{
++	char name[160];
++
++	monster_desc(name, sizeof(name), mon,
++		MDESC_IND_VIS | MDESC_NO_OFFSCREEN);
++	notice_explore_discovery(p, mon->grid, name, true);
++}
++
++static void describe_explore_find(char *buf, size_t size,
++		const struct player *p, int index)
++{
++	struct loc grid = p->upkeep->explore_finds[index].grid;
++	const char *name = p->upkeep->explore_finds[index].name;
++	char coordinates[32];
++
++	if (loc_eq(p->grid, grid)) {
++		strnfmt(buf, size, "%s at your feet", name);
++	} else {
++		coords_desc(coordinates, sizeof(coordinates), grid.y, grid.x);
++		strnfmt(buf, size, "%s (%s)", name, coordinates);
++	}
++}
++
++static void report_explore_discoveries(const struct player *p)
++{
++	const struct player_upkeep *upkeep = p->upkeep;
++	char first[192];
++
++	describe_explore_find(first, sizeof(first), p, 0);
++	if (upkeep->explore_find_count == 1) {
++		msgt(MSG_NOTICE, "You notice %s.", first);
++	} else if (upkeep->explore_find_count == 2) {
++		char second[192];
++
++		describe_explore_find(second, sizeof(second), p, 1);
++		msgt(MSG_NOTICE, "You notice %s and %s.", first, second);
++	} else {
++		msgt(MSG_NOTICE, "You notice %s and %d other discoveries.", first,
++			upkeep->explore_find_count - 1);
++	}
 +}
 +
  /*
   * Something has happened to disturb the player.
   *
-@@ -1644,17 +1675,20 @@ void player_handle_post_move(struct player *p, bool eval_trap,
+@@ -1644,17 +1740,20 @@ void player_handle_post_move(struct player *p, bool eval_trap,
   */
  void disturb(struct player *p)
  {
@@ -1111,22 +1235,22 @@ index 3da8c22..5c362ce 100644
  		p->upkeep->running = 0;
  		mem_free(p->upkeep->steps);
  		p->upkeep->steps = NULL;
-@@ -1672,6 +1706,9 @@ void disturb(struct player *p)
+@@ -1672,6 +1771,9 @@ void disturb(struct player *p)
  
  	/* Flush input */
  	event_signal(EVENT_INPUT_FLUSH);
 +
 +	if (was_exploring && p->upkeep->explore_discovery)
-+		msg("Something is here.");
++		report_explore_discoveries(p);
  }
  
  /**
-@@ -1693,9 +1730,11 @@ void search(struct player *p)
+@@ -1693,9 +1795,11 @@ void search(struct player *p)
  
  			/* Secret doors */
  			if (square_issecretdoor(cave, grid)) {
 -				msg("You have found a secret door.");
-+				if (!notice_explore_discovery(p, grid))
++				if (!notice_explore_discovery(p, grid, "a secret door", false))
 +					msg("You have found a secret door.");
  				place_closed_door(cave, grid);
 -				disturb(p);
@@ -1135,12 +1259,12 @@ index 3da8c22..5c362ce 100644
  			}
  
  			/* Traps on chests */
-@@ -1706,9 +1745,11 @@ void search(struct player *p)
+@@ -1706,9 +1810,11 @@ void search(struct player *p)
  				}
  
  				if (obj->known->pval != obj->pval) {
 -					msg("You have discovered a trap on the chest!");
-+					if (!notice_explore_discovery(p, grid))
++					if (!notice_explore_discovery(p, grid, "a trap on a chest", false))
 +						msg("You have discovered a trap on the chest!");
  					obj->known->pval = obj->pval;
 -					disturb(p);
@@ -1150,7 +1274,7 @@ index 3da8c22..5c362ce 100644
  			}
  		}
 diff --git a/src/player-util.h b/src/player-util.h
-index a7e39a1..a6638a5 100644
+index a7e39a1..3e2d115 100644
 --- a/src/player-util.h
 +++ b/src/player-util.h
 @@ -109,6 +109,7 @@ void player_resting_set_count(struct player *p, int16_t count);
@@ -1161,12 +1285,14 @@ index a7e39a1..a6638a5 100644
  void player_resting_complete_special(struct player *p);
  int player_get_resting_repeat_count(struct player *p);
  void player_set_resting_repeat_count(struct player *p, int16_t count);
-@@ -118,6 +119,8 @@ bool player_is_immune(const struct player *p, int element);
+@@ -118,6 +119,10 @@ bool player_is_immune(const struct player *p, int element);
  void player_place(struct chunk *c, struct player *p, struct loc grid);
  void player_handle_post_move(struct player *p, bool eval_trap,
  		bool is_involuntary);
 +void clear_explore_marks(struct player *p);
-+bool notice_explore_discovery(struct player *p, struct loc grid);
++bool notice_explore_discovery(struct player *p, struct loc grid,
++		const char *name, bool is_monster);
++void notice_explore_monster(struct player *p, const struct monster *mon);
  void disturb(struct player *p);
  void search(struct player *p);
  bool player_has_monster_in_view(const struct player *p);
@@ -1184,29 +1310,57 @@ index 26e86e0..e3d93fa 100644
  		p->upkeep = NULL;
  	}
 diff --git a/src/player.h b/src/player.h
-index 36a6151..39a8954 100644
+index 36a6151..1b0128f 100644
 --- a/src/player.h
 +++ b/src/player.h
-@@ -481,6 +481,9 @@ struct player_upkeep {
+@@ -481,6 +481,15 @@ struct player_upkeep {
  
  	int running;			/* Running counter */
  	bool running_firststep;		/* Is this our first step running or following a precomputed path? */
 +	bool exploring;
 +	bool explore_discovery;
 +	struct point_set *explore_marks;
++	int explore_find_count;
++	bool explore_first_is_monster;
++	struct {
++		struct loc grid;
++		char name[160];
++	} explore_finds[2];
  
  	struct object **quiver;	/* Quiver objects */
  	struct object **inven;	/* Inventory objects */
 diff --git a/src/trap.c b/src/trap.c
-index c8d9e76..3c45b0e 100644
+index c8d9e76..dc6c88b 100644
 --- a/src/trap.c
 +++ b/src/trap.c
-@@ -435,7 +435,7 @@ bool square_reveal_trap(struct chunk *c, struct loc grid, bool always,
+@@ -400,6 +400,7 @@ bool square_reveal_trap(struct chunk *c, struct loc grid, bool always,
+ 						bool domsg)
+ {
+     int found_trap = 0;
++	bool noticed_while_exploring = false;
+ 	struct trap *trap = square_trap(c, grid);
+     
+     /* Check there is a player trap */
+@@ -428,6 +429,13 @@ bool square_reveal_trap(struct chunk *c, struct loc grid, bool always,
+ 
+ 			/* We found a trap */
+ 			found_trap++;
++			if (domsg && c == cave) {
++				char name[80];
++				const char *desc = trap->kind->desc;
++
++				strnfmt(name, sizeof(name), "%s %s", is_a_vowel(desc[0]) ? "an" : "a", desc);
++				noticed_while_exploring = notice_explore_discovery(player, grid, name, false);
++			}
+ 		}
+ 		trap = trap->next;
+ 	}
+@@ -435,7 +443,7 @@ bool square_reveal_trap(struct chunk *c, struct loc grid, bool always,
      /* We found at least one trap */
      if (found_trap) {
  		/* We want to talk about it */
 -		if (domsg) {
-+		if (domsg && (c != cave || !notice_explore_discovery(player, grid))) {
++		if (domsg && !noticed_while_exploring) {
  			if (found_trap == 1)
  				msg("You have found a trap.");
  			else

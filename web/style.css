@@ -309,7 +309,7 @@ dt { color: var(--muted); }
 .view > :is(.screen, .menu-screen) { grid-area: content; }
 .in-world .view {
     grid-template: "content" minmax(0, 1fr) "map-tools" auto "." 4px "prompt" auto
-        "journal" var(--journal-height) "save" auto / minmax(0, 1fr);
+        "journal" var(--journal-track, var(--journal-height)) "save" auto / minmax(0, 1fr);
     overflow: clip;
     border-color: transparent;
     background: transparent;
@@ -744,6 +744,10 @@ dt { color: var(--muted); }
     background: var(--panel);
     box-shadow: inset 0 0 0 1px var(--border);
 }
+.in-world .view:has(> #journal.notice:not([hidden])) { --journal-track: auto; }
+.in-world #journal.notice { height: auto; min-height: var(--journal-height); }
+.in-world #journal.notice #latest-message { max-height: none; }
+.in-world #journal.notice .journal-text { display: block; }
 .in-world #journal:has(#latest-message:empty):not(:active) {
     background-color: transparent;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 35%, transparent);
