@@ -2101,7 +2101,7 @@ EM_JS(void, request_input, (const char *mode, int x, int y, int width, int heigh
         if (modeName === "more") context.pausedMessages = Module['actionMessages'];
         else context.newMessages = true;
     }
-    if (player_x >= 0) context.player = { x: player_x, y: player_y };
+    if (player_x >= 0 || modeName === "locate") context.player = { x: player_x, y: player_y };
     context.worldView = !!world_view;
     Module['requestInput'](modeName, region, !!playing, context, menu, !!retry);
 });
@@ -2205,7 +2205,7 @@ static ui_event_type wait_for_input(void)
         y = ROW_MAP;
         width = SCREEN_WID * tile_width;
         height = SCREEN_HGT * tile_height;
-        if (mode != WEB_INPUT_TARGET && mode != WEB_INPUT_LOCATE) {
+        if (mode != WEB_INPUT_TARGET) {
             player_x = x + (player->grid.x - Term->offset_x) * tile_width;
             player_y = y + (player->grid.y - Term->offset_y) * tile_height;
         }

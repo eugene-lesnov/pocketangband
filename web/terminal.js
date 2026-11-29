@@ -594,7 +594,9 @@ function draw() {
         updatePrompt();
         if (view === views.target && !view.fit && cell &&
             (centerPending || focusChanged || regionChanged || graphicsChanged || previousGrid !== view.gridElement)) {
-            centerCell(view, cell);
+            const focus = mode === "locate" && !containsCell(region, cell) ?
+                { x: region.x + Math.floor(region.width / 2), y: region.y + Math.floor(region.height / 2) } : cell;
+            centerCell(view, focus);
         }
         view.focusCell = cell;
         centerPending = false;
