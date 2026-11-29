@@ -8909,3 +8909,38 @@ index dc6c88b..26b7577 100644
  			effect = trap->kind->effect;
  			effect_do(effect, source_trap(trap), NULL, &ident, false, 0, 0, 0, NULL);
  
+diff --git a/src/mon-make.c b/src/mon-make.c
+index 950b863..ddbc112 100644
+--- a/src/mon-make.c
++++ b/src/mon-make.c
+@@ -449,5 +449,4 @@ void monster_index_move(struct chunk *c, int i1, int i2)
+
+-	/* Update the target */
+-	if (target_get_monster() == mon)
+-		target_set_monster(cave_monster(c, i2));
++	if (c == cave)
++		target_change_monster_index(i1, i2);
+
+diff --git a/src/target.c b/src/target.c
+index 715020c..57294e9 100644
+--- a/src/target.c
++++ b/src/target.c
+@@ -410,2 +410,10 @@ struct monster *target_get_monster(void)
+
++void target_change_monster_index(int old_index, int new_index)
++{
++	if (target.midx == old_index) target.midx = new_index;
++	if (target_fixed && old_target.midx == old_index)
++		old_target.midx = new_index;
++}
++
++
+ /**
+diff --git a/src/target.h b/src/target.h
+index 273ffc5..bff6e62 100644
+--- a/src/target.h
++++ b/src/target.h
+@@ -57,2 +57,3 @@ void target_get(struct loc *grid);
+ struct monster *target_get_monster(void);
++void target_change_monster_index(int old_index, int new_index);
+ bool target_sighted(void);
