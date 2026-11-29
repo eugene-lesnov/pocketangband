@@ -13,6 +13,7 @@ let exploreResting = false;
 let readMessageRecall;
 
 function wakeInput(action) {
+    clearTimeout(waiting.retryTimer);
     const { wake } = waiting;
     waiting = undefined;
     wake(action);
@@ -38,7 +39,8 @@ self.addEventListener("message", ({ data }) => {
         return;
     }
     if (data.type === "background-save") {
-        if (waiting?.mode === "command") wakeInput("background-save");
+        if (waiting?.retryCheckpoint) waiting.retryCheckpoint();
+        else if (waiting?.mode === "command") wakeInput("background-save");
         else if (!waiting || waiting.playing) backgroundSavePending = true;
         return;
     }
@@ -176,11 +178,25 @@ async function deleteProfileFiles(idbfs, paths) {
 async function play(afterRun) {
     let world;
     let fileDownloadError;
+    let pendingAction;
+    let retryingCheckpoint = false;
     let lastError;
     let finish;
     const exited = new Promise((resolve) => {
         finish = resolve;
     });
+    function listenForAction() {
+        return new Promise((resolve) => { waiting.wake = resolve; });
+    }
+    function retryCheckpoint() {
+        if (retryingCheckpoint) return;
+        retryingCheckpoint = true;
+        clearTimeout(waiting.retryTimer);
+        const { wake } = waiting;
+        // Keep accepting replies to this same request while the checkpoint is written.
+        pendingAction = listenForAction();
+        wake("retry-checkpoint");
+    }
     function readListDetails(row) {
         game._web_list_details(row.race, row.object);
         const detail = game.listDetail;
@@ -216,27 +232,42 @@ async function play(afterRun) {
             interruptPending = false;
             return pending;
         },
-        waitForInput(mode, region, playing, context, menu) {
+        requestInput(mode, region, playing, context, menu, retry) {
             interruptPending = false;
             runningRequest = undefined;
             exploreResting = false;
             if (!playing) backgroundSavePending = false;
-            if (mode === "command" && backgroundSavePending) {
+            if (mode === "command" && backgroundSavePending && !retry) {
                 backgroundSavePending = false;
                 world = undefined;
-                return "background-save";
+                pendingAction = "background-save";
+                return;
             }
-            return new Promise((resolve) => {
-                waiting = { request: ++request, mode, region, playing, context, menu, wake: resolve, readListDetails };
-                const data = context.resultsFile?.data;
-                if (fileDownloadError) {
-                    context.prompt = fileDownloadError;
-                    fileDownloadError = undefined;
+            waiting = { request: ++request, mode, region, playing, context, menu, readListDetails };
+            pendingAction = listenForAction();
+            const data = context.resultsFile?.data;
+            if (fileDownloadError) {
+                context.prompt = fileDownloadError;
+                fileDownloadError = undefined;
+            }
+            self.postMessage({ type: "waiting", request, mode, region, playing, world, context, menu },
+                data ? [data.buffer] : []);
+            world = undefined;
+        },
+        waitForInput(retry) {
+            retryingCheckpoint = false;
+            const action = pendingAction;
+            if (waiting) {
+                waiting.retryCheckpoint = retry ? retryCheckpoint : undefined;
+                if (retry) {
+                    waiting.retryTimer = setTimeout(retryCheckpoint, 15_000);
+                    if (backgroundSavePending) {
+                        backgroundSavePending = false;
+                        retryCheckpoint();
+                    }
                 }
-                self.postMessage({ type: "waiting", request, mode, region, playing, world, context, menu },
-                    data ? [data.buffer] : []);
-                world = undefined;
-            });
+            }
+            return action;
         },
         flushInput() {
             input.length = 0;
@@ -285,7 +316,7 @@ async function play(afterRun) {
         async persistProfile(saved, outcome, automatic, loreSaved) {
             let ok = false;
             if (saved) {
-                self.postMessage({ type: "saving", outcome, automatic });
+                if (!retryingCheckpoint) self.postMessage({ type: "saving", outcome, automatic });
                 ok = (await game.syncProfile()) && loreSaved;
                 if (ok) {
                     backgroundSavePending = false;
@@ -310,6 +341,8 @@ async function play(afterRun) {
         },
         onExit(code) {
             readMessageRecall = undefined;
+            clearTimeout(waiting?.retryTimer);
+            waiting = undefined;
             finish({ type: "exit", code, message: lastError, afterRun: game.afterRun });
         },
     });

@@ -67,6 +67,7 @@ static cmd_code direction_command;
 static bool pace_run;
 static bool background_save;
 static bool store_changed;
+static bool checkpoint_failed;
 static uint32_t checkpoint_energy = UINT32_MAX;
 static bool action_messages_pending;
 static bool capture_explore_stop;
@@ -2069,9 +2070,9 @@ EM_JS(int, take_input, (int *code, int *x, int *y, int row, int preview, int sec
     }
 });
 
-EM_ASYNC_JS(int, wait_for_event, (const char *mode, int x, int y, int width, int height, int playing,
+EM_JS(void, request_input, (const char *mode, int x, int y, int width, int height, int playing,
         const char *prompt, const char *title, const char *warning, const char *verb, int player_x, int player_y, int gold, int world_view,
-        bool new_messages, int save_event), {
+        bool new_messages, bool retry), {
     const region = width ? { x, y, width, height } : undefined;
     const modeName = UTF8ToString(mode);
     const context = modeName === "target" ? { ...Module['targetOptions'] } :
@@ -2101,13 +2102,15 @@ EM_ASYNC_JS(int, wait_for_event, (const char *mode, int x, int y, int width, int
     }
     if (player_x >= 0) context.player = { x: player_x, y: player_y };
     context.worldView = !!world_view;
-    const action = await Module['waitForInput'](modeName, region, !!playing,
-        context, menu);
-    if (modeName === "command" && action !== "background-save") Module['exploreStop'] = undefined;
-    switch (action) {
-        case "background-save": return save_event;
-        default: return 0;
-    }
+    Module['requestInput'](modeName, region, !!playing, context, menu, !!retry);
+});
+
+EM_ASYNC_JS(int, wait_for_event, (bool command, bool retry, int save_event), {
+    const action = await Module['waitForInput'](!!retry);
+    if (action === "retry-checkpoint") return -1;
+    if (action === "background-save") return save_event;
+    if (command) Module['exploreStop'] = undefined;
+    return 0;
 });
 
 EM_JS(void, flush_input, (void), {
@@ -2128,8 +2131,17 @@ bool web_persist_profile(bool saved)
     if (ok && player) {
         checkpoint_energy = player->total_energy;
         store_changed = false;
+        checkpoint_failed = false;
+    } else if (automatic) {
+        checkpoint_failed = true;
     }
     return ok;
+}
+
+static void save_checkpoint(void)
+{
+    background_save = true;
+    web_persist_profile(savefile_save(savefile));
 }
 
 static void stock_changed(game_event_type type, game_event_data *data, void *user)
@@ -2164,12 +2176,11 @@ static ui_event_type wait_for_input(void)
     if (mode == WEB_INPUT_DIRECTION && direction_command == CMD_RUN) mode = WEB_INPUT_RUN_DIRECTION;
     pace_run = mode == WEB_INPUT_RUN_DIRECTION;
 
-    if (playing && character_dungeon &&
-        ((mode == WEB_INPUT_COMMAND && (checkpoint_energy != player->total_energy || store_changed)) ||
-            (mode == WEB_INPUT_MENU && store_changed))) {
-        background_save = true;
-        web_persist_profile(savefile_save(savefile));
-    }
+    bool checkpoint = playing && character_dungeon &&
+        ((mode == WEB_INPUT_COMMAND &&
+            (checkpoint_energy != player->total_energy || store_changed || checkpoint_failed)) ||
+            (mode == WEB_INPUT_MENU && store_changed));
+    if (checkpoint) save_checkpoint();
 
     bool new_messages = (playing || mode == WEB_INPUT_MORE) && web_has_pending_messages();
     if (mode != WEB_INPUT_MORE) web_mark_messages_displayed();
@@ -2203,10 +2214,14 @@ static ui_event_type wait_for_input(void)
     }
     const char *verb = direction_command == CMD_FIRE ? "Fire" :
         direction_command == CMD_THROW ? "Throw" : direction_command == CMD_CAST ? "Cast" : "Use";
-    int event = wait_for_event(input_modes[mode], x, y, width, height, playing, input_prompt,
+    request_input(input_modes[mode], x, y, width, height, playing, input_prompt,
         mode == WEB_INPUT_TEXT && text_entry ? text_entry->title : NULL, warning,
         mode == WEB_INPUT_AIM || mode == WEB_INPUT_TARGET ? verb : NULL, player_x, player_y,
-        player ? player->au : 0, world_view, new_messages, EVT_WEB_SAVE);
+        player ? player->au : 0, world_view, new_messages, checkpoint && checkpoint_failed);
+    int event;
+    while ((event = wait_for_event(mode == WEB_INPUT_COMMAND, checkpoint && checkpoint_failed, EVT_WEB_SAVE)) < 0) {
+        save_checkpoint();
+    }
     if (event == EVT_WEB_SAVE) background_save = true;
     return event;
 }
