@@ -112,7 +112,8 @@ export class ExploreCamera {
         const indices = [...discoveries];
         const marks = indices.map(index => cellRect(index % grid.columns, Math.floor(index / grid.columns)));
         const cells = [hero, ...marks];
-        const selected = marks[indices.indexOf(selection)];
+        const selectedIndex = indices.indexOf(selection);
+        const selected = marks[selectedIndex];
         const focus = selected ? [selected] : this.framed ? [] : cells;
         this.framed = true;
         if (focus.some(cell => !visible(cell, screen, boxes))) {
@@ -134,10 +135,11 @@ export class ExploreCamera {
                 }
             }
         }
-        for (let i = 0; i < marks.length; i++) {
-            if (visible(marks[i], screen, boxes)) continue;
-            placeArrow(this.button, marks[i], screen, boxes, cells.filter(cell => visible(cell, screen, boxes)));
-            this.target = indices[i];
+        for (let offset = 1; offset <= marks.length; offset++) {
+            const index = (selectedIndex + offset) % marks.length;
+            if (visible(marks[index], screen, boxes)) continue;
+            placeArrow(this.button, marks[index], screen, boxes, cells.filter(cell => visible(cell, screen, boxes)));
+            this.target = indices[index];
             return;
         }
         this.button.hidden = true;
