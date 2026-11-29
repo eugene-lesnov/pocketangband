@@ -230,7 +230,8 @@ void web_mark_next_explore_stop_message(void)
 EM_JS(void, mark_explore_stop_message, (void), {
     const message = Module['actionMessages'].at(-1);
     if (message && !Module['exploreStop'].message) {
-        Module['exploreStop'].message = { text: message.text, color: message.color };
+        /* The journal needs the same entry to distinguish identical messages. */
+        Module['exploreStop'].message = message;
     }
 });
 

@@ -748,7 +748,7 @@ dt { color: var(--muted); }
 .in-world .view:has(> #journal.notice:not([hidden])) { --journal-track: auto; }
 .in-world #journal.notice { height: auto; min-height: var(--journal-height); }
 .in-world #journal.notice #latest-message { max-height: none; }
-.in-world #journal.notice .journal-text { display: block; }
+.in-world #journal.notice .journal-entry.notice .journal-text { display: block; }
 .in-world #journal:has(#latest-message:empty):not(:active) {
     background-color: transparent;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 35%, transparent);
