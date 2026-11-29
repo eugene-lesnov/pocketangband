@@ -1,7 +1,7 @@
 import createAngband from "./angband.js";
 import { graphicsModes } from "./tiles.js";
 
-const profileDirectory = "/pocketangband-profile";
+const profileDirectory = "/__POCKETANGBAND_PROFILE__-profile";
 let preferredSaveSlot = new URL(self.location.href).searchParams.get("slot") || "";
 const input = [];
 let waiting;

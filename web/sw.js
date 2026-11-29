@@ -6,6 +6,12 @@ const cacheName = cachePrefix + version;
 const legacyWorker = self.location.href === new URL("sw.js", scope).href;
 const installedPackageUrl = new URL("installed-package.json", scope);
 
+function isAppWindow(client) {
+    const url = new URL(client.url);
+    return url.origin === scope.origin &&
+        (url.pathname === scope.pathname || url.pathname === `${scope.pathname}index.html`);
+}
+
 async function cacheAsset(cache, path, installation) {
     const key = new URL(path, scope);
     const cached = await cache.match(key, { ignoreVary: true });
@@ -83,7 +89,7 @@ async function downloadPackage() {
         percent = next;
         const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
         for (const client of clients) {
-            if (client.url.startsWith(scope.href)) {
+            if (isAppWindow(client)) {
                 client.postMessage({ type: "pocketangband-download", percent: next });
             }
         }
@@ -112,10 +118,10 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("message", (event) => {
     const { source, ports: [reply] } = event;
-    if (event.data?.type !== "pocketangband-apply-update" || !reply || !source?.url?.startsWith(scope.href)) return;
+    if (event.data?.type !== "pocketangband-apply-update" || !reply || !source?.url || !isAppWindow(source)) return;
     event.waitUntil((async () => {
         const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-        if (windows.some((client) => client.id !== source.id && client.url.startsWith(scope.href))) {
+        if (windows.some((client) => client.id !== source.id && isAppWindow(client))) {
             reply.postMessage("other-windows");
         } else if (windows.some((client) => client.id === source.id)) {
             await self.skipWaiting();

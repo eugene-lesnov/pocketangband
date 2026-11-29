@@ -177,13 +177,20 @@ def unpack_release(download, site, current):
     return version
 
 
-def pages(output, selected, retained):
+def pages(output, selected, retained, nightly=None):
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".pocketangband-", dir=output.parent) as temporary:
         site = Path(temporary) / "site"
         version = unpack_release(selected, site, current=True)
         for download in retained:
             unpack_release(download, site, current=False)
+        if nightly is not None:
+            nightly_site = site / "nightly"
+            nightly_version = unpack_release(nightly, nightly_site, current=True)
+            bundle = nightly_site / "release" / nightly_version
+            bundle.mkdir(parents=True)
+            for name in RELEASE_FILES:
+                shutil.copyfile(nightly / name, bundle / name)
         if sum(path.stat().st_size for path in site.rglob("*") if path.is_file()) > MAX_SITE_SIZE:
             raise ValueError("The site exceeds the release size budget. Review retained releases before deploying.")
         if output.exists() or output.is_symlink():
@@ -203,11 +210,12 @@ def main():
     publisher.add_argument("output", type=Path)
     publisher.add_argument("selected", type=Path)
     publisher.add_argument("retained", nargs="*", type=Path)
+    publisher.add_argument("--nightly", type=Path)
     args = parser.parse_args()
     if args.command == "pack":
         pack(args.site, args.source, args.output, args.release_name)
     else:
-        pages(args.output, args.selected, args.retained)
+        pages(args.output, args.selected, args.retained, args.nightly)
 
 
 if __name__ == "__main__":

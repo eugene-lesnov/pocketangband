@@ -1,8 +1,9 @@
-name: Deploy a PocketAngband release
-run-name: Deploy ${{ inputs.tag || github.ref_name }}
+name: Deploy PocketAngband
+run-name: Deploy ${{ github.event_name == 'push' && github.ref_type == 'branch' && 'nightly' || inputs.tag || github.ref_name }}
 
 on:
   push:
+    branches: [main]
     tags:
       - '[0-9]+.[0-9]+.[0-9]+'
       - '[0-9]+.[0-9]+.[0-9]+-*'
@@ -18,6 +19,9 @@ concurrency:
   queue: max
 
 permissions: {}
+
+env:
+  PAGES_URL: https://eugene-lesnov.github.io/pocketangband
 
 defaults:
   run:
@@ -52,11 +56,15 @@ jobs:
         with:
           version: ${{ steps.versions.outputs.emscripten }}
           no-cache: true
-      - name: Build and verify release files
+      - name: Build and verify web files
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          bash build.sh angband-upstream dist "$RELEASE_TAG"
+          version="$RELEASE_TAG"
+          if [[ $GITHUB_REF_TYPE == branch ]]; then
+            version="nightly-${GITHUB_SHA:0:12}"
+          fi
+          bash build.sh angband-upstream dist "$version"
           python3 deploy/release.py pages "$RUNNER_TEMP/pocketangband-build-preview" dist/release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -68,6 +76,7 @@ jobs:
 
   release:
     needs: build
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -116,26 +125,84 @@ jobs:
             printf 'Release %s is already published with these files.\n' "$RELEASE_TAG"
           fi
 
-  prepare:
-    needs: release
+  publish:
+    needs: [build, release]
     if: >-
       ${{ !cancelled() && (needs.release.result == 'success' ||
+        (github.event_name == 'push' && github.ref_type == 'branch' && needs.build.result == 'success') ||
         (github.event_name == 'workflow_dispatch' &&
          github.ref == format('refs/heads/{0}', github.event.repository.default_branch))) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-    outputs:
-      artifact: ${{ steps.artifact.outputs.name }}
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-      - name: Download and verify release files
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: github.event_name == 'push' && github.ref_type == 'branch'
+        with:
+          name: release-files
+          path: ${{ runner.temp }}/pocketangband-nightly
+      - name: Prepare release and nightly for Pages
+        id: site
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          NIGHTLY_PUSH: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
         run: |
+          site="$RUNNER_TEMP/pocketangband-pages"
+          state="$RUNNER_TEMP/pocketangband-pages-state.json"
+          nightly="$RUNNER_TEMP/pocketangband-nightly"
+          deployment="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          nightly_version=""
+          fetch_site() {
+            local path="$1" output="$2"
+            shift 2
+            curl --silent --show-error --location --retry 3 --max-time 120 \
+              --header 'Cache-Control: no-cache' --output "$output" "$@" \
+              "$PAGES_URL/$path?prepare=$deployment"
+          }
+
+          if [[ $NIGHTLY_PUSH == true ]]; then
+            head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+            if [[ $head != "$GITHUB_SHA" ]]; then
+              printf 'Nightly build %s was superseded by %s.\n' "$GITHUB_SHA" "$head"
+              exit 0
+            fi
+          fi
+
+          status=$(fetch_site pages-state.json "$state" --write-out '%{http_code}')
+          case "$status" in
+            200) nightly_version=$(jq -er '.nightly | strings' "$state") ;;
+            404) ;;
+            *) printf 'Could not read the current Pages deployment (HTTP %s).\n' "$status" >&2; exit 1 ;;
+          esac
+
+          nightly_args=()
+          if [[ $NIGHTLY_PUSH == true ]]; then
+            if [[ $status == 404 ]]; then
+              fetch_site update.json "$state" --fail
+            fi
+            RELEASE_TAG=$(jq -er '.release | strings | select(length > 0)' "$state")
+            nightly_args=(--nightly "$nightly")
+          elif [[ -n $nightly_version ]]; then
+            if [[ ! $nightly_version =~ ^[0-9a-f]{64}$ ]]; then
+              printf 'Invalid nightly package version on Pages.\n' >&2
+              exit 1
+            fi
+            mkdir -p "$nightly"
+            for file in pocketangband-web.zip pocketangband-source.tar.gz SHA256SUMS; do
+              fetch_site "nightly/release/$nightly_version/$file" "$nightly/$file" --fail
+            done
+            nightly_args=(--nightly "$nightly")
+          fi
+
           download_release() {
             local tag="$1" folder
             if [[ ! $tag =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9.-]+)?$ ]]; then
@@ -143,8 +210,10 @@ jobs:
               exit 1
             fi
             folder="$RUNNER_TEMP/pocketangband-$tag"
-            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$folder" \
-              --pattern pocketangband-web.zip --pattern pocketangband-source.tar.gz --pattern SHA256SUMS
+            mkdir -p "$folder"
+            curl --parallel --fail-early --fail --silent --show-error --location --retry 3 --max-time 120 \
+              --output "$folder/#1" \
+              "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/{pocketangband-web.zip,pocketangband-source.tar.gz,SHA256SUMS}"
             downloads+=("$folder")
           }
 
@@ -161,29 +230,36 @@ jobs:
               download_release "$tag"
             fi
           done <<< "$tags"
-          python3 deploy/release.py pages "$RUNNER_TEMP/pocketangband-pages" "${downloads[@]}"
-      - name: Name the Pages artifact
-        id: artifact
-        run: printf 'name=github-pages-%s\n' "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          python3 deploy/release.py pages "$site" "${downloads[@]}" "${nightly_args[@]}"
+          if [[ -f $site/nightly/update.json ]]; then
+            nightly_version=$(jq -er '.version' "$site/nightly/update.json")
+          fi
+          jq -n --arg release "$RELEASE_TAG" --arg nightly "$nightly_version" --arg deployment "$deployment" \
+            '{release: $release, nightly: $nightly, deployment: $deployment}' > "$site/pages-state.json"
+          printf 'artifact=github-pages-%s\n' "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - name: Upload site files
         uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b
+        if: steps.site.outputs.artifact != ''
         with:
-          name: ${{ steps.artifact.outputs.name }}
+          name: ${{ steps.site.outputs.artifact }}
           path: ${{ runner.temp }}/pocketangband-pages
-
-  publish:
-    needs: prepare
-    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
-    runs-on: ubuntu-24.04
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
+        if: steps.site.outputs.artifact != ''
         with:
-          artifact_name: ${{ needs.prepare.outputs.artifact }}
+          artifact_name: ${{ steps.site.outputs.artifact }}
+      - name: Confirm Pages serves the new deployment
+        if: steps.site.outputs.artifact != ''
+        run: |
+          deployment="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          for attempt in {1..12}; do
+            if curl --fail --silent --show-error --location --max-time 15 \
+              --header 'Cache-Control: no-cache' "$PAGES_URL/pages-state.json?deploy=$deployment-$attempt" |
+              jq -e --arg deployment "$deployment" '.deployment == $deployment' >/dev/null; then
+              exit 0
+            fi
+            sleep 5
+          done
+          printf 'The new Pages deployment is not visible yet.\n' >&2
+          exit 1

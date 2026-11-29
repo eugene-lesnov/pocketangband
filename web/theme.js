@@ -1,5 +1,5 @@
 const atlasTheme = (() => {
-    const key = "pocketangband-theme";
+    const key = "__POCKETANGBAND_PROFILE__-theme";
     const system = matchMedia("(prefers-color-scheme: light)");
     const themeColor = document.querySelector('meta[name="theme-color"]');
     let choice;

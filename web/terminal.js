@@ -1,7 +1,7 @@
 import { gameTextColor, renderDescription, renderFrame, styleGlyph, textColors } from "./frame-renderer.js";
 import { ExploreCamera } from "./explore-camera.js";
 import { renderInscriptionHelp } from "./inscriptions.js";
-import { applyOfflineUpdate, checkOfflineUpdate, prepareOffline } from "./offline.js";
+import { applyOfflineUpdate, checkOfflineUpdate, offlineController, prepareOffline } from "./offline.js";
 import { graphicsModes, loadTiles, styleTerminalTile, tileAt } from "./tiles.js";
 
 const main = document.querySelector("main");
@@ -421,7 +421,7 @@ let messageRecallInput;
 let recalledMessages = [];
 let journalEntries;
 let journalPrompt = "";
-const preferencesKey = "pocketangband-touch";
+const preferencesKey = "__POCKETANGBAND_PROFILE__-touch";
 const preferences = { leftHanded: false, fastAim: false, tapToMove: true, combat: "cast", firstAction: "U", secondAction: "i", tiles: 0, lastSave: "" };
 const finePointer = matchMedia("(any-pointer: fine)");
 let preferencesWriteFailed = false;
@@ -3966,7 +3966,7 @@ document.addEventListener("keydown", (event) => {
 async function start() {
     retry.hidden = true;
     launch.classList.remove("error");
-    if (!navigator.serviceWorker?.controller) {
+    if (!offlineController()) {
         progress.removeAttribute("value");
         progress.hidden = false;
         status.textContent = "Downloading Angband for offline play…";

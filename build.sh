@@ -11,7 +11,8 @@ pocketangband_version=${3:-dev}
 if [[ -z ${3:-} && -f "$project_dir/VERSION" ]]; then
     pocketangband_version=$(<"$project_dir/VERSION")
 fi
-if [[ $pocketangband_version != dev && ! $pocketangband_version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*)?$ ]]; then
+if [[ $pocketangband_version != dev && ! $pocketangband_version =~ ^nightly-[0-9a-f]{12}$ &&
+      ! $pocketangband_version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*)?$ ]]; then
     printf 'Invalid PocketAngband version: %s\n' "$pocketangband_version" >&2
     exit 1
 fi
@@ -94,6 +95,15 @@ tar --format=gnu --sort=name --mtime=@0 --numeric-owner --owner=0 --group=0 \
 mkdir site
 cp "$source_dir"/web/* site/
 sed -i "s/__POCKETANGBAND_VERSION__/$pocketangband_version/" site/{index,licenses}.html
+profile_name=pocketangband
+if [[ $pocketangband_version == nightly-* ]]; then
+    profile_name=pocketangband-nightly
+    sed -i -e 's@"/pocketangband"@"/pocketangband/nightly/"@' \
+        -e 's/"PocketAngband"/"PocketAngband Nightly"/' site/manifest.webmanifest
+    sed -i -e 's@<title>PocketAngband</title>@<title>PocketAngband Nightly</title>@' \
+        -e 's@id="view-title">PocketAngband</h2>@id="view-title">PocketAngband Nightly</h2>@' site/index.html
+fi
+sed -i "s/__POCKETANGBAND_PROFILE__/$profile_name/" site/{engine-worker,terminal,theme}.js
 cp "$source_dir/COPYING" site/gpl-2.0.txt
 cp "$source_dir/emscripten/LICENSE" site/emscripten-license.txt
 cp "$source_dir/emscripten/AUTHORS" site/emscripten-authors.txt
@@ -118,7 +128,7 @@ sources=("${objects[@]/%.o/.c}")
 sources=("${sources[@]/#/src/}")
 
 emcc -O2 -Isrc -DBUILD_ID="$angband_version" \
-    -DPRIVATE_USER_PATH='"/pocketangband-profile"' -DUSE_PRIVATE_PATHS \
+    -DPRIVATE_USER_PATH="\"/$profile_name-profile\"" -DUSE_PRIVATE_PATHS \
     -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=worker -sEXIT_RUNTIME=1 \
     -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sALLOW_MEMORY_GROWTH \
     -sINVOKE_RUN=0 -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain -lidbfs.js \

@@ -64,13 +64,19 @@ async function installWorker(url, reportProgress, waitForActivation = false) {
     }
 }
 
+export function offlineController() {
+    const controller = navigator.serviceWorker?.controller;
+    if (controller?.state === "activated" && new URL("./", controller.scriptURL).href === scope.href) {
+        return controller;
+    }
+}
+
 export async function prepareOffline(reportProgress) {
-    const serviceWorkers = navigator.serviceWorker;
-    if (!serviceWorkers) {
+    if (!navigator.serviceWorker) {
         throw new Error("Offline play requires a browser with service workers and an HTTPS or localhost address.");
     }
-    const controller = serviceWorkers.controller;
-    if (controller?.state === "activated") {
+    const controller = offlineController();
+    if (controller) {
         if (controller.scriptURL === legacyWorker.href) {
             legacyPin = pinLegacyWorker().catch(console.error);
         }
