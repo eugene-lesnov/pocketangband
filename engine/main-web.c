@@ -69,6 +69,8 @@ static bool background_save;
 static bool store_changed;
 static uint32_t checkpoint_energy = UINT32_MAX;
 static bool action_messages_pending;
+static bool capture_explore_stop;
+static bool capture_next_explore_stop_message;
 static void web_text_color(char *buffer, size_t size, int attr);
 static const char *const input_modes[] = {
     [WEB_INPUT_TERMINAL] = "terminal",
@@ -206,6 +208,38 @@ void web_mark_messages_displayed(void)
     action_messages_pending = false;
 }
 
+EM_JS(void, web_explore_stopped, (void), {
+    if (!Module['exploreStop']) Module['exploreStop'] = {};
+});
+
+bool web_capture_explore_stop(bool capture)
+{
+    capture_explore_stop = capture && player->upkeep->exploring && !player->upkeep->explore_discovery;
+    if (capture_explore_stop) web_explore_stopped();
+    else capture_next_explore_stop_message = false;
+    return capture_explore_stop;
+}
+
+void web_mark_next_explore_stop_message(void)
+{
+    capture_next_explore_stop_message = capture_explore_stop;
+}
+
+EM_JS(void, mark_explore_stop_message, (void), {
+    const message = Module['actionMessages'].at(-1);
+    if (message && !Module['exploreStop'].message) {
+        Module['exploreStop'].message = { text: message.text, color: message.color };
+    }
+});
+
+void web_mark_explore_stop_message(void)
+{
+    if (capture_explore_stop && action_messages_pending) {
+        mark_explore_stop_message();
+        web_capture_explore_stop(false);
+    }
+}
+
 EM_JS(void, append_action_message, (const char *message, int type, const char *color, bool notice), {
     const entries = Module['actionMessages'];
     const text = UTF8ToString(message);
@@ -223,6 +257,7 @@ bool web_capture_action_message(const char *message, int type)
     web_text_color(color, sizeof(color), message_type_color(type));
     append_action_message(message, type, color, type == MSG_NOTICE);
     action_messages_pending = true;
+    if (capture_next_explore_stop_message) web_mark_explore_stop_message();
     return true;
 }
 
@@ -1952,7 +1987,7 @@ void web_poll_interrupt(void)
         if (player->upkeep->exploring) {
             if (player->upkeep->explore_discovery) clear_explore_marks(player);
             player->upkeep->explore_discovery = false;
-            disturb(player);
+            disturb_with_message(player, DISTURB_BEFORE_MESSAGE);
             msg("Cancelled.");
         } else {
             Term_keypress(ESCAPE, 0);
@@ -2035,6 +2070,8 @@ EM_ASYNC_JS(int, wait_for_event, (const char *mode, int x, int y, int width, int
     if (warning) context.castWarning = UTF8ToString(warning);
     if (verb) context.verb = UTF8ToString(verb);
     if (playing && modeName !== "more") context.actionMessages = Module['actionMessages'];
+    if (modeName === "command") context.exploreStop = Module['exploreStop'];
+    if (!playing) Module['exploreStop'] = undefined;
     if (new_messages) {
         if (modeName === "more") context.pausedMessages = Module['actionMessages'];
         else context.newMessages = true;
@@ -2043,6 +2080,7 @@ EM_ASYNC_JS(int, wait_for_event, (const char *mode, int x, int y, int width, int
     context.worldView = !!world_view;
     const action = await Module['waitForInput'](modeName, region, !!playing,
         context, menu);
+    if (modeName === "command" && action !== "background-save") Module['exploreStop'] = undefined;
     switch (action) {
         case "background-save": return save_event;
         default: return 0;

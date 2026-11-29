@@ -430,6 +430,7 @@ let messageRecallInput;
 let recalledMessages = [];
 let journalEntries;
 let journalPrompt = "";
+let journalExploreStop;
 const preferencesKey = "__POCKETANGBAND_PROFILE__-touch";
 const preferences = { leftHanded: false, fastAim: false, tapToMove: true, combat: "cast", firstAction: "U", secondAction: "i", tiles: 0, lastSave: "" };
 const finePointer = matchMedia("(any-pointer: fine)");
@@ -1617,9 +1618,18 @@ function showEarlierMessages(count) {
 }
 
 function renderJournal() {
-    const notice = main.classList.contains("in-world") && !!journalEntries?.at(-1)?.notice;
+    const reason = journalExploreStop?.message;
+    const entries = journalExploreStop && !reason
+        ? [...(journalEntries ?? []), { text: "Explore stopped.", count: 1 }]
+        : journalEntries;
+    const notice = main.classList.contains("in-world") && Boolean(reason || entries?.at(-1)?.notice);
     journal.classList.toggle("notice", notice);
-    if (journalPrompt || !journalEntries?.length) {
+    if (reason) {
+        latestMessage.replaceChildren(journalEntry({ ...reason, text: `Explore stopped. ${reason.text}`, count: 1 }));
+        showEarlierMessages(0);
+        return;
+    }
+    if (journalPrompt || !entries?.length) {
         showEarlierMessages(0);
         if (latestMessage.childElementCount || latestMessage.textContent !== journalPrompt) {
             latestMessage.textContent = journalPrompt;
@@ -1627,8 +1637,8 @@ function renderJournal() {
         return;
     }
     const lines = Number(getComputedStyle(journal).getPropertyValue("--journal-lines"));
-    let first = Math.max(0, journalEntries.length - (notice ? 1 : lines));
-    latestMessage.replaceChildren(...journalEntries.slice(first).map(journalEntry));
+    let first = Math.max(0, entries.length - (notice ? 1 : lines));
+    latestMessage.replaceChildren(...entries.slice(first).map(journalEntry));
     showEarlierMessages(first);
     while (latestMessage.childElementCount > 1 && latestMessage.scrollHeight > latestMessage.clientHeight) {
         latestMessage.firstElementChild.remove();
@@ -1639,13 +1649,15 @@ function renderJournal() {
 function updateJournal() {
     const prompt = exploreResting ? "Resting…" : hud.hidden ? "" : inputPrompt.textContent;
     const entries = !prompt && context.actionMessages?.length ? context.actionMessages : undefined;
-    if (prompt !== journalPrompt || entries !== journalEntries) {
+    const exploreStop = !prompt && mode === "command" ? context.exploreStop : undefined;
+    if (prompt !== journalPrompt || entries !== journalEntries || exploreStop !== journalExploreStop) {
         journalPrompt = prompt;
         journalEntries = entries;
+        journalExploreStop = exploreStop;
         journal.classList.toggle("prompt", !!prompt);
         renderJournal();
     }
-    return !!prompt || !!entries?.length;
+    return !!prompt || !!entries?.length || !!exploreStop;
 }
 
 new ResizeObserver(renderJournal).observe(journal);
@@ -2064,6 +2076,9 @@ function handleWorkerMessage({ data }) {
                 ((running || mode === "run-direction") && document.activeElement === document.body);
             const playFocus = exploring ? exploreAction :
                 runningFromPad ? (runMode ? runModeButton : walkMode) : heroActions;
+            if (data.mode === "command" && data.world?.mapStatus?.discoveries?.finds.length) {
+                data.context.exploreStop = undefined;
+            }
             clearPendingInput();
             const wasChoosing = isChoosing();
             const returningToStock = data.menu?.store && !data.menu.choice &&
@@ -2374,7 +2389,10 @@ function sendInput(input) {
         draw();
     }
     worker.postMessage({ ...input, request, mouseAvailable: finePointer.matches });
-    if (input.type !== "set-tiles") context.actionMessages = undefined;
+    if (input.type !== "set-tiles") {
+        context.actionMessages = undefined;
+        context.exploreStop = undefined;
+    }
     if ((running || mode === "command" || !hud.hidden || mode === "rest" ||
         (mode === "menu" && !menu?.store && !menu?.birth && !context.outcome && !menu?.title)) &&
         ["key", "quick-action", "menu-row", "aim-cell", "target-cell", "map-cell", "map-action", "run-direction",

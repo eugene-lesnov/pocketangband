@@ -216,7 +216,7 @@ diff --git a/src/main.c b/src/main.c
  	/* Play the game */
  	play_game((select_game) ?
 diff --git a/src/ui-game.c b/src/ui-game.c
-index 317a820..02f6198 100644
+index 317a820..4daa718 100644
 --- a/src/ui-game.c
 +++ b/src/ui-game.c
 @@ -33,6 +33,7 @@
@@ -336,6 +336,15 @@ index 317a820..02f6198 100644
  		ui_event e;
  
  		/* Do not wait */
+@@ -644,7 +681,7 @@ void check_for_player_interrupt(game_event_type type, game_event_data *data,
+ 			if (player->upkeep->explore_discovery)
+ 				clear_explore_marks(player);
+ 			player->upkeep->explore_discovery = false;
+-			disturb(player);
++			disturb_with_message(player, DISTURB_BEFORE_MESSAGE);
+ 			msg("Cancelled.");
+ 		}
+ 	}
 @@ -761,6 +798,34 @@ static void cleanup_savefile_selection_strings(char **entries, int count)
  	mem_free(entries);
  }
@@ -1659,9 +1668,10 @@ index ec19a5b..41d1006 100644
  			bool keymap_ok = true;
  			switch (ke.key.code) {
 diff --git a/src/ui-input.h b/src/ui-input.h
+index 956ef26..c147da7 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
-@@ -24,6 +24,143 @@
+@@ -24,6 +24,147 @@
  #include "ui-event.h"
  #include "ui-term.h"
  
@@ -1692,6 +1702,10 @@ diff --git a/src/ui-input.h b/src/ui-input.h
 +bool web_has_pending_messages(void);
 +void web_mark_messages_displayed(void);
 +bool web_capture_action_message(const char *message, int type);
++bool web_capture_explore_stop(bool capture);
++void web_explore_stopped(void);
++void web_mark_next_explore_stop_message(void);
++void web_mark_explore_stop_message(void);
 +void web_add_journal_message(const char *message);
 +bool web_confirm_cast(const char *warning, const char *prompt);
 +cmd_code web_set_direction_command(cmd_code code);
@@ -1805,7 +1819,7 @@ diff --git a/src/ui-input.h b/src/ui-input.h
  /**
   * Holds a generic command.  If hook is not NULL, that function
   * will be called.  Otherwise, if cmd is not CMD_NULL, that command
-@@ -67,6 +204,10 @@ struct command_list
+@@ -67,6 +208,10 @@ struct command_list
  	int keymap;
  };
  
@@ -1816,7 +1830,7 @@ diff --git a/src/ui-input.h b/src/ui-input.h
  #define SCAN_INSTANT ((uint32_t) -1)
  #define SCAN_OFF 0
  
-@@ -92,6 +233,7 @@ ui_event inkey_m(void);
+@@ -92,6 +237,7 @@ ui_event inkey_m(void);
  void display_message(game_event_type unused, game_event_data *data, void *user);
  void bell_message(game_event_type unused, game_event_data *data, void *user);
  void message_flush(game_event_type unused, game_event_data *data, void *user);
@@ -1824,7 +1838,7 @@ diff --git a/src/ui-input.h b/src/ui-input.h
  void clear_from(int row);
  bool askfor_aux_keypress(char *buf, size_t buflen, size_t *curs, size_t *len,
  						 struct keypress keypress, bool firsttime);
-@@ -102,6 +244,7 @@ bool askfor_aux_ext(char *buf, size_t len,
+@@ -102,6 +248,7 @@ bool askfor_aux_ext(char *buf, size_t len,
  	bool (*keypress_h)(char *, size_t, size_t *, size_t *, struct keypress, bool),
  	int (*mouse_h)(char *, size_t, size_t *, size_t *, struct mouseclick, bool));
  bool get_character_name(char *buf, size_t buflen);
@@ -2852,6 +2866,7 @@ diff --git a/src/obj-pile.c b/src/obj-pile.c
  	/* Bounds check */
  	num = MIN(num, obj->number);
 diff --git a/src/obj-gear.c b/src/obj-gear.c
+index fb85519..1ee7434 100644
 --- a/src/obj-gear.c
 +++ b/src/obj-gear.c
 @@ -526,7 +526,7 @@ struct object *gear_object_for_use(struct player *p, struct object *obj,
@@ -2899,7 +2914,7 @@ diff --git a/src/obj-gear.c b/src/obj-gear.c
  	char label;
  
  	/* Error check */
-@@ -1345,7 +1345,7 @@ bool pack_is_overfull(void)
+@@ -1345,12 +1345,12 @@ bool pack_is_overfull(void)
  void pack_overflow(struct object *obj)
  {
  	int i;
@@ -2908,6 +2923,12 @@ diff --git a/src/obj-gear.c b/src/obj-gear.c
  
  	if (!pack_is_overfull()) return;
  
+ 	/* Disturbing */
+-	disturb(player);
++	disturb_with_message(player, DISTURB_BEFORE_MESSAGE);
+ 
+ 	/* Warning */
+ 	msg("Your pack overflows!");
 diff --git a/src/cmd-obj.c b/src/cmd-obj.c
 --- a/src/cmd-obj.c
 +++ b/src/cmd-obj.c
@@ -3015,7 +3036,7 @@ diff --git a/src/cmd-obj.c b/src/cmd-obj.c
  
  	if (spell_needs_aim(spell_index)) {
 diff --git a/src/cmd-cave.c b/src/cmd-cave.c
-index 762e284..253d1c1 100644
+index fa6b1a5..883cca9 100644
 --- a/src/cmd-cave.c
 +++ b/src/cmd-cave.c
 @@ -49,6 +49,9 @@
@@ -3038,7 +3059,74 @@ index 762e284..253d1c1 100644
  			py_attack(player, grid);
  		}
  	} else if (player->upkeep->exploring && square_isknown(cave, grid) &&
-@@ -1880,6 +1886,7 @@ void do_cmd_mon_command(struct command *cmd)
+@@ -1107,11 +1113,16 @@ void move_player(int dir, bool disarm)
+ 		do_cmd_alter_aux(dir);
+ 	} else if (trap && player->upkeep->running && !trapsafe) {
+ 		/* Stop running before known traps */
+-		disturb(player);
++		if (player->upkeep->exploring && square_isseen(cave, grid)) {
++			msg("A known trap blocks the way.");
++			disturb_with_message(player, DISTURB_AFTER_MESSAGE);
++		} else {
++			disturb(player);
++		}
+ 		/* No move made so no energy spent. */
+ 		player->upkeep->energy_use = 0;
+ 	} else if (!square_ispassable(cave, grid)) {
+-		disturb(player);
++		disturb_with_message(player, DISTURB_BEFORE_MESSAGE);
+ 
+ 		/* Notice unknown obstacles, mention known obstacles */
+ 		if (!square_isknown(cave, grid)) {
+@@ -1173,7 +1184,7 @@ void move_player(int dir, bool disarm)
+ 				&& old_dtrap && !new_dtrap) {
+ 			if (player->upkeep->exploring)
+ 				msg("You are at the edge of the trap detected area.");
+-			disturb(player);
++			disturb_with_message(player, DISTURB_AFTER_MESSAGE);
+ 			/* No move made so no energy spent. */
+ 			player->upkeep->energy_use = 0;
+ 			return;
+@@ -1195,6 +1206,13 @@ void move_player(int dir, bool disarm)
+ 			 */
+ 			if (player->upkeep->running && dam_taken) {
+ 				if (!get_check(feat->run_msg)) {
++					if (player->upkeep->exploring) {
++#ifdef __EMSCRIPTEN__
++						if (web_capture_explore_stop(true))
++							web_mark_next_explore_stop_message();
++#endif
++						msg("You stop before dangerous terrain.");
++					}
+ 					player->upkeep->running = 0;
+ 					step = false;
+ 				}
+@@ -1607,13 +1625,13 @@ void do_cmd_explore(struct command *cmd)
+ 	else if (player->timed[TMD_BLIND] || no_light(player))
+ 		reason = "You cannot see!";
+ 	if (reason) {
+-		disturb(player);
++		disturb_with_message(player, DISTURB_BEFORE_MESSAGE);
+ 		msg("%s", reason);
+ 		return;
+ 	}
+ 
+ 	if (square_iswebbed(cave, player->grid)) {
+-		disturb(player);
++		disturb_with_message(player, DISTURB_BEFORE_MESSAGE);
+ 		msg("You clear the web.");
+ 		square_destroy_trap(cave, player->grid);
+ 		upkeep->energy_use = z_info->move_energy;
+@@ -1630,7 +1648,7 @@ void do_cmd_explore(struct command *cmd)
+ 
+ 	dir = explore_direction(player, end_message, sizeof(end_message));
+ 	if (!dir) {
+-		disturb(player);
++		disturb_with_message(player, DISTURB_BEFORE_MESSAGE);
+ 		msg("%s", end_message);
+ 		return;
+ 	}
+@@ -1885,6 +1903,7 @@ void do_cmd_mon_command(struct command *cmd)
  	struct monster_lore *lore = NULL;
  	char m_name[80];
  
@@ -3046,7 +3134,7 @@ index 762e284..253d1c1 100644
  	assert(mon);
  	lore = get_lore(mon->race);
  
-@@ -1903,7 +1910,7 @@ void do_cmd_mon_command(struct command *cmd)
+@@ -1908,7 +1927,7 @@ void do_cmd_mon_command(struct command *cmd)
  
  			/* Choose a target monster */
  			target_set_monster(NULL);
@@ -6103,9 +6191,10 @@ diff --git a/src/ui-options.c b/src/ui-options.c
  	if (option_menu) menu_free(option_menu);
  }
 diff --git a/src/player-util.c b/src/player-util.c
+index 6010282..563af9b 100644
 --- a/src/player-util.c
 +++ b/src/player-util.c
-@@ -190,9 +190,7 @@ int player_apply_damage_reduction(struct player *p, int dam)
+@@ -191,9 +191,7 @@ int player_apply_damage_reduction(struct player *p, int dam)
   * \param kb_str is the null-terminated string describing the cause of the
   * damage.
   *
@@ -6116,7 +6205,7 @@ diff --git a/src/player-util.c b/src/player-util.c
   */
  void take_hit(struct player *p, int dam, const char *kb_str)
  {
-@@ -249,7 +247,9 @@ void take_hit(struct player *p, int dam, const char *kb_str)
+@@ -250,7 +248,9 @@ void take_hit(struct player *p, int dam, const char *kb_str)
  			} else {
  				/* Note death */
  				msgt(MSG_DEATH, "You die.");
@@ -6126,7 +6215,66 @@ diff --git a/src/player-util.c b/src/player-util.c
  
  				/* No longer a winner */
  				p->total_winner = false;
-@@ -1023,11 +1023,15 @@ bool player_get_resume_normal_shape(struct player *p, struct command *cmd)
+@@ -713,7 +713,7 @@ void player_update_light(struct player *p)
+ 				if (obj->timeout == 0) obj->timeout++;
+ 			} else if (obj->timeout == 0) {
+ 				/* The light is now out */
+-				disturb(p);
++			disturb_with_message(p, DISTURB_BEFORE_MESSAGE);
+ 				msg("Your light has gone out!");
+ 
+ 				/* If it's a torch, now is the time to delete it */
+@@ -728,7 +728,7 @@ void player_update_light(struct player *p)
+ 				}
+ 			} else if ((obj->timeout < 50) && (!(obj->timeout % 20))) {
+ 				/* The light is getting dim */
+-				disturb(p);
++			disturb_with_message(p, DISTURB_BEFORE_MESSAGE);
+ 				msg("Your light is growing faint.");
+ 			}
+ 		}
+@@ -805,6 +805,10 @@ bool player_attack_random_monster(struct player *p)
+ 		const struct monster *mon = square_monster(cave, grid);
+ 		if (mon && !monster_is_camouflaged(mon)) {
+ 			p->upkeep->energy_use = z_info->move_energy;
++#ifdef __EMSCRIPTEN__
++			if (p->upkeep->exploring && web_capture_explore_stop(true))
++				web_mark_next_explore_stop_message();
++#endif
+ 			msg("You angrily lash out at a nearby foe!");
+ 			py_attack(p, grid);
+ 			return true;
+@@ -896,7 +900,14 @@ void player_over_exert(struct player *p, int flag, int chance, int amount)
+ 				strnfmt(dam_text, sizeof(dam_text),
+ 					" (%d)", dam);
+ 			}
++#ifdef __EMSCRIPTEN__
++			bool capture = dam > 0 && p->upkeep->exploring &&
++				web_capture_explore_stop(true);
++#endif
+ 			msg("You cry out in sudden pain!%s", dam_text);
++#ifdef __EMSCRIPTEN__
++			if (capture) web_mark_explore_stop_message();
++#endif
+ 			take_hit(p, dam, "over-exertion");
+ 		}
+ 	}
+@@ -960,7 +971,14 @@ void player_take_terrain_damage(struct player *p, struct loc grid)
+ 			strnfmt(dam_text, sizeof(dam_text), " (%d)",
+ 				dam_reduced);
+ 		}
++#ifdef __EMSCRIPTEN__
++		bool capture = dam_reduced > 0 && p->upkeep->exploring &&
++			web_capture_explore_stop(true);
++#endif
+ 		msg("%s%s", square_feat(cave, grid)->hurt_msg, dam_text);
++#ifdef __EMSCRIPTEN__
++		if (capture) web_mark_explore_stop_message();
++#endif
+ 		inven_damage(p, PROJ_FIRE, dam_taken);
+ 	}
+ 	take_hit(p, dam_reduced, square_feat(cave, grid)->die_msg);
+@@ -1024,11 +1042,15 @@ bool player_get_resume_normal_shape(struct player *p, struct command *cmd)
  {
  	if (player_is_shapechanged(p)) {
  		msg("You cannot do this while in %s form.", p->shape->name);
@@ -6142,6 +6290,43 @@ diff --git a/src/player-util.c b/src/player-util.c
  
  		// Change back to normal shape
  		if (answer == 'y' || answer == 'r') {
+@@ -1738,6 +1760,10 @@ static void report_explore_discoveries(const struct player *p)
+ void disturb(struct player *p)
+ {
+ 	bool was_exploring = p->upkeep->exploring;
++#ifdef __EMSCRIPTEN__
++	if (was_exploring && !p->upkeep->explore_discovery)
++		web_explore_stopped();
++#endif
+ 
+ 	/* Cancel repeated commands */
+ 	cmd_cancel_repeat();
+@@ -1773,6 +1799,25 @@ void disturb(struct player *p)
+ 		report_explore_discoveries(p);
+ }
+ 
++/* Associate the adjacent player message with this disturbance. */
++void disturb_with_message(struct player *p, enum disturb_message order)
++{
++#ifdef __EMSCRIPTEN__
++	bool capture = p->upkeep->exploring && web_capture_explore_stop(true);
++	if (capture && order == DISTURB_AFTER_MESSAGE) {
++		web_mark_explore_stop_message();
++		web_capture_explore_stop(false);
++	}
++#endif
++	disturb(p);
++#ifdef __EMSCRIPTEN__
++	if (capture && order == DISTURB_BEFORE_MESSAGE)
++		web_mark_next_explore_stop_message();
++#else
++	(void)order;
++#endif
++}
++
+ /**
+  * Search for traps or secret doors
+  */
 diff --git a/src/message.c b/src/message.c
 index 70e93e6..01397c0 100644
 --- a/src/message.c
@@ -8103,3 +8288,551 @@ index 6f34ff3..365e912 100644
  extern errr Term_key_push(int k);
  extern errr Term_event_push(const ui_event *ke);
  extern errr Term_inkey(ui_event *ch, bool wait, bool take);
+diff --git a/src/game-world.c b/src/game-world.c
+index 68045d5..8c194cb 100644
+--- a/src/game-world.c
++++ b/src/game-world.c
+@@ -37,6 +37,9 @@
+ #include "source.h"
+ #include "target.h"
+ #include "trap.h"
++#ifdef __EMSCRIPTEN__
++#include "ui-input.h"
++#endif
+ #include "z-queue.h"
+ 
+ uint16_t daycount = 0;
+@@ -177,7 +180,7 @@ static void recharged_notice(const struct object *obj, bool all)
+ 	object_desc(o_name, sizeof(o_name), obj, ODESC_BASE, player);
+ 
+ 	/* Disturb the player */
+-	disturb(player);
++	disturb_with_message(player, DISTURB_BEFORE_MESSAGE);
+ 
+ 	/* Notify the player */
+ 	if (obj->number > 1) {
+@@ -526,6 +529,23 @@ static void update_scent(void)
+ 	}
+ }
+ 
++static void take_periodic_damage(int amount, const char *cause, int message_type,
++		const char *message)
++{
++	int damage = player_apply_damage_reduction(player, amount);
++#ifdef __EMSCRIPTEN__
++	if (damage > 0 && player->upkeep->exploring &&
++			web_capture_explore_stop(true)) {
++		web_mark_next_explore_stop_message();
++		msgt(message_type, "%s", message);
++	}
++#else
++	(void)message_type;
++	(void)message;
++#endif
++	take_hit(player, damage, cause);
++}
++
+ /**
+  * Handle things that need updating once every 10 game turns
+  */
+@@ -587,8 +607,8 @@ void process_world(struct chunk *c)
+ 
+ 	/* Take damage from poison */
+ 	if (player->timed[TMD_POISONED]) {
+-		take_hit(player, player_apply_damage_reduction(player, 1),
+-			"poison");
++		take_periodic_damage(1, "poison", MSG_POISONED,
++			"You take damage from poison.");
+ 		if (player->is_dead) {
+ 			return;
+ 		}
+@@ -609,8 +629,8 @@ void process_world(struct chunk *c)
+ 		}
+ 
+ 		/* Take damage */
+-		take_hit(player, player_apply_damage_reduction(player, i),
+-			"a fatal wound");
++		take_periodic_damage(i, "a fatal wound", MSG_CUT,
++			"You take damage from bleeding.");
+ 		if (player->is_dead) {
+ 			return;
+ 		}
+@@ -697,7 +717,7 @@ void process_world(struct chunk *c)
+ 		if (!player->timed[TMD_PARALYZED] && one_in_(10)) {
+ 			/* Message */
+ 			msg("You faint from the lack of food.");
+-			disturb(player);
++			disturb_with_message(player, DISTURB_AFTER_MESSAGE);
+ 
+ 			/* Faint (bypass free action) */
+ 			(void)player_inc_timed(player, TMD_PARALYZED,
+@@ -708,8 +728,8 @@ void process_world(struct chunk *c)
+ 		i = (PY_FOOD_STARVE - player->timed[TMD_FOOD]) / 10;
+ 
+ 		/* Take damage */
+-		take_hit(player, player_apply_damage_reduction(player, i),
+-			"starvation");
++		take_periodic_damage(i, "starvation", MSG_HUNGRY,
++			"You take damage from starvation.");
+ 		if (player->is_dead) {
+ 			return;
+ 		}
+@@ -791,7 +811,7 @@ void process_world(struct chunk *c)
+ 			 * Disturbing!  Also, flush the command queue to avoid
+ 			 * losing an action on the new level
+ 			 */
+-			disturb(player);
++			disturb_with_message(player, DISTURB_BEFORE_MESSAGE);
+ 			cmdq_flush();
+ 
+ 			/* Determine the level */
+@@ -817,7 +837,7 @@ void process_world(struct chunk *c)
+ 			int target_increment = (4 / z_info->stair_skip) + 1;
+ 			int target_depth = dungeon_get_next_level(player,
+ 				player->max_depth, target_increment);
+-			disturb(player);
++			disturb_with_message(player, DISTURB_BEFORE_MESSAGE);
+ 
+ 			/* Determine the level */
+ 			if (target_depth > player->depth) {
+diff --git a/src/mon-attack.c b/src/mon-attack.c
+index a683313..c165c7e 100644
+--- a/src/mon-attack.c
++++ b/src/mon-attack.c
+@@ -37,6 +37,9 @@
+ #include "player-timed.h"
+ #include "player-util.h"
+ #include "project.h"
++#ifdef __EMSCRIPTEN__
++#include "ui-input.h"
++#endif
+ 
+ /**
+  * This file deals with monster attacks (including spells) as follows:
+@@ -462,8 +465,14 @@ bool make_ranged_attack(struct monster *mon)
+ 	}
+ 
+ 	/* Cast the spell. */
++#ifdef __EMSCRIPTEN__
++	web_capture_explore_stop(true);
++#endif
+ 	disturb(player);
+ 	do_mon_spell(thrown_spell, mon, seen);
++#ifdef __EMSCRIPTEN__
++	web_capture_explore_stop(false);
++#endif
+ 
+ 	/* Remember what the monster did */
+ 	if (seen) {
+@@ -591,6 +600,9 @@ bool make_attack_normal(struct monster *mon, struct player *p)
+ 			melee_effect_handler_f effect_handler;
+ 
+ 			/* Always disturbing */
++#ifdef __EMSCRIPTEN__
++			web_capture_explore_stop(true);
++#endif
+ 			disturb(p);
+ 
+ 			/* Apply "protection from evil" */
+@@ -603,6 +615,10 @@ bool make_attack_normal(struct monster *mon, struct player *p)
+ 				    randint0(100) + p->lev > 50) {
+ 					/* Message */
+ 					msg("%s is repelled.", m_name);
++#ifdef __EMSCRIPTEN__
++					web_mark_explore_stop_message();
++					web_capture_explore_stop(false);
++#endif
+ 
+ 					/* Next attack */
+ 					continue;
+@@ -649,6 +665,9 @@ bool make_attack_normal(struct monster *mon, struct player *p)
+ 			} else {
+ 				msg("ERROR: Effect handler not found for %s.", effect->name);
+ 			}
++#ifdef __EMSCRIPTEN__
++			web_capture_explore_stop(false);
++#endif
+ 
+ 			/* Don't cut or stun if player is dead */
+ 			if (p->is_dead) {
+@@ -718,8 +737,15 @@ bool make_attack_normal(struct monster *mon, struct player *p)
+ 			/* Visible monster missed player, so notify if appropriate. */
+ 			if (monster_is_visible(mon) &&	method->miss) {
+ 				/* Disturbing */
++#ifdef __EMSCRIPTEN__
++				web_capture_explore_stop(true);
++#endif
+ 				disturb(p);
+ 				msg("%s misses you.", m_name);
++#ifdef __EMSCRIPTEN__
++				web_mark_explore_stop_message();
++				web_capture_explore_stop(false);
++#endif
+ 			}
+ 		}
+ 
+diff --git a/src/mon-spell.c b/src/mon-spell.c
+index 2b15faa..696bccd 100644
+--- a/src/mon-spell.c
++++ b/src/mon-spell.c
+@@ -30,6 +30,9 @@
+ #include "player-timed.h"
+ #include "player-util.h"
+ #include "project.h"
++#ifdef __EMSCRIPTEN__
++#include "ui-input.h"
++#endif
+ 
+ /**
+  * ------------------------------------------------------------------------
+@@ -271,6 +274,9 @@ static void spell_message(struct monster *mon,
+ 	strnfcat(buf, 1024, &end, "%s", in_cursor);
+ 
+ 	msgt(spell->msgt, "%s", buf);
++#ifdef __EMSCRIPTEN__
++	web_mark_explore_stop_message();
++#endif
+ }
+ 
+ const struct monster_spell *monster_spell_by_index(int index)
+diff --git a/src/mon-blows.c b/src/mon-blows.c
+index 61340d3..89b245a 100644
+--- a/src/mon-blows.c
++++ b/src/mon-blows.c
+@@ -40,6 +40,9 @@
+ #include "player-timed.h"
+ #include "player-util.h"
+ #include "project.h"
++#ifdef __EMSCRIPTEN__
++#include "ui-input.h"
++#endif
+ 
+ /**
+  * ------------------------------------------------------------------------
+@@ -211,7 +214,12 @@ static void display_blow_message_vs_player(const struct blow_method *method,
+ 		string_free(act);
+ 	} else if (damage > 0 && OPT(p, show_damage)) {
+ 		msgt(method->msgt, "You take %d damage.", damage);
++	} else {
++		return;
+ 	}
++#ifdef __EMSCRIPTEN__
++	web_mark_explore_stop_message();
++#endif
+ }
+ 
+ /**
+diff --git a/src/mon-move.c b/src/mon-move.c
+index 2ee7e72..e51afdc 100644
+--- a/src/mon-move.c
++++ b/src/mon-move.c
+@@ -1266,7 +1266,7 @@ static bool monster_turn_can_move(struct monster *mon, const char *m_name,
+ 				square_smash_door(cave, new);
+ 
+ 				msg("You hear a door burst open!");
+-				disturb(player);
++				disturb_with_message(player, DISTURB_AFTER_MESSAGE);
+ 
+ 				if (confused) {
+ 					/* Didn't learn above; apply since bashed the door. */
+diff --git a/src/obj-curse.c b/src/obj-curse.c
+index 97af14d..4879e5e 100644
+--- a/src/obj-curse.c
++++ b/src/obj-curse.c
+@@ -25,6 +25,9 @@
+ #include "obj-util.h"
+ #include "player-timed.h"
+ #include "player-util.h"
++#ifdef __EMSCRIPTEN__
++#include "ui-input.h"
++#endif
+ 
+ struct curse *curses;
+ 
+@@ -362,7 +365,15 @@ bool do_curse_effect(int i, struct object *obj)
+ 		dir++;
+ 	}
+ 	if (curse->obj->effect_msg) {
++#ifdef __EMSCRIPTEN__
++		bool capture = *curse->obj->effect_msg && player->upkeep->exploring &&
++			web_capture_explore_stop(true);
++		if (capture) web_mark_next_explore_stop_message();
++#endif
+ 		msgt(MSG_GENERIC, "%s", curse->obj->effect_msg);
++#ifdef __EMSCRIPTEN__
++		if (capture) web_capture_explore_stop(false);
++#endif
+ 	}
+ 	effect_do(effect, source_object(obj), NULL, &ident, was_aware, dir, 0, 0, NULL);
+ 	curse->obj->known->effect = curse->obj->effect;
+diff --git a/src/player-attack.c b/src/player-attack.c
+index 85f161f..a4c6ea1 100644
+--- a/src/player-attack.c
++++ b/src/player-attack.c
+@@ -44,6 +44,9 @@
+ #include "player-timed.h"
+ #include "player-util.h"
+ #include "project.h"
++#ifdef __EMSCRIPTEN__
++#include "ui-input.h"
++#endif
+ #include "target.h"
+ 
+ /**
+@@ -752,6 +755,9 @@ bool py_attack_real(struct player *p, struct loc grid, bool *fear)
+ 	if (player_of_has(p, OF_AFRAID)) {
+ 		equip_learn_flag(p, OF_AFRAID);
+ 		msgt(MSG_AFRAID, "You are too afraid to attack %s!", m_name);
++#ifdef __EMSCRIPTEN__
++		web_mark_explore_stop_message();
++#endif
+ 		return false;
+ 	}
+ 
+@@ -765,6 +771,9 @@ bool py_attack_real(struct player *p, struct loc grid, bool *fear)
+ 	/* If a miss, skip this hit */
+ 	if (!success) {
+ 		msgt(MSG_MISS, "You miss %s.", m_name);
++#ifdef __EMSCRIPTEN__
++		web_mark_explore_stop_message();
++#endif
+ 
+ 		/* Small chance of bloodlust side-effects */
+ 		if (p->timed[TMD_BLOODLUST] && one_in_(50)) {
+@@ -858,6 +867,9 @@ bool py_attack_real(struct player *p, struct loc grid, bool *fear)
+ 					melee_hit_types[i].text);
+ 		else
+ 			msgt(msg_type, "You %s %s%s.", verb, m_name, dmg_text);
++#ifdef __EMSCRIPTEN__
++		web_mark_explore_stop_message();
++#endif
+ 	}
+ 
+ 	/* Pre-damage side effects */
+@@ -947,6 +959,9 @@ static bool attempt_shield_bash(struct player *p, struct monster *mon, bool *fea
+ 	} else {
+ 		msgt(MSG_HIT, "You get in a shield bash!");
+ 	}
++#ifdef __EMSCRIPTEN__
++	web_mark_explore_stop_message();
++#endif
+ 
+ 	/* Encourage the player to keep wearing that heavy shield. */
+ 	if (randint1(bash_dam) > 30 + randint1(bash_dam / 2)) {
+@@ -993,6 +1008,9 @@ void py_attack(struct player *p, struct loc grid)
+ 	struct monster *mon = square_monster(cave, grid);
+ 
+ 	/* Disturb the player */
++#ifdef __EMSCRIPTEN__
++	bool capture = p->upkeep->exploring && web_capture_explore_stop(true);
++#endif
+ 	disturb(p);
+ 
+ 	/* Initialize the energy used */
+@@ -1008,7 +1026,12 @@ void py_attack(struct player *p, struct loc grid)
+ 	 * and not too pathetic */
+ 	if (player_has(p, PF_SHIELD_BASH) && monster_is_visible(mon)) {
+ 		/* Monster may die */
+-		if (attempt_shield_bash(p, mon, &fear)) return;
++		if (attempt_shield_bash(p, mon, &fear)) {
++#ifdef __EMSCRIPTEN__
++			if (capture) web_capture_explore_stop(false);
++#endif
++			return;
++		}
+ 	}
+ 
+ 	/* Attack until the next attack would exceed energy available or
+@@ -1018,6 +1041,9 @@ void py_attack(struct player *p, struct loc grid)
+ 		slain = py_attack_real(p, grid, &fear);
+ 		p->upkeep->energy_use += blow_energy;
+ 	}
++#ifdef __EMSCRIPTEN__
++	if (capture) web_capture_explore_stop(false);
++#endif
+ 
+ 	/* Hack - delay fear messages */
+ 	if (fear && monster_is_visible(mon)) {
+diff --git a/src/player-timed.c b/src/player-timed.c
+index 2f535ed..867700a 100644
+--- a/src/player-timed.c
++++ b/src/player-timed.c
+@@ -31,6 +31,9 @@
+ #include "player-calcs.h"
+ #include "player-timed.h"
+ #include "player-util.h"
++#ifdef __EMSCRIPTEN__
++#include "ui-input.h"
++#endif
+ #include "project.h"
+ 
+ int PY_FOOD_MAX;
+@@ -839,30 +842,37 @@ bool player_set_timed(struct player *p, int idx, int v, bool notify,
+ 	}
+ 
+ 	/* Always mention going up a grade, otherwise on request */
++	const char *message = NULL;
++	int message_type = effect->msgt;
+ 	if (new_grade->grade > current_grade->grade) {
+-		print_custom_message(weapon, new_grade->up_msg,
+-			effect->msgt, p);
++		message = new_grade->up_msg;
+ 		notify = true;
+ 	} else if ((new_grade->grade < current_grade->grade) &&
+ 			(new_grade->down_msg)) {
+-		print_custom_message(weapon, new_grade->down_msg,
+-			effect->msgt, p);
++		message = new_grade->down_msg;
+ 		notify = true;
+ 	} else if (notify) {
+ 		if (v == 0) {
+ 			/* Finishing */
+-			print_custom_message(weapon, effect->on_end,
+-				MSG_RECOVER, p);
++			message = effect->on_end;
++			message_type = MSG_RECOVER;
+ 		} else if (p->timed[idx] > v && effect->on_decrease) {
+ 			/* Decrementing */
+-			print_custom_message(weapon, effect->on_decrease,
+-				effect->msgt, p);
++			message = effect->on_decrease;
+ 		} else if (v > p->timed[idx] && effect->on_increase) {
+ 			/* Incrementing */
+-			print_custom_message(weapon, effect->on_increase,
+-				effect->msgt, p);
++			message = effect->on_increase;
+ 		}
+ 	}
++#ifdef __EMSCRIPTEN__
++	bool capture = message && *message && notify && can_disturb &&
++		p->upkeep->exploring && web_capture_explore_stop(true);
++	if (capture) web_mark_next_explore_stop_message();
++#endif
++	print_custom_message(weapon, message, message_type, p);
++#ifdef __EMSCRIPTEN__
++	if (capture) web_capture_explore_stop(false);
++#endif
+ 
+ 	/*
+ 	 * Dispatch effects for transitions.  Use source_player() as the
+diff --git a/src/player-util.h b/src/player-util.h
+index d0c6cb1..16c85e9 100644
+--- a/src/player-util.h
++++ b/src/player-util.h
+@@ -126,6 +126,11 @@ void notice_explore_monster(struct player *p, const struct monster *mon);
+ void describe_explore_find(char *buf, size_t size, const struct player *p,
+ 		int index);
+ void disturb(struct player *p);
++enum disturb_message {
++	DISTURB_BEFORE_MESSAGE,
++	DISTURB_AFTER_MESSAGE,
++};
++void disturb_with_message(struct player *p, enum disturb_message order);
+ void search(struct player *p);
+ bool player_has_monster_in_view(const struct player *p);
+ 
+diff --git a/src/project-player.c b/src/project-player.c
+index 867a4db..cb07395 100644
+--- a/src/project-player.c
++++ b/src/project-player.c
+@@ -30,6 +30,9 @@
+ #include "player-timed.h"
+ #include "player-util.h"
+ #include "project.h"
++#ifdef __EMSCRIPTEN__
++#include "ui-input.h"
++#endif
+ #include "source.h"
+ #include "trap.h"
+ 
+@@ -888,6 +891,10 @@ bool project_p(struct source origin, int r, struct loc grid, int dam, int typ,
+ 
+ 	/* Let player know what is going on */
+ 	if (!seen) {
++#ifdef __EMSCRIPTEN__
++		if (player->upkeep->exploring && web_capture_explore_stop(true))
++			web_mark_next_explore_stop_message();
++#endif
+ 		msg("You are hit by %s!", projections[typ].blind_desc);
+ 	}
+ 
+@@ -912,6 +919,10 @@ bool project_p(struct source origin, int r, struct loc grid, int dam, int typ,
+ 		 */
+ 		reduced = player_apply_damage_reduction(player, context.dam);
+ 		if (reduced > 0 && OPT(player, show_damage)) {
++#ifdef __EMSCRIPTEN__
++			if (player->upkeep->exploring && web_capture_explore_stop(true))
++				web_mark_next_explore_stop_message();
++#endif
+ 			msg("You take %d damage.", reduced);
+ 		}
+ 		take_hit(player, reduced, killer);
+@@ -923,6 +934,10 @@ bool project_p(struct source origin, int r, struct loc grid, int dam, int typ,
+ 
+ 		xtra = player_apply_damage_reduction(player, xtra);
+ 		if (xtra > 0 && OPT(player, show_damage)) {
++#ifdef __EMSCRIPTEN__
++			if (player->upkeep->exploring && web_capture_explore_stop(true))
++				web_mark_next_explore_stop_message();
++#endif
+ 			msg("You take an extra %d damage.", xtra);
+ 		}
+ 		take_hit(player, xtra, killer);
+diff --git a/src/trap.c b/src/trap.c
+index dc6c88b..26b7577 100644
+--- a/src/trap.c
++++ b/src/trap.c
+@@ -28,6 +28,9 @@
+ #include "player-timed.h"
+ #include "player-util.h"
+ #include "trap.h"
++#ifdef __EMSCRIPTEN__
++#include "ui-input.h"
++#endif
+ 
+ /**
+  * ------------------------------------------------------------------------
+@@ -531,11 +534,18 @@ extern void hit_trap(struct loc grid, int delayed)
+ 		}
+ 
+ 		/* Disturb the player */
++#ifdef __EMSCRIPTEN__
++		bool capture = player->upkeep->exploring && web_capture_explore_stop(true);
++#endif
+ 		disturb(player);
+ 
+ 		/* Give a message */
+-		if (trap->kind->msg)
++		if (trap->kind->msg && *trap->kind->msg) {
+ 			msg("%s", trap->kind->msg);
++#ifdef __EMSCRIPTEN__
++			if (capture) web_mark_explore_stop_message();
++#endif
++		}
+ 
+ 		/* Test for save due to flag */
+ 		for (flag = of_next(trap->kind->save_flags, FLAG_START);
+@@ -557,12 +567,17 @@ extern void hit_trap(struct loc grid, int delayed)
+ 			saved = true;
+ 
+ 		/* Save, or fire off the trap */
+-		if (saved) {
+-			if (trap->kind->msg_good)
+-				msg("%s", trap->kind->msg_good);
+-		} else {
+-			if (trap->kind->msg_bad)
+-				msg("%s", trap->kind->msg_bad);
++		const char *result = saved ? trap->kind->msg_good : trap->kind->msg_bad;
++		if (result && *result) {
++			msg("%s", result);
++#ifdef __EMSCRIPTEN__
++			if (capture) web_mark_explore_stop_message();
++#endif
++		}
++#ifdef __EMSCRIPTEN__
++		if (capture) web_capture_explore_stop(false);
++#endif
++		if (!saved) {
+ 			effect = trap->kind->effect;
+ 			effect_do(effect, source_trap(trap), NULL, &ident, false, 0, 0, 0, NULL);
+ 
