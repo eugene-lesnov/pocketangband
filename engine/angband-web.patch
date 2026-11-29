@@ -1076,7 +1076,7 @@ index 375413f..90c957c 100644
  				if (next == BIRTH_COMPLETE)
  					done = true;
 diff --git a/src/ui-input.c b/src/ui-input.c
-index ec19a5b..a36b11c 100644
+index ec19a5b..41d1006 100644
 --- a/src/ui-input.c
 +++ b/src/ui-input.c
 @@ -329,8 +329,12 @@ struct keypress inkey(void)
@@ -1281,34 +1281,47 @@ index ec19a5b..a36b11c 100644
  
  	/* Clear prompt */
  	prt("", 0, 0);
-@@ -1218,8 +1317,9 @@ static bool textui_get_string(const char *prompt, char *buf, size_t len)
+@@ -1218,14 +1317,13 @@ static bool textui_get_string(const char *prompt, char *buf, size_t len)
  /**
   * Request a "quantity" from the user
   */
 -static int textui_get_quantity(const char *prompt, int max)
 +int textui_get_quantity_or_cancel(const char *prompt, int max)
  {
-+	bool entered;
  	int amt = 1;
  
  	/* Prompt if needed */
-@@ -1240,7 +1340,14 @@ static int textui_get_quantity(const char *prompt, int max)
+ 	if (max != 1) {
+ 		char tmp[80];
+-		char buf[80];
+ 
+ 		/* Build a prompt if needed */
+ 		if (!prompt) {
+@@ -1236,17 +1334,22 @@ static int textui_get_quantity(const char *prompt, int max)
+ 			prompt = tmp;
+ 		}
+ 
++#ifdef __EMSCRIPTEN__
++		return web_get_quantity(prompt, max);
++#else
++		char buf[80];
+ 		/* Build the default */
  		strnfmt(buf, sizeof(buf), "%d", amt);
  
  		/* Ask for a quantity */
 -		if (!get_string(prompt, buf, 7)) return (0);
-+#ifdef __EMSCRIPTEN__
-+		enum web_input_mode previous = web_set_input_mode(WEB_INPUT_QUANTITY);
-+#endif
-+		entered = get_string(prompt, buf, 7);
-+#ifdef __EMSCRIPTEN__
-+		web_set_input_mode(previous);
-+#endif
-+		if (!entered) return -1;
++		if (!get_string(prompt, buf, 7)) return -1;
  
  		/* Extract a number */
  		amt = atoi(buf);
-@@ -1259,6 +1366,12 @@ static int textui_get_quantity(const char *prompt, int max)
+ 
+ 		/* A star or letter means "all" */
+ 		if ((buf[0] == '*') || isalpha((unsigned char)buf[0])) amt = max;
++#endif
+ 	}
+ 
+ 	/* Enforce the maximum */
+@@ -1259,6 +1362,12 @@ static int textui_get_quantity(const char *prompt, int max)
  	return (amt);
  }
  
@@ -1321,7 +1334,7 @@ index ec19a5b..a36b11c 100644
  
  /**
   * Verify something with the user
-@@ -1280,11 +1393,19 @@ static bool textui_get_check(const char *prompt)
+@@ -1280,11 +1389,19 @@ static bool textui_get_check(const char *prompt)
  	strnfmt(buf, 78, "%.70s[y/n] ", prompt);
  
  	/* Paranoia */
@@ -1342,7 +1355,7 @@ index ec19a5b..a36b11c 100644
  
  	/* Erase the prompt */
  	prt("", 0, 0);
-@@ -1315,11 +1436,22 @@ static bool textui_get_check(const char *prompt)
+@@ -1315,11 +1432,22 @@ static bool textui_get_check(const char *prompt)
  char get_char(const char *prompt, const char *options, size_t len, char fallback)
  {
  	struct keypress key;
@@ -1366,7 +1379,7 @@ index ec19a5b..a36b11c 100644
  	/* Build a "useful" prompt */
  	strnfmt(buf, 78, "%.70s[%s] ", prompt, options);
  
-@@ -1328,6 +1460,7 @@ char get_char(const char *prompt, const char *options, size_t len, char fallback
+@@ -1328,6 +1456,7 @@ char get_char(const char *prompt, const char *options, size_t len, char fallback
  
  	/* Get an acceptable answer */
  	key = inkey();
@@ -1374,7 +1387,7 @@ index ec19a5b..a36b11c 100644
  
  	/* Lowercase answer if necessary */
  	if (key.code >= 'A' && key.code <= 'Z') key.code += 32;
-@@ -1436,13 +1569,27 @@ bool get_com_ex(const char *prompt, ui_event *command)
+@@ -1436,13 +1565,27 @@ bool get_com_ex(const char *prompt, ui_event *command)
  	ui_event ke;
  
  	/* Paranoia XXX XXX XXX */
@@ -1403,7 +1416,7 @@ index ec19a5b..a36b11c 100644
  
  	/* Clear the prompt */
  	prt("", 0, 0);
-@@ -1452,7 +1599,11 @@ bool get_com_ex(const char *prompt, ui_event *command)
+@@ -1452,7 +1595,11 @@ bool get_com_ex(const char *prompt, ui_event *command)
  
  	/* Done */
  	if ((ke.type == EVT_KBRD && ke.key.code != ESCAPE) ||
@@ -1416,7 +1429,7 @@ index ec19a5b..a36b11c 100644
  		return true;
  	else
  		return false;
-@@ -1486,6 +1637,15 @@ static int dir_transitions[10][10] =
+@@ -1486,6 +1633,15 @@ static int dir_transitions[10][10] =
  	/* 9-> */ { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
  };
  
@@ -1432,7 +1445,7 @@ index ec19a5b..a36b11c 100644
  /**
   * Request a "movement" direction (1,2,3,4,5(optional),6,7,8,9) from the user.
   *
-@@ -1511,7 +1671,7 @@ static bool textui_get_rep_dir(int *dp, bool allow_5)
+@@ -1511,7 +1667,7 @@ static bool textui_get_rep_dir(int *dp, bool allow_5)
  	/* Get a direction */
  	while (!dir) {
  		/* Paranoia*/
@@ -1441,7 +1454,7 @@ index ec19a5b..a36b11c 100644
  
  		/* Get first keypress - the first test is to avoid displaying the
  		 * prompt for direction if there's already a keypress queued up
-@@ -1525,16 +1685,33 @@ static bool textui_get_rep_dir(int *dp, bool allow_5)
+@@ -1525,16 +1681,33 @@ static bool textui_get_rep_dir(int *dp, bool allow_5)
  				(ke.type == EVT_KBRD
  				&& !target_dir_allow(ke.key, allow_5, true))) {
  			prt("Direction or <click> (Escape to cancel)? ", 0, 0);
@@ -1476,7 +1489,7 @@ index ec19a5b..a36b11c 100644
  
  				dir = pathfind_direction_to(from, to);
  			} else if (ke.mouse.button == 2) {
-@@ -1570,10 +1747,10 @@ static bool textui_get_rep_dir(int *dp, bool allow_5)
+@@ -1570,10 +1743,10 @@ static bool textui_get_rep_dir(int *dp, bool allow_5)
  					dir = dir_transitions[dir][this_dir];
  				}
  
@@ -1489,7 +1502,7 @@ index ec19a5b..a36b11c 100644
  				ke = inkey_ex();
  			}
  
-@@ -1626,6 +1803,10 @@ static bool textui_get_aim_dir(int *dp)
+@@ -1626,6 +1799,10 @@ static bool textui_get_aim_dir(int *dp)
  
  	/* Auto-target if requested */
  	if (OPT(player, use_old_target) && target_okay() && !dir) dir = 5;
@@ -1500,7 +1513,7 @@ index ec19a5b..a36b11c 100644
  
  	/* Ask until satisfied */
  	while (!dir) {
-@@ -1642,8 +1823,25 @@ static bool textui_get_aim_dir(int *dp)
+@@ -1642,8 +1819,25 @@ static bool textui_get_aim_dir(int *dp)
  			p = "Direction ('5' for target, '*' or <click> to re-target, Escape to cancel)? ";
  
  		/* Get a command (or Cancel) */
@@ -1528,7 +1541,7 @@ index ec19a5b..a36b11c 100644
  		if (ke.type == EVT_MOUSE) {
  			if (ke.mouse.button == 1) {
  				if (target_set_interactive(TARGET_KILL,
-@@ -1661,18 +1859,35 @@ static bool textui_get_aim_dir(int *dp)
+@@ -1661,18 +1855,35 @@ static bool textui_get_aim_dir(int *dp)
  					dir = 5;
  			} else if (ke.key.code == '\'') {
  				/* Set to closest target */
@@ -1565,7 +1578,7 @@ index ec19a5b..a36b11c 100644
  			} else {
  				/* Possible direction */
  				int keypresses_handled = 0;
-@@ -1695,12 +1910,12 @@ static bool textui_get_aim_dir(int *dp)
+@@ -1695,12 +1906,12 @@ static bool textui_get_aim_dir(int *dp)
  						break;
  					}
  
@@ -1580,7 +1593,7 @@ index ec19a5b..a36b11c 100644
  					ke = inkey_ex();
  				}
  			}
-@@ -1720,6 +1935,20 @@ static bool textui_get_aim_dir(int *dp)
+@@ -1720,6 +1931,20 @@ static bool textui_get_aim_dir(int *dp)
  	return (true);
  }
  
@@ -1601,7 +1614,7 @@ index ec19a5b..a36b11c 100644
  /**
   * Initialise the UI hooks to give input asked for by the game
   */
-@@ -1756,9 +1985,21 @@ static int textui_get_count(void)
+@@ -1756,9 +1981,21 @@ static int textui_get_count(void)
  	while (1) {
  		struct keypress ke;
  
@@ -1623,7 +1636,7 @@ index ec19a5b..a36b11c 100644
  		if (ke.code == ESCAPE)
  			return -1;
  
-@@ -1840,6 +2081,21 @@ ui_event textui_get_command(int *count)
+@@ -1840,6 +2077,21 @@ ui_event textui_get_command(int *count)
  			Term_set_cursor(false);
  		}
  
@@ -1648,7 +1661,7 @@ index ec19a5b..a36b11c 100644
 diff --git a/src/ui-input.h b/src/ui-input.h
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
-@@ -24,6 +24,141 @@
+@@ -24,6 +24,142 @@
  #include "ui-event.h"
  #include "ui-term.h"
  
@@ -1689,6 +1702,7 @@ diff --git a/src/ui-input.h b/src/ui-input.h
 +bool web_aim_at_cell(int x, int y, struct loc *location);
 +void web_move_aim(int direction, struct loc *location);
 +void web_set_edit_value(const char *value, int cursor, bool initial);
++int web_get_quantity(const char *prompt, int maximum);
 +void web_set_text_value(const char *value, size_t size, bool multiline, int x, int y);
 +void web_set_name_value(const char *value, size_t size);
 +bool web_read_text(char *buf, size_t size);
@@ -1790,7 +1804,7 @@ diff --git a/src/ui-input.h b/src/ui-input.h
  /**
   * Holds a generic command.  If hook is not NULL, that function
   * will be called.  Otherwise, if cmd is not CMD_NULL, that command
-@@ -67,6 +202,10 @@ struct command_list
+@@ -67,6 +203,10 @@ struct command_list
  	int keymap;
  };
  
@@ -1801,7 +1815,7 @@ diff --git a/src/ui-input.h b/src/ui-input.h
  #define SCAN_INSTANT ((uint32_t) -1)
  #define SCAN_OFF 0
  
-@@ -92,6 +231,7 @@ ui_event inkey_m(void);
+@@ -92,6 +232,7 @@ ui_event inkey_m(void);
  void display_message(game_event_type unused, game_event_data *data, void *user);
  void bell_message(game_event_type unused, game_event_data *data, void *user);
  void message_flush(game_event_type unused, game_event_data *data, void *user);
@@ -1809,7 +1823,7 @@ diff --git a/src/ui-input.h b/src/ui-input.h
  void clear_from(int row);
  bool askfor_aux_keypress(char *buf, size_t buflen, size_t *curs, size_t *len,
  						 struct keypress keypress, bool firsttime);
-@@ -102,6 +242,7 @@ bool askfor_aux_ext(char *buf, size_t len,
+@@ -102,6 +243,7 @@ bool askfor_aux_ext(char *buf, size_t len,
  	bool (*keypress_h)(char *, size_t, size_t *, size_t *, struct keypress, bool),
  	int (*mouse_h)(char *, size_t, size_t *, size_t *, struct mouseclick, bool));
  bool get_character_name(char *buf, size_t buflen);
@@ -3041,7 +3055,7 @@ index 762e284..253d1c1 100644
  			if (!t_mon) {
  				msg("No target monster selected!");
 diff --git a/src/cmd-core.c b/src/cmd-core.c
-index b2ac4fc..22a6d94 100644
+index b2ac4fc..478571a 100644
 --- a/src/cmd-core.c
 +++ b/src/cmd-core.c
 @@ -35,6 +35,9 @@
@@ -3158,6 +3172,26 @@ index b2ac4fc..22a6d94 100644
  		cmd_set_arg_target(cmd, arg, *target);
  		return CMD_OK;
  	}
+@@ -1088,7 +1139,18 @@ int cmd_get_quantity(struct command *cmd, const char *arg, int *amt, int max)
+ 	if (cmd_get_arg_number(cmd, arg, amt) == CMD_OK)
+ 		return CMD_OK;
+ 
+-	*amt = get_quantity(NULL, max);
++	const char *prompt = NULL;
++#ifdef __EMSCRIPTEN__
++	char title[600];
++	struct object *item;
++	if (cmd->code == CMD_DROP && cmd_get_arg_item(cmd, "item", &item) == CMD_OK) {
++		char name[512];
++		object_desc(name, sizeof(name), item, ODESC_FULL, player);
++		strnfmt(title, sizeof(title), "Drop %s? (0-%d, *=all)", name, max);
++		prompt = title;
++	}
++#endif
++	*amt = get_quantity(prompt, max);
+ 	if (*amt > 0) {
+ 		cmd_set_arg_number(cmd, arg, *amt);
+ 		return CMD_OK;
 diff --git a/src/ui-command.c b/src/ui-command.c
 index 182a73a..860a9d1 100644
 --- a/src/ui-command.c

@@ -1274,6 +1274,7 @@ function updateTerminalControls({ disabled, outcome, resultChild, stopVisible, s
         (resultChild && !context.resultsList?.action) || isDirectionPrompt() || mode === "key" || (menu?.choice && !menu.birth) || directMenu || showTargetControls ||
         noAimTarget || (saveSlots && !menu?.rows.length));
     confirmKey.disabled = !unavailable && (mode === "direction" || noAimTarget || context.trade?.amount === 0 ||
+        context.quantity?.valid === false ||
         (mode === "target" && !context.canSelect) || (!!menu && !selectedRow));
 
     updateKeyButton(cancelKey, getCancelLabel(), mode === "confirm" ? "n" : "Escape");
@@ -1859,7 +1860,10 @@ function renderPicker() {
     tradeQuantityLabel.hidden = !trade || trade.maximum <= 1;
     tradeQuantityLabel.textContent = tradeQuantityLabel.hidden ? "" : context.prompt;
     tradeSummary.hidden = !trade || (trade.amount > 0 && trade.price < 0);
-    if (!tradeSummary.hidden) {
+    if (context.quantity?.valid === false) {
+        tradeSummary.hidden = false;
+        tradeSummary.textContent = `Enter a quantity from 0 to ${context.quantity.maximum}.`;
+    } else if (!tradeSummary.hidden) {
         if (trade.shortfall) tradeSummary.textContent = `Need ${trade.shortfall} more au.`;
         else if (!trade.maximum) tradeSummary.textContent = "You cannot carry that many items.";
         else if (!trade.amount) tradeSummary.textContent = `Enter a quantity from 1 to ${trade.maximum}.`;
@@ -2253,6 +2257,7 @@ function clearPendingInput() {
 
 function sendInput(input) {
     if (request === undefined || saving || deletingSave || stopped || applyingUpdate || !messagePause.hidden) return false;
+    if (context.quantity?.valid === false && input.type === "key" && input.code === keyCode("Enter")) return false;
     if (context.trade && input.type === "key") {
         if (input.code === keyCode("Enter") && !context.trade.amount) return false;
         if (context.trade.maximum <= 1 && ![keyCode("Enter"), keyCode("Escape")].includes(input.code)) return false;
