@@ -316,7 +316,7 @@ const quickSlotCommands = [useCommand, packCommand, ...extraCommands.filter(entr
 const panelTitles = { menu: "Menu", commands: "Commands", tiles: "Tiles", character: "Character",
     "touch-settings": "Touch settings" };
 const screenTitles = new Map([
-    ["aim", "Aim"], ["run-direction", "Run"], ["direction", "Direction"],
+    ["aim", "Aim"], ["run-direction", "Run"], ["direction", "Direction"], ["locate", "Locate player on map"],
     ["overview", "Full dungeon map"], ["details", "Details"], ["help", "Help"], ["history", "Character history"],
     ["birth-stats", "Point-based"], ["birth-roll", "Standard roller"],
     ["name", "Character name"], ["text", "Text entry"],
@@ -325,7 +325,7 @@ const screenTitles = new Map([
 const modesWithoutKeyboard = new Set([
     "splash", "save-slots", "birth-stats", "birth-roll", "birth-review", "history",
     "direction", "run-direction", "quantity", "option-number", "rest", "confirm", "overview", "details", "victory", "retire",
-    "character", "help",
+    "character", "help", "locate",
 ]);
 const keyNames = new Map([["Escape", "Esc"], ["CtrlT", "Ctrl+T"], ["Save", "Ctrl+S"], ["SaveAndQuit", "Ctrl+X"]]);
 const restLabels = new Map([["&", "As needed"], ["*", "HP and SP"], ["!", "HP or SP"]]);
@@ -1047,7 +1047,7 @@ function isTargeting() {
 }
 
 function isDirectionPrompt() {
-    return mode === "direction" || mode === "run-direction";
+    return mode === "direction" || mode === "run-direction" || mode === "locate";
 }
 
 function isOutcomeScreen() {
@@ -1154,7 +1154,7 @@ function updateMenuControls(disabled, choosing) {
 function updateDirectionPad(disabled, choosing, stopVisible, showKeyboard) {
     const command = mode === "command" && unavailableScreen.hidden;
     const selectable = isTargeting() || isDirectionPrompt();
-    views.target.viewport.classList.toggle("selectable", selectable);
+    views.target.viewport.classList.toggle("selectable", selectable && mode !== "locate");
     const usingPad = !openPanel && (command || selectable);
     const showPad = !choosing && !(command && showKeyboard) &&
         (usingPad || (playingGame && main.classList.contains("in-world")));
@@ -1245,6 +1245,7 @@ function getConfirmAction(closesScreen) {
 }
 
 function getCancelLabel() {
+    if (mode === "locate") return "Back";
     if (mode === "confirm") return context.castWarning ? "Cancel" : "No";
     if (openPanel) return "Back";
     if (isTargeting() || isDirectionPrompt() ||
@@ -2022,6 +2023,9 @@ function handleWorkerMessage({ data }) {
             if (changed) {
                 views.terminal.fit = data.mode === "overview";
                 views.terminal.fitKey = undefined;
+                views.target.fit = data.mode === "locate";
+                views.target.fitKey = undefined;
+                views.target.viewport.setAttribute("aria-label", data.mode === "locate" ? "Map sector" : "Targeting map");
             }
             mode = data.mode;
             if (changed && keyboardOpen) {

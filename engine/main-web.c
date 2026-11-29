@@ -81,6 +81,7 @@ static const char *const input_modes[] = {
     [WEB_INPUT_CONFIRM] = "confirm",
     [WEB_INPUT_AIM] = "aim",
     [WEB_INPUT_TARGET] = "target",
+    [WEB_INPUT_LOCATE] = "locate",
     [WEB_INPUT_SAVE_SLOTS] = "save-slots",
     [WEB_INPUT_DIRECTION] = "direction",
     [WEB_INPUT_RUN_DIRECTION] = "run-direction",
@@ -2118,12 +2119,12 @@ static ui_event_type wait_for_input(void)
         const term *map = angband_term[WEB_MAP_TERM];
         width = MIN(map->wid, (cave->width - map->offset_x) * tile_width);
         height = MIN(map->hgt, (cave->height - map->offset_y) * tile_height);
-    } else if (mode == WEB_INPUT_TARGET || (map_visible && aiming)) {
+    } else if (mode == WEB_INPUT_LOCATE || mode == WEB_INPUT_TARGET || (map_visible && aiming)) {
         x = COL_MAP;
         y = ROW_MAP;
         width = SCREEN_WID * tile_width;
         height = SCREEN_HGT * tile_height;
-        if (mode != WEB_INPUT_TARGET) {
+        if (mode != WEB_INPUT_TARGET && mode != WEB_INPUT_LOCATE) {
             player_x = x + (player->grid.x - Term->offset_x) * tile_width;
             player_y = y + (player->grid.y - Term->offset_y) * tile_height;
         }
