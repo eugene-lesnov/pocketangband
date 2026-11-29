@@ -390,6 +390,7 @@ let openPanel;
 let panelTrigger;
 let characterTrigger;
 let pendingInput;
+let checkpointFocus;
 let stopTimer;
 let speedHighlightTimer;
 let saveNoticeTimer;
@@ -2072,10 +2073,7 @@ function handleWorkerMessage({ data }) {
             }
             const pauseTrigger = closeMessagePause();
             const restoreSaveFocus = deletingSave && data.mode === "save-slots";
-            const restorePlayFocus = document.activeElement === stopAction ||
-                ((running || mode === "run-direction") && document.activeElement === document.body);
-            const playFocus = exploring ? exploreAction :
-                runningFromPad ? (runMode ? runModeButton : walkMode) : heroActions;
+            const playFocus = pendingPlayFocus();
             if (data.mode === "command" && data.world?.mapStatus?.discoveries?.finds.length) {
                 data.context.exploreStop = undefined;
             }
@@ -2222,7 +2220,7 @@ function handleWorkerMessage({ data }) {
             }
             if (changed && (mode === "direction" || mode === "run-direction"))
                 activeView.viewport.focus({ preventScroll: true });
-            if (mode === "command" && restorePlayFocus) playFocus.focus({ preventScroll: true });
+            if (mode === "command" && playFocus) playFocus.focus({ preventScroll: true });
             else if (mode === "command" && wasChoosing) activeView.viewport.focus({ preventScroll: true });
             if (!mapCellActions.hidden) {
                 mapActionButtons.scrollTop = 0;
@@ -2250,9 +2248,11 @@ function handleWorkerMessage({ data }) {
         case "file-download":
             downloadFile(data);
             break;
-        case "saving":
+        case "saving": {
             clearTimeout(saveNoticeTimer);
+            const playFocus = data.automatic ? pendingPlayFocus() : undefined;
             clearPendingInput();
+            checkpointFocus = playFocus;
             saving = true;
             updateControls();
             if (!data.automatic) {
@@ -2264,6 +2264,7 @@ function handleWorkerMessage({ data }) {
             }
             updatePrompt();
             break;
+        }
         case "saved":
             clearTimeout(saveNoticeTimer);
             saving = false;
@@ -2342,9 +2343,20 @@ function keyCode(key) {
     return specialKeys.get(key) ?? ([...key].length === 1 ? key.codePointAt(0) : 0);
 }
 
+function pendingPlayFocus() {
+    const active = document.activeElement;
+    if (runningFromPad && (active === walkMode || active === runModeButton)) return active;
+    if (active === document.body && checkpointFocus) return checkpointFocus;
+    if (active !== stopAction && !(active === document.body && (running || mode === "run-direction"))) return;
+    if (exploring) return exploreAction;
+    if (runningFromPad) return runMode ? runModeButton : walkMode;
+    return heroActions;
+}
+
 function clearPendingInput() {
     clearTimeout(stopTimer);
     pendingInput = undefined;
+    checkpointFocus = undefined;
     running = false;
     runningFromPad = false;
     exploring = false;
