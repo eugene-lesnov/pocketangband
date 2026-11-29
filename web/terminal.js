@@ -601,29 +601,33 @@ function zoomIndex(view) {
     return view.zoom ?? defaultZoom;
 }
 
+function canFitView(view) {
+    return (view === views.terminal && mode === "overview") || (view === views.target && mode === "locate");
+}
+
 function updateViewZoom(view) {
     const { viewport, gridElement, grid } = view;
     const levels = view === views.terminal ? scales : mapScales;
     const index = zoomIndex(view);
-    const fitted = Boolean(view.fit);
-    viewport.classList.toggle("fit-map", fitted);
-    zoomOut.disabled = fitted || index === 0;
-    if (!fitted) {
-        viewport.style.setProperty("--zoom", levels[index]);
-        zoomIn.disabled = index === levels.length - 1;
-        return;
+    const canFit = canFitView(view);
+    if (canFit) {
+        const { clientWidth, clientHeight } = viewport;
+        if (clientWidth <= 1 || clientHeight <= 1) return;
+        const key = `${clientWidth}/${clientHeight}/${grid.columns}/${grid.rows}/${gridElement.id}/${view.rendered.graphicsMode}`;
+        if (key !== view.fitKey) {
+            viewport.style.setProperty("--zoom", 1);
+            view.fitScale = Math.min((clientWidth - 1) / gridElement.offsetWidth,
+                (clientHeight - 1) / gridElement.offsetHeight, 1);
+            viewport.style.setProperty("--fit-scale", view.fitScale);
+            view.fitKey = key;
+        }
+        if (levels[index] <= view.fitScale) view.fit = true;
     }
-    const { clientWidth, clientHeight } = viewport;
-    if (clientWidth <= 1 || clientHeight <= 1) return;
-    const key = `${clientWidth}/${clientHeight}/${grid.columns}/${grid.rows}/${gridElement.id}/${view.rendered.graphicsMode}`;
-    viewport.style.setProperty("--zoom", 1);
-    if (key !== view.fitKey) {
-        view.fitScale = Math.min((clientWidth - 1) / gridElement.offsetWidth,
-            (clientHeight - 1) / gridElement.offsetHeight, 1);
-        view.fitKey = key;
-    }
-    viewport.style.setProperty("--fit-scale", view.fitScale);
-    zoomIn.disabled = false;
+    const fitted = canFit && view.fit;
+    viewport.classList.toggle("fit-map", Boolean(fitted));
+    viewport.style.setProperty("--zoom", fitted ? 1 : levels[index]);
+    zoomOut.disabled = fitted || (!canFit && index === 0);
+    zoomIn.disabled = !fitted && index === levels.length - 1;
 }
 
 function recenterView() {
@@ -632,10 +636,18 @@ function recenterView() {
 }
 
 function changeZoom(step) {
-    const fitted = activeView.fit;
+    const canFit = canFitView(activeView);
+    const fitted = canFit && activeView.fit;
     if (fitted && (step < 0 || activeView.fitScale === undefined)) return;
     const levels = activeView === views.terminal ? scales : mapScales;
-    const index = fitted ? levels.findIndex((scale) => scale > activeView.fitScale) - 1 : zoomIndex(activeView);
+    const minimum = canFit ? levels.findIndex((scale) => scale > activeView.fitScale) : 0;
+    const index = fitted ? minimum - 1 : zoomIndex(activeView);
+    if (canFit && index + step < minimum) {
+        activeView.fit = true;
+        activeView.viewport.scrollTo(0, 0);
+        recenterView();
+        return;
+    }
     const next = Math.max(0, Math.min(levels.length - 1, index + step));
     if (!fitted && next === index) return;
     activeView.fit = false;
@@ -3718,7 +3730,7 @@ let zoomDistance;
 let zoomViewport;
 
 function mapGestureViewport() {
-    return mode === "overview" ? views.terminal.viewport : mapViewport;
+    return canFitView(activeView) ? activeView.viewport : mapViewport;
 }
 
 document.addEventListener("touchstart", (event) => {
@@ -3750,7 +3762,7 @@ document.addEventListener("touchmove", (event) => {
     if (zoomDistance > 0) {
         const steps = Math.trunc(Math.log(distance / zoomDistance) / Math.log(zoomStepRatio));
         if (steps === 0) return;
-        if (mode === "overview") {
+        if (mode === "overview" && activeView.fit) {
             zoomDistance = steps > 0 && sendInput({ type: "key", code: keyCode("Escape") }) ?
                 undefined : distance;
             return;
