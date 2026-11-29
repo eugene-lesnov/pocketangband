@@ -6193,7 +6193,7 @@ diff --git a/src/ui-options.c b/src/ui-options.c
  	if (option_menu) menu_free(option_menu);
  }
 diff --git a/src/player-util.c b/src/player-util.c
-index 6010282..563af9b 100644
+index e5fa9fc..a3d4725 100644
 --- a/src/player-util.c
 +++ b/src/player-util.c
 @@ -191,9 +191,7 @@ int player_apply_damage_reduction(struct player *p, int dam)
@@ -6292,7 +6292,7 @@ index 6010282..563af9b 100644
  
  		// Change back to normal shape
  		if (answer == 'y' || answer == 'r') {
-@@ -1738,6 +1760,10 @@ static void report_explore_discoveries(const struct player *p)
+@@ -1742,6 +1764,10 @@ void finish_explore_discoveries(struct player *p)
  void disturb(struct player *p)
  {
  	bool was_exploring = p->upkeep->exploring;
@@ -6303,8 +6303,8 @@ index 6010282..563af9b 100644
  
  	/* Cancel repeated commands */
  	cmd_cancel_repeat();
-@@ -1773,6 +1799,25 @@ void disturb(struct player *p)
- 		report_explore_discoveries(p);
+@@ -1774,6 +1800,25 @@ void disturb(struct player *p)
+ 	event_signal(EVENT_INPUT_FLUSH);
  }
  
 +/* Associate the adjacent player message with this disturbance. */
@@ -8291,7 +8291,7 @@ index 6f34ff3..365e912 100644
  extern errr Term_event_push(const ui_event *ke);
  extern errr Term_inkey(ui_event *ch, bool wait, bool take);
 diff --git a/src/game-world.c b/src/game-world.c
-index 68045d5..8c194cb 100644
+index dd74242..5cac0a6 100644
 --- a/src/game-world.c
 +++ b/src/game-world.c
 @@ -37,6 +37,9 @@
@@ -8718,10 +8718,10 @@ index 2f535ed..867700a 100644
  	/*
  	 * Dispatch effects for transitions.  Use source_player() as the
 diff --git a/src/player-util.h b/src/player-util.h
-index d0c6cb1..16c85e9 100644
+index 22b9cbf..bfa67a2 100644
 --- a/src/player-util.h
 +++ b/src/player-util.h
-@@ -126,6 +126,11 @@ void notice_explore_monster(struct player *p, const struct monster *mon);
+@@ -127,6 +127,11 @@ void notice_explore_monster(struct player *p, const struct monster *mon);
  void describe_explore_find(char *buf, size_t size, const struct player *p,
  		int index);
  void disturb(struct player *p);
