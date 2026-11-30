@@ -94,15 +94,18 @@ tar --format=gnu --sort=name --mtime=@0 --numeric-owner --owner=0 --group=0 \
 
 mkdir site
 cp "$source_dir"/web/* site/
-sed -i "s/__POCKETANGBAND_VERSION__/$pocketangband_version/" site/{index,licenses}.html
+sed -i "s/__POCKETANGBAND_VERSION__/$pocketangband_version/" site/licenses.html
+display_version=$pocketangband_version
 profile_name=pocketangband
 if [[ $pocketangband_version == nightly-* ]]; then
+    display_version=Nightly
     profile_name=pocketangband-nightly
     sed -i -e 's@"/pocketangband"@"/pocketangband/nightly/"@' \
         -e 's/"PocketAngband"/"PocketAngband Nightly"/' site/manifest.webmanifest
     sed -i -e 's@<title>PocketAngband</title>@<title>PocketAngband Nightly</title>@' \
         -e 's@id="view-title">PocketAngband</h2>@id="view-title">PocketAngband Nightly</h2>@' site/index.html
 fi
+sed -i "s/__POCKETANGBAND_DISPLAY_VERSION__/$display_version/" site/index.html
 sed -i "s/__POCKETANGBAND_PROFILE__/$profile_name/" site/{engine-worker,terminal,theme}.js
 cp "$source_dir/COPYING" site/gpl-2.0.txt
 cp "$source_dir/emscripten/LICENSE" site/emscripten-license.txt
