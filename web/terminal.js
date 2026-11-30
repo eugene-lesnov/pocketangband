@@ -1605,7 +1605,7 @@ function updateJournal() {
 
 new ResizeObserver(renderJournal).observe(journal);
 
-function updateView(state = world, region = views.target.crop) {
+function updateView(state = world, region = views.target.crop, returningToTarget = false) {
     const previous = activeView;
     const previousSpeed = world?.speed;
     world = state;
@@ -1671,7 +1671,7 @@ function updateView(state = world, region = views.target.crop) {
         control.hidden = zoom.hidden || inspectingMap;
     }
     if (previous !== activeView) {
-        if (activeView === views.target) {
+        if (activeView === views.target && !returningToTarget) {
             activeView.zoom = views.map.zoom;
         }
         centerPending = true;
@@ -2026,6 +2026,7 @@ function handleWorkerMessage({ data }) {
             }
             clearPendingInput();
             const wasChoosing = isChoosing();
+            const returningToTarget = data.mode === "target" && !!context.monsterCell;
             const returningToStock = data.menu?.store && !data.menu.choice &&
                 (context.trade || isShopStockChoice(menu));
             if (data.context.trade) {
@@ -2099,7 +2100,8 @@ function handleWorkerMessage({ data }) {
             deletingSave = false;
             launch.hidden = true;
             main.classList.remove("starting");
-            updateView(mode === "command" ? data.world ?? null : data.world ?? world, data.region ?? null);
+            updateView(mode === "command" ? data.world ?? null : data.world ?? world,
+                data.region ?? null, returningToTarget);
             if (context.birthStats) renderBirthStats(context.birthStats, changed);
             if (context.outcome) renderOutcome(context.outcome);
             if (context.resultsList) renderResultsList(context.resultsList);
@@ -2111,6 +2113,7 @@ function handleWorkerMessage({ data }) {
             }
             updateControls();
             if (restoreSaveFocus) focusSelectedSave();
+            if (returningToTarget) targetInspect.focus({ preventScroll: true });
             if (isTextEntry(mode) && matchMedia("(pointer: fine)").matches) {
                 const field = mode === "name" ? nameValue : activeTextField();
                 field.focus({ preventScroll: true });
