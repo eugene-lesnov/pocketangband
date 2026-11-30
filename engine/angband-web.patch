@@ -3048,7 +3048,7 @@ diff --git a/src/cmd-obj.c b/src/cmd-obj.c
  
  	if (spell_needs_aim(spell_index)) {
 diff --git a/src/cmd-cave.c b/src/cmd-cave.c
-index fa6b1a5..9d9f0aa 100644
+index d47dca9..446f5eb 100644
 --- a/src/cmd-cave.c
 +++ b/src/cmd-cave.c
 @@ -49,6 +49,9 @@
@@ -3071,7 +3071,7 @@ index fa6b1a5..9d9f0aa 100644
  			py_attack(player, grid);
  		}
  	} else if (player->upkeep->exploring && square_isknown(cave, grid) &&
-@@ -1107,11 +1113,16 @@ void move_player(int dir, bool disarm)
+@@ -1110,11 +1116,16 @@ void move_player(int dir, bool disarm)
  		do_cmd_alter_aux(dir);
  	} else if (trap && player->upkeep->running && !trapsafe) {
  		/* Stop running before known traps */
@@ -3090,7 +3090,7 @@ index fa6b1a5..9d9f0aa 100644
  
  		/* Notice unknown obstacles, mention known obstacles */
  		if (!square_isknown(cave, grid)) {
-@@ -1173,7 +1184,7 @@ void move_player(int dir, bool disarm)
+@@ -1176,7 +1187,7 @@ void move_player(int dir, bool disarm)
  				&& old_dtrap && !new_dtrap) {
  			if (player->upkeep->exploring)
  				msg("You are at the edge of the trap detected area.");
@@ -3099,7 +3099,7 @@ index fa6b1a5..9d9f0aa 100644
  			/* No move made so no energy spent. */
  			player->upkeep->energy_use = 0;
  			return;
-@@ -1195,6 +1206,13 @@ void move_player(int dir, bool disarm)
+@@ -1198,6 +1209,13 @@ void move_player(int dir, bool disarm)
  			 */
  			if (player->upkeep->running && dam_taken) {
  				if (!get_check(feat->run_msg)) {
@@ -3113,7 +3113,7 @@ index fa6b1a5..9d9f0aa 100644
  					player->upkeep->running = 0;
  					step = false;
  				}
-@@ -1607,13 +1625,13 @@ void do_cmd_explore(struct command *cmd)
+@@ -1611,13 +1629,13 @@ void do_cmd_explore(struct command *cmd)
  	else if (player->timed[TMD_BLIND] || no_light(player))
  		reason = "You cannot see!";
  	if (reason) {
@@ -3129,7 +3129,7 @@ index fa6b1a5..9d9f0aa 100644
  		msg("You clear the web.");
  		square_destroy_trap(cave, player->grid);
  		upkeep->energy_use = z_info->move_energy;
-@@ -1630,7 +1648,7 @@ void do_cmd_explore(struct command *cmd)
+@@ -1634,7 +1652,7 @@ void do_cmd_explore(struct command *cmd)
  
  	dir = explore_direction(player, end_message, sizeof(end_message));
  	if (!dir) {
@@ -3138,7 +3138,7 @@ index fa6b1a5..9d9f0aa 100644
  		msg("%s", end_message);
  		return;
  	}
-@@ -1701,12 +1719,11 @@ void do_cmd_hold(struct command *cmd)
+@@ -1705,12 +1723,11 @@ void do_cmd_hold(struct command *cmd)
  			return;
  		}
  		disturb(player);
@@ -3156,7 +3156,7 @@ index fa6b1a5..9d9f0aa 100644
  
  		/* Turn will be taken exiting the shop */
  		player->upkeep->energy_use = 0;
-@@ -1885,6 +1902,7 @@ void do_cmd_mon_command(struct command *cmd)
+@@ -1889,6 +1906,7 @@ void do_cmd_mon_command(struct command *cmd)
  	struct monster_lore *lore = NULL;
  	char m_name[80];
  
@@ -3164,7 +3164,7 @@ index fa6b1a5..9d9f0aa 100644
  	assert(mon);
  	lore = get_lore(mon->race);
  
-@@ -1908,7 +1926,7 @@ void do_cmd_mon_command(struct command *cmd)
+@@ -1912,7 +1930,7 @@ void do_cmd_mon_command(struct command *cmd)
  
  			/* Choose a target monster */
  			target_set_monster(NULL);

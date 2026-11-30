@@ -50,7 +50,7 @@
 #include "z-type.h"
 #include <emscripten.h>
 
-enum { RUN_STEP_DELAY_MS = 80, EXPLORE_STEP_DELAY_MS = 55 };
+enum { RUN_STEP_DELAY_MS = 80, EXPLORE_STEP_DELAY_MS = 55, EXPLORE_OBSTACLE_DELAY_MS = 10 };
 
 static enum web_input_mode input_mode;
 static const char *input_prompt;
@@ -1999,8 +1999,10 @@ void web_poll_interrupt(void)
             Term_fresh();
             Term_activate(previous);
         }
+        int explore_delay = player->upkeep->explore_short_obstacle_delay ?
+                EXPLORE_OBSTACLE_DELAY_MS : EXPLORE_STEP_DELAY_MS;
         last_interrupt_poll = now;
-        emscripten_sleep(exploring ? EXPLORE_STEP_DELAY_MS : RUN_STEP_DELAY_MS);
+        emscripten_sleep(exploring ? explore_delay : RUN_STEP_DELAY_MS);
     } else if (now - last_interrupt_poll >= 16) {
         last_interrupt_poll = now;
         emscripten_sleep(1);

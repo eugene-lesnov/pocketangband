@@ -217,7 +217,7 @@ index 83bb47b..cc5ea5a 100644
  	int light;
  	int16_t mon;
 diff --git a/src/cmd-cave.c b/src/cmd-cave.c
-index 918fc80..fa6b1a5 100644
+index 918fc80..d47dca9 100644
 --- a/src/cmd-cave.c
 +++ b/src/cmd-cave.c
 @@ -1068,6 +1068,12 @@ void move_player(int dir, bool disarm)
@@ -233,7 +233,7 @@ index 918fc80..fa6b1a5 100644
  		if (monster_is_camouflaged(mon)) {
  			become_aware(cave, mon);
  
-@@ -1076,6 +1082,24 @@ void move_player(int dir, bool disarm)
+@@ -1076,6 +1082,27 @@ void move_player(int dir, bool disarm)
  		} else {
  			py_attack(player, grid);
  		}
@@ -246,19 +246,22 @@ index 918fc80..fa6b1a5 100644
 +			(door || (square_isrubble(player->cave, grid) &&
 +			square_isrubble(cave, grid) && !square_ispassable(cave, grid)))) {
 +		struct square *known = &player->cave->squares[grid.y][grid.x];
-+		bool retry;
++		bool retry, cleared;
 +
 +		player->upkeep->energy_use = z_info->move_energy;
 +		square_memorize(cave, grid);
 +		retry = door ? do_cmd_open_aux(grid) : do_cmd_tunnel_aux(grid);
++		cleared = square_ispassable(cave, grid);
 +		if (retry)
 +			++known->explore_failures;
-+		else if (!square_ispassable(cave, grid))
++		else if (!cleared)
 +			known->explore_failures = EXPLORE_FAILURE_LIMIT;
++		player->upkeep->explore_short_obstacle_delay = cleared ||
++			(retry && known->explore_failures < EXPLORE_FAILURE_LIMIT);
  	} else if (((trap && disarm) || door) && square_isknown(cave, grid)) {
  		/* Auto-repeat if not already repeating */
  		if (cmd_get_nrepeats() == 0)
-@@ -1147,6 +1171,8 @@ void move_player(int dir, bool disarm)
+@@ -1147,6 +1174,8 @@ void move_player(int dir, bool disarm)
  		if (player->upkeep->running
  				&& !player->upkeep->running_firststep
  				&& old_dtrap && !new_dtrap) {
@@ -267,7 +270,7 @@ index 918fc80..fa6b1a5 100644
  			disturb(player);
  			/* No move made so no energy spent. */
  			player->upkeep->energy_use = 0;
-@@ -1492,54 +1518,132 @@ void do_cmd_navigate_up(struct command *cmd)
+@@ -1492,54 +1521,133 @@ void do_cmd_navigate_up(struct command *cmd)
  	msg("No known path to upstairs.");
  }
  
@@ -313,6 +316,7 @@ index 918fc80..fa6b1a5 100644
 +	struct loc next;
 +	int dir;
 +
++	upkeep->explore_short_obstacle_delay = false;
 +	if (!OPT(player, autoexplore_commands))
  		return;
 +
@@ -426,7 +430,7 @@ index 918fc80..fa6b1a5 100644
  }
  
  
-@@ -1633,8 +1737,6 @@ void do_cmd_rest(struct command *cmd)
+@@ -1633,8 +1741,6 @@ void do_cmd_rest(struct command *cmd)
  
  	/* Do some upkeep on the first turn of rest */
  	if (!player_is_resting(player)) {
@@ -435,7 +439,7 @@ index 918fc80..fa6b1a5 100644
  		/* If a number of turns was entered, remember it */
  		if (n > 1)
  			player_set_resting_repeat_count(player, n);
-@@ -1643,17 +1745,9 @@ void do_cmd_rest(struct command *cmd)
+@@ -1643,17 +1749,9 @@ void do_cmd_rest(struct command *cmd)
  			n = player_get_resting_repeat_count(player);
  	}
  
@@ -1343,14 +1347,15 @@ index 26e86e0..c490edb 100644
  		p->upkeep = NULL;
  	}
 diff --git a/src/player.h b/src/player.h
-index 36a6151..2d77731 100644
+index 36a6151..6af0d94 100644
 --- a/src/player.h
 +++ b/src/player.h
-@@ -481,6 +481,13 @@ struct player_upkeep {
+@@ -481,6 +481,14 @@ struct player_upkeep {
  
  	int running;			/* Running counter */
  	bool running_firststep;		/* Is this our first step running or following a precomputed path? */
 +	bool exploring;
++	bool explore_short_obstacle_delay;
 +	bool explore_discovery;
 +	int explore_monster_count;
 +	int explore_find_count;
