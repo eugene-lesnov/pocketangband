@@ -1278,13 +1278,11 @@ EM_JS(void, add_map_indicator, (const char *label, const char *color, const char
 });
 
 EM_JS(void, start_explore_discoveries, (int x, int y), {
-    Module['worldMapStatus'].discoveries = { x, y, cells: new Set(), finds: [] };
+    Module['worldMapStatus'].discoveries = { x, y, cells: new Set() };
 });
 
-EM_JS(void, add_explore_discovery, (int x, int y, int cell, const char *description), {
-    const discoveries = Module['worldMapStatus'].discoveries;
-    discoveries.cells.add(cell);
-    discoveries.finds.push({ x, y, cell, description: UTF8ToString(description) });
+EM_JS(void, add_explore_discovery, (int cell), {
+    Module['worldMapStatus'].discoveries.cells.add(cell);
 });
 
 static void publish_map_indicator(const char *label, int attr, const char *description)
@@ -1424,13 +1422,11 @@ static void publish_world(bool commands)
         start_explore_discoveries((player->grid.x - map->offset_x) * tile_width,
             (player->grid.y - map->offset_y) * tile_height);
         for (int i = 0; i < player->upkeep->explore_find_count; ++i) {
-            struct loc grid = player->upkeep->explore_finds[i].grid;
+            struct loc grid = player->upkeep->explore_grids[i];
             int x = (grid.x - map->offset_x) * tile_width;
             int y = (grid.y - map->offset_y) * tile_height;
             if (x < 0 || x >= map->wid || y < 0 || y >= map->hgt) continue;
-            char description[192];
-            describe_explore_find(description, sizeof(description), player, i);
-            add_explore_discovery(x, y, y * map->wid + x, description);
+            add_explore_discovery(y * map->wid + x);
         }
     }
     publish_stats(commands);

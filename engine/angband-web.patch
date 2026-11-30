@@ -6221,7 +6221,7 @@ diff --git a/src/ui-options.c b/src/ui-options.c
  	if (option_menu) menu_free(option_menu);
  }
 diff --git a/src/player-util.c b/src/player-util.c
-index e5fa9fc..53ffc8d 100644
+index 85216f5..c78b125 100644
 --- a/src/player-util.c
 +++ b/src/player-util.c
 @@ -191,9 +191,7 @@ int player_apply_damage_reduction(struct player *p, int dam)
@@ -6355,7 +6355,7 @@ index e5fa9fc..53ffc8d 100644
  	} else {
  		if (is_involuntary) {
  			cmdq_flush();
-@@ -1742,6 +1773,10 @@ void finish_explore_discoveries(struct player *p)
+@@ -1748,6 +1779,10 @@ void finish_explore_discoveries(struct player *p)
  void disturb(struct player *p)
  {
  	bool was_exploring = p->upkeep->exploring;
@@ -6366,7 +6366,7 @@ index e5fa9fc..53ffc8d 100644
  
  	/* Cancel repeated commands */
  	cmd_cancel_repeat();
-@@ -1774,6 +1809,25 @@ void disturb(struct player *p)
+@@ -1780,6 +1815,25 @@ void disturb(struct player *p)
  	event_signal(EVENT_INPUT_FLUSH);
  }
  
@@ -8754,7 +8754,7 @@ index 2f535ed..867700a 100644
  	/*
  	 * Dispatch effects for transitions.  Use source_player() as the
 diff --git a/src/player-util.h b/src/player-util.h
-index 22b9cbf..8a492fe 100644
+index 086e5d9..1b9f50d 100644
 --- a/src/player-util.h
 +++ b/src/player-util.h
 @@ -117,6 +117,7 @@ bool player_of_has(const struct player *p, int flag);
@@ -8765,9 +8765,8 @@ index 22b9cbf..8a492fe 100644
  void player_handle_post_move(struct player *p, bool eval_trap,
  		bool is_involuntary);
  void clear_explore_marks(struct player *p);
-@@ -127,6 +128,11 @@ void notice_explore_monster(struct player *p, const struct monster *mon);
- void describe_explore_find(char *buf, size_t size, const struct player *p,
- 		int index);
+@@ -126,5 +127,10 @@ bool notice_explore_discovery(struct player *p, struct loc grid,
+ void notice_explore_monster(struct player *p, const struct monster *mon);
  void disturb(struct player *p);
 +enum disturb_message {
 +	DISTURB_BEFORE_MESSAGE,
