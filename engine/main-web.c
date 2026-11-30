@@ -50,7 +50,7 @@
 #include "z-type.h"
 #include <emscripten.h>
 
-enum { TRAVEL_STEP_DELAY_MS = 55, EXPLORE_SHORT_DELAY_MS = 10 };
+enum { TRAVEL_STEP_DELAY_MS = 40, EXPLORE_SHORT_DELAY_MS = 10 };
 
 static enum web_input_mode input_mode;
 static const char *input_prompt;
