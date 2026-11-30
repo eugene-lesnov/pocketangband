@@ -475,8 +475,8 @@ function draw() {
         const target = aiming && context.target &&
             (view === views.map || containsCell(region, context.target)) ?
             context.target : undefined;
-        const listCell = map ? context.listSelection?.cell : undefined;
-        const selected = listCell ?? target ?? (map ? context.mapCell : undefined);
+        const inspectionCell = map ? context.monsterCell ?? context.listSelection?.cell : undefined;
+        const selected = inspectionCell ?? target ?? (map ? context.mapCell : undefined);
         const cursor = selected ? selected.y * source.width + selected.x : source.cursor;
         const path = aiming && view !== views.terminal ? context.aimPath : undefined;
         const marks = map && !exploring && world?.mapStatus?.discoveries;
@@ -489,7 +489,7 @@ function draw() {
         const previousGrid = view.gridElement;
         const cursorCell = mode === "target" && cursor >= 0 ?
             { x: cursor % source.width, y: Math.floor(cursor / source.width) } : undefined;
-        const cell = map ? listCell ?? player : cursorCell ?? target ?? context.player;
+        const cell = map ? inspectionCell ?? player : cursorCell ?? target ?? context.player;
         const focusChanged = cell?.x !== view.focusCell?.x || cell?.y !== view.focusCell?.y ||
             cell?.depth !== view.focusCell?.depth;
         const graphicsChanged = source.graphicsMode !== view.rendered?.graphicsMode;
@@ -506,9 +506,9 @@ function draw() {
             }
             updateViewZoom(view);
             if (cell && !frameStop && (centerPending || focusChanged || sizeChanged || graphicsChanged)) {
-                const reading = context.listSelection?.reading;
+                const reading = !listDetailsScreen.hidden;
                 centerCell(view, selected?.actions ? selected : cell,
-                    listCell && reading ? player : undefined, listCell && !reading);
+                    inspectionCell && reading ? player : undefined, inspectionCell && !reading);
             }
             if (showDiscoveries && discoveries?.size) exploreCamera.update(view, discoveries);
             else discoveryArrow.hidden = true;
@@ -1526,7 +1526,7 @@ function updatePrompt() {
         (context.newMessages || (!activeList.screen.hidden && (menu?.store || menu?.pickup)));
     const showJournal = !hud.hidden || showResult || mainView.classList.contains("shop-view");
     const hasMessages = updateJournal();
-    journal.hidden = !!context.list || !showJournal || saveNotice ||
+    journal.hidden = !inspectionPanel.hidden || !showJournal || saveNotice ||
         (menu?.title === "Screen dump" && !hasMessages);
     if (journal.hidden && messageDialog.open && messageRecallInput === undefined) messageDialog.close();
 }
@@ -1642,10 +1642,11 @@ function updateView(state = world, region = views.target.crop) {
     controls.removeAttribute("aria-modal");
     controls.removeAttribute("aria-labelledby");
     views.target.crop = region;
-    activeView = context.list || (world && context.worldView) ? views.map :
+    const { fullScreen, inGamePanel, intro, character, outcome } = updateScreenContents();
+    const inspectingMap = !inspectionPanel.hidden;
+    activeView = inspectingMap || (world && context.worldView) ? views.map :
         (isTargeting() || isDirectionPrompt()) && region ? views.target : views.terminal;
 
-    const { fullScreen, inGamePanel, intro, character, outcome } = updateScreenContents();
     const showViewport = !fullScreen && !openPanel && !menu;
     const overview = mode === "overview" && context.overview && context.overviewFrame;
     unavailableScreen.hidden = mode === undefined || !showViewport || activeView !== views.terminal || overview;
@@ -1655,7 +1656,7 @@ function updateView(state = world, region = views.target.crop) {
     if (previous !== activeView && activeView === views.terminal) {
         activeView.viewport.scrollTo(0, 0);
     }
-    const showWorld = !context.list && activeView !== views.terminal && !activeView.viewport.hidden;
+    const showWorld = !inspectingMap && activeView !== views.terminal && !activeView.viewport.hidden;
     main.classList.toggle("in-play", playingGame);
     main.classList.toggle("in-world", showWorld);
     main.classList.toggle("in-game-panel", inGamePanel);
@@ -1667,7 +1668,7 @@ function updateView(state = world, region = views.target.crop) {
     viewTitle.textContent = getViewTitle({ character, outcome });
     zoom.hidden = activeView.viewport.hidden;
     for (const control of [openMenu, openMapLists, mapKeyboardToggle]) {
-        control.hidden = zoom.hidden || !!context.list;
+        control.hidden = zoom.hidden || inspectingMap;
     }
     if (previous !== activeView) {
         if (activeView === views.target) {
@@ -1795,21 +1796,27 @@ function openListDetails(selection) {
     if (selection.detail === undefined)
         worker.postMessage({ type: "list-details", row: selection.index, request });
     updateDetailsScreen();
-    listDetailsScreen.scrollTop = 0;
-    listDetailsScreen.focus({ preventScroll: true });
 }
 
 function updateDetailsScreen() {
-    const { detail, list, listSelection, prompt, sortByExp } = context;
-    const reading = !!listSelection?.reading;
-    detailsScreen.hidden = !!list || detail === undefined;
+    const { detail, list, listSelection, monsterCell, prompt, sortByExp } = context;
+    const readingEntry = listSelection?.reading ? listSelection : undefined;
+    const reading = !!(readingEntry || monsterCell);
+    const opening = reading && listDetailsScreen.hidden;
+    detailsScreen.hidden = !!list || reading || detail === undefined;
     if (!detailsScreen.hidden) renderDescription(detailsScreen, detail);
     listDetailsScreen.hidden = !reading;
     visibleListScreen.hidden = !list || reading;
     monsterSort.hidden = visibleListScreen.hidden || sortByExp === undefined;
     inspectionPanel.hidden = visibleListScreen.hidden && listDetailsScreen.hidden;
-    if (!inspectionPanel.hidden) inspectionTitle.textContent = reading ? listSelection.title : prompt;
-    if (reading) renderDescription(listDetailsScreen, listSelection.detail ?? "Loading…");
+    if (!inspectionPanel.hidden) inspectionTitle.textContent = readingEntry?.title ?? prompt;
+    if (reading) {
+        renderDescription(listDetailsScreen, readingEntry ? readingEntry.detail ?? "Loading…" : detail);
+        if (opening) {
+            listDetailsScreen.scrollTop = 0;
+            listDetailsScreen.focus({ preventScroll: true });
+        }
+    }
     if (visibleListScreen.hidden || renderedList === list) return;
     renderedList = list;
     const tiles = graphicsModes.get(context.graphicsMode);

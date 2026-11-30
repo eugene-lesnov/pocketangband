@@ -539,11 +539,16 @@ EM_JS(void, set_list_row_cell, (int x, int y), {
     Module['inputContext'].list.at(-1).cell = { x, y };
 });
 
-void web_set_list_row_cell(int dx, int dy)
+static struct loc overhead_cell(struct loc grid)
 {
     const term *map = angband_term[WEB_MAP_TERM];
-    set_list_row_cell((player->grid.x + dx - map->offset_x) * tile_width,
-        (player->grid.y + dy - map->offset_y) * tile_height);
+    return loc((grid.x - map->offset_x) * tile_width, (grid.y - map->offset_y) * tile_height);
+}
+
+void web_set_list_row_cell(int dx, int dy)
+{
+    struct loc cell = overhead_cell(loc_offset(player->grid, dx, dy));
+    set_list_row_cell(cell.x, cell.y);
 }
 
 EM_JS(void, set_detail_text, (const wchar_t *text, const uint8_t *attrs, size_t length,
@@ -561,6 +566,7 @@ EM_JS(void, set_detail_text, (const wchar_t *text, const uint8_t *attrs, size_t 
     else if (target === "list") Module['listDetail'] = detail;
     else if (target === "trade") context.trade.description = detail;
     else if (target === "results") context.resultsList.description = detail;
+    else if (context?.monsterCell) context.detail = detail;
     else Module['inputContext'] = { detail };
 });
 
@@ -1921,6 +1927,23 @@ bool web_map_cell(int x, int y, int gesture)
     return false;
 }
 
+EM_JS(void, set_map_monster_detail, (int x, int y, const char *title), {
+    Module['inputContext'] = { monsterCell: { x, y }, prompt: UTF8ToString(title).trim() };
+});
+
+static void show_map_monster_details(const struct monster *mon)
+{
+    struct loc cell = overhead_cell(mon->grid);
+    struct loc offset = loc_diff(mon->grid, player->grid);
+    char name[200], title[256];
+    get_mon_name(name, sizeof(name), mon->race, 1);
+    strnfmt(title, sizeof(title), "%s%s · %d %c %d %c", name,
+        mon->m_timed[MON_TMD_SLEEP] > 0 ? " (asleep)" : "",
+        ABS(offset.y), offset.y <= 0 ? 'N' : 'S', ABS(offset.x), offset.x <= 0 ? 'W' : 'E');
+    set_map_monster_detail(cell.x, cell.y, title);
+    lore_show_interactive(mon->race, get_lore(mon->race));
+}
+
 bool web_act_on_map_cell(int x, int y, int action)
 {
     struct loc grid = web_map_grid(x, y);
@@ -1936,7 +1959,7 @@ bool web_act_on_map_cell(int x, int y, int action)
         return true;
     }
     if (action == MAP_DETAILS || action == MAP_INSPECT || action == MAP_FLOOR) {
-        if (action == MAP_DETAILS) lore_show_interactive(mon->race, get_lore(mon->race));
+        if (action == MAP_DETAILS) show_map_monster_details(mon);
         else if (action == MAP_FLOOR) web_inspect_floor(player, objects, count);
         else display_object_recall_interactive(objects[0]);
         web_map_cell(x, y, WEB_MAP_HOLD);
