@@ -1429,7 +1429,7 @@ static void publish_world(bool commands)
         start_explore_discoveries((player->grid.x - map->offset_x) * tile_width,
             (player->grid.y - map->offset_y) * tile_height);
         for (int i = 0; i < player->upkeep->explore_find_count; ++i) {
-            struct loc grid = player->upkeep->explore_grids[i];
+            struct loc grid = player->upkeep->explore_finds[i].grid;
             int x = (grid.x - map->offset_x) * tile_width;
             int y = (grid.y - map->offset_y) * tile_height;
             if (x < 0 || x >= map->wid || y < 0 || y >= map->hgt) continue;

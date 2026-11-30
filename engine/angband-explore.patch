@@ -38,9 +38,9 @@ index 52e13dc..670df9a 100644
 +  door, or other new item of interest. One message describes the discoveries
 +  and gives their positions relative to you, using the same coordinates
 +  as Look. If you notice three or more things at once, the message describes
-+  one (a monster if present) and counts the other discoveries. Pressing
-+  ``p`` again lets you pass items you have already seen. Other disturbances
-+  can also stop exploration.
++  the closest monster, or the closest other discovery if there are no
++  monsters, and counts the rest. Pressing ``p`` again lets you pass items
++  you have already seen. Other disturbances can also stop exploration.
 +  When no route remains, exploration reports whether a known obstacle
 +  separates you from an unexplored area and whether any known items for
 +  pickup are out of reach. Press Escape to interrupt resting or movement,
@@ -1200,7 +1200,7 @@ index 3da8c22..1304f7b 100644
  	/* Handle store doors, or notice objects */
  	if (square_isshop(cave, p->grid)) {
  		if (player_is_shapechanged(p)) {
-@@ -1634,6 +1643,100 @@ void player_handle_post_move(struct player *p, bool eval_trap,
+@@ -1634,6 +1643,107 @@ void player_handle_post_move(struct player *p, bool eval_trap,
  	search(p);
  }
  
@@ -1226,27 +1226,21 @@ index 3da8c22..1304f7b 100644
 +	index = upkeep->explore_find_count;
 +	if (index == upkeep->explore_find_capacity) {
 +		upkeep->explore_find_capacity = index ? 2 * index : 4;
-+		upkeep->explore_grids = mem_realloc(upkeep->explore_grids,
-+			upkeep->explore_find_capacity * sizeof(*upkeep->explore_grids));
++		upkeep->explore_finds = mem_realloc(upkeep->explore_finds,
++			upkeep->explore_find_capacity * sizeof(*upkeep->explore_finds));
 +	}
 +	if (is_monster) {
 +		int first_other = upkeep->explore_monster_count++;
 +
-+		memmove(upkeep->explore_grids + first_other + 1,
-+			upkeep->explore_grids + first_other,
-+			(index - first_other) * sizeof(*upkeep->explore_grids));
-+		if (first_other == 0 && index > 0) {
-+			memcpy(upkeep->explore_names[1], upkeep->explore_names[0],
-+				sizeof(upkeep->explore_names[1]));
-+		}
++		memmove(upkeep->explore_finds + first_other + 1,
++			upkeep->explore_finds + first_other,
++			(index - first_other) * sizeof(*upkeep->explore_finds));
 +		index = first_other;
 +	}
-+	upkeep->explore_grids[index] = grid;
-+	if (index < (int)N_ELEMENTS(upkeep->explore_names)) {
-+		my_strcpy(upkeep->explore_names[index],
-+			p->timed[TMD_IMAGE] ? "something strange" : name,
-+			sizeof(upkeep->explore_names[index]));
-+	}
++	upkeep->explore_finds[index].grid = grid;
++	my_strcpy(upkeep->explore_finds[index].name,
++		p->timed[TMD_IMAGE] ? "something strange" : name,
++		sizeof(upkeep->explore_finds[index].name));
 +	upkeep->explore_find_count++;
 +	return true;
 +}
@@ -1263,8 +1257,8 @@ index 3da8c22..1304f7b 100644
 +static void describe_explore_find(char *buf, size_t size,
 +		const struct player *p, int index)
 +{
-+	struct loc grid = p->upkeep->explore_grids[index];
-+	const char *name = p->upkeep->explore_names[index];
++	struct loc grid = p->upkeep->explore_finds[index].grid;
++	const char *name = p->upkeep->explore_finds[index].name;
 +	char coordinates[32];
 +
 +	if (loc_eq(p->grid, grid)) {
@@ -1279,18 +1273,31 @@ index 3da8c22..1304f7b 100644
 +{
 +	struct player_upkeep *upkeep = p->upkeep;
 +	char first[192];
++	int first_index = 0;
++	int candidate_count, closest_distance;
 +
 +	if (!upkeep->explore_discovery)
 +		return;
 +	upkeep->explore_discovery = false;
 +
-+	describe_explore_find(first, sizeof(first), p, 0);
++	candidate_count = upkeep->explore_monster_count ? upkeep->explore_monster_count :
++		upkeep->explore_find_count;
++	closest_distance = distance(p->grid, upkeep->explore_finds[0].grid);
++	for (int i = 1; i < candidate_count; ++i) {
++		int find_distance = distance(p->grid, upkeep->explore_finds[i].grid);
++		if (find_distance < closest_distance) {
++			first_index = i;
++			closest_distance = find_distance;
++		}
++	}
++
++	describe_explore_find(first, sizeof(first), p, first_index);
 +	if (upkeep->explore_find_count == 1) {
 +		msgt(MSG_NOTICE, "You notice %s.", first);
 +	} else if (upkeep->explore_find_count == 2) {
 +		char second[192];
 +
-+		describe_explore_find(second, sizeof(second), p, 1);
++		describe_explore_find(second, sizeof(second), p, 1 - first_index);
 +		msgt(MSG_NOTICE, "You notice %s and %s.", first, second);
 +	} else {
 +		msgt(MSG_NOTICE, "You notice %s and %d other discoveries.", first,
@@ -1301,7 +1308,7 @@ index 3da8c22..1304f7b 100644
  /*
   * Something has happened to disturb the player.
   *
-@@ -1644,17 +1747,20 @@ void player_handle_post_move(struct player *p, bool eval_trap,
+@@ -1644,17 +1754,20 @@ void player_handle_post_move(struct player *p, bool eval_trap,
   */
  void disturb(struct player *p)
  {
@@ -1324,7 +1331,7 @@ index 3da8c22..1304f7b 100644
  		p->upkeep->running = 0;
  		mem_free(p->upkeep->steps);
  		p->upkeep->steps = NULL;
-@@ -1693,9 +1799,11 @@ void search(struct player *p)
+@@ -1693,9 +1806,11 @@ void search(struct player *p)
  
  			/* Secret doors */
  			if (square_issecretdoor(cave, grid)) {
@@ -1338,7 +1345,7 @@ index 3da8c22..1304f7b 100644
  			}
  
  			/* Traps on chests */
-@@ -1710,5 +1818,6 @@ void search(struct player *p)
+@@ -1710,5 +1825,6 @@ void search(struct player *p)
  					obj->known->pval = obj->pval;
 -					disturb(p);
 +					if (!p->upkeep->exploring)
@@ -1378,7 +1385,7 @@ index 26e86e0..c490edb 100644
  		mem_free(p->upkeep->quiver);
  		mem_free(p->upkeep->inven);
  		mem_free(p->upkeep->steps);
-+		mem_free(p->upkeep->explore_grids);
++		mem_free(p->upkeep->explore_finds);
  		mem_free(p->upkeep);
  		p->upkeep = NULL;
  	}
@@ -1386,7 +1393,7 @@ diff --git a/src/player.h b/src/player.h
 index 36a6151..c2baa0f 100644
 --- a/src/player.h
 +++ b/src/player.h
-@@ -481,6 +481,14 @@ struct player_upkeep {
+@@ -481,6 +481,16 @@ struct player_upkeep {
  
  	int running;			/* Running counter */
  	bool running_firststep;		/* Is this our first step running or following a precomputed path? */
@@ -1396,8 +1403,10 @@ index 36a6151..c2baa0f 100644
 +	int explore_monster_count;
 +	int explore_find_count;
 +	int explore_find_capacity;
-+	struct loc *explore_grids;
-+	char explore_names[2][160];
++	struct {
++		struct loc grid;
++		char name[160];
++	} *explore_finds;
  
  	struct object **quiver;	/* Quiver objects */
  	struct object **inven;	/* Inventory objects */
