@@ -108,7 +108,11 @@ def main():
         help="build output directory (default: dist)",
     )
     directory = parser.parse_args().directory.resolve()
-    if not all((directory / name).is_file() for name in ("index.html", "sw.js", "angband.wasm")):
+    app_files = ("index.html", "sw.js", "angband.wasm")
+    if not (directory / "index.html").is_file() or not any(
+        all((app / name).is_file() for name in app_files)
+        for app in (directory, directory / "stable")
+    ):
         parser.exit(1, f"No PocketAngband build found in {directory}.\n")
 
     handler = partial(SimpleHTTPRequestHandler, directory=directory)

@@ -17,6 +17,19 @@ PACKAGE_PATH = re.compile(rf"packages/({HEX})/({ASSET_NAME})")
 ASSET_PATH = re.compile(ASSET_NAME)
 WORKER_PATH = re.compile(rf"sw-({HEX})\.js")
 MAX_SITE_SIZE = 900 * 1024 * 1024
+PAGES_INDEX = b"""<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="refresh" content="0;url=stable/">
+    <title>PocketAngband</title>
+</head>
+<body>
+    <a href="stable/">Play PocketAngband</a>
+</body>
+</html>
+"""
 
 
 def sha256(data):
@@ -181,9 +194,11 @@ def pages(output, selected, retained, nightly=None):
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".pocketangband-", dir=output.parent) as temporary:
         site = Path(temporary) / "site"
-        version = unpack_release(selected, site, current=True)
+        stable_site = site / "stable"
+        version = unpack_release(selected, stable_site, current=True)
         for download in retained:
-            unpack_release(download, site, current=False)
+            unpack_release(download, stable_site, current=False)
+        write_file(site / "index.html", PAGES_INDEX)
         if nightly is not None:
             nightly_site = site / "nightly"
             nightly_version = unpack_release(nightly, nightly_site, current=True)

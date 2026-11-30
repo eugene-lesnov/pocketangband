@@ -187,7 +187,7 @@ jobs:
           nightly_args=()
           if [[ $NIGHTLY_PUSH == true ]]; then
             if [[ $status == 404 ]]; then
-              fetch_site update.json "$state" --fail
+              fetch_site stable/update.json "$state" --fail
             fi
             RELEASE_TAG=$(jq -er '.release | strings | select(length > 0)' "$state")
             nightly_args=(--nightly "$nightly")
