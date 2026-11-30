@@ -1999,9 +1999,9 @@ void web_poll_interrupt(void)
             Term_fresh();
             Term_activate(previous);
         }
-        bool starting_explore = !player->upkeep->running;
-        int explore_delay = starting_explore || player->upkeep->explore_short_obstacle_delay ?
-                EXPLORE_SHORT_DELAY_MS : EXPLORE_STEP_DELAY_MS;
+        bool short_delay = !player->upkeep->running || player->upkeep->explore_discovery ||
+                player->upkeep->explore_short_delay;
+        int explore_delay = short_delay ? EXPLORE_SHORT_DELAY_MS : EXPLORE_STEP_DELAY_MS;
         last_interrupt_poll = now;
         emscripten_sleep(exploring ? explore_delay : RUN_STEP_DELAY_MS);
     } else if (now - last_interrupt_poll >= 16) {

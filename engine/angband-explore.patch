@@ -217,7 +217,7 @@ index 83bb47b..cc5ea5a 100644
  	int light;
  	int16_t mon;
 diff --git a/src/cmd-cave.c b/src/cmd-cave.c
-index 918fc80..f7aefb8 100644
+index 918fc80..9622933 100644
 --- a/src/cmd-cave.c
 +++ b/src/cmd-cave.c
 @@ -1068,6 +1068,12 @@ void move_player(int dir, bool disarm)
@@ -233,7 +233,7 @@ index 918fc80..f7aefb8 100644
  		if (monster_is_camouflaged(mon)) {
  			become_aware(cave, mon);
  
-@@ -1076,6 +1082,32 @@ void move_player(int dir, bool disarm)
+@@ -1076,6 +1082,30 @@ void move_player(int dir, bool disarm)
  		} else {
  			py_attack(player, grid);
  		}
@@ -245,8 +245,7 @@ index 918fc80..f7aefb8 100644
 +		if (do_cmd_disarm_aux(grid))
 +			++known->explore_failures;
 +		/* Setting off the trap disturbs the player even if the trap disappears. */
-+		player->upkeep->explore_short_obstacle_delay = player->upkeep->exploring &&
-+			known->explore_failures < EXPLORE_FAILURE_LIMIT;
++		player->upkeep->explore_short_delay = player->upkeep->exploring;
 +	} else if (player->upkeep->exploring && square_isknown(cave, grid) &&
 +			(door || (square_isrubble(player->cave, grid) &&
 +			square_isrubble(cave, grid) && !square_ispassable(cave, grid)))) {
@@ -261,12 +260,11 @@ index 918fc80..f7aefb8 100644
 +			++known->explore_failures;
 +		else if (!cleared)
 +			known->explore_failures = EXPLORE_FAILURE_LIMIT;
-+		player->upkeep->explore_short_obstacle_delay = cleared ||
-+			(retry && known->explore_failures < EXPLORE_FAILURE_LIMIT);
++		player->upkeep->explore_short_delay = cleared || retry;
  	} else if (((trap && disarm) || door) && square_isknown(cave, grid)) {
  		/* Auto-repeat if not already repeating */
  		if (cmd_get_nrepeats() == 0)
-@@ -1147,6 +1179,8 @@ void move_player(int dir, bool disarm)
+@@ -1147,6 +1177,8 @@ void move_player(int dir, bool disarm)
  		if (player->upkeep->running
  				&& !player->upkeep->running_firststep
  				&& old_dtrap && !new_dtrap) {
@@ -275,7 +273,7 @@ index 918fc80..f7aefb8 100644
  			disturb(player);
  			/* No move made so no energy spent. */
  			player->upkeep->energy_use = 0;
-@@ -1492,54 +1526,133 @@ void do_cmd_navigate_up(struct command *cmd)
+@@ -1492,54 +1524,133 @@ void do_cmd_navigate_up(struct command *cmd)
  	msg("No known path to upstairs.");
  }
  
@@ -321,7 +319,7 @@ index 918fc80..f7aefb8 100644
 +	struct loc next;
 +	int dir;
 +
-+	upkeep->explore_short_obstacle_delay = false;
++	upkeep->explore_short_delay = false;
 +	if (!OPT(player, autoexplore_commands))
  		return;
 +
@@ -435,7 +433,7 @@ index 918fc80..f7aefb8 100644
  }
  
  
-@@ -1633,8 +1746,6 @@ void do_cmd_rest(struct command *cmd)
+@@ -1633,8 +1744,6 @@ void do_cmd_rest(struct command *cmd)
  
  	/* Do some upkeep on the first turn of rest */
  	if (!player_is_resting(player)) {
@@ -444,7 +442,7 @@ index 918fc80..f7aefb8 100644
  		/* If a number of turns was entered, remember it */
  		if (n > 1)
  			player_set_resting_repeat_count(player, n);
-@@ -1643,17 +1754,9 @@ void do_cmd_rest(struct command *cmd)
+@@ -1643,17 +1752,9 @@ void do_cmd_rest(struct command *cmd)
  			n = player_get_resting_repeat_count(player);
  	}
  
@@ -464,7 +462,7 @@ index 918fc80..f7aefb8 100644
  	if (player_resting_count(player) > 0) {
  		cmdq_push(CMD_REST);
 diff --git a/src/cmd-pickup.c b/src/cmd-pickup.c
-index c122ae1..05c690a 100644
+index c122ae1..1917b96 100644
 --- a/src/cmd-pickup.c
 +++ b/src/cmd-pickup.c
 @@ -144,7 +144,7 @@ static const struct object *find_stack_object_in_inventory(const struct object *
@@ -504,13 +502,16 @@ index c122ae1..05c690a 100644
  
  			/* Automatically pick up items into the backpack */
  			auto_num = auto_pickup_okay(obj);
-@@ -481,7 +480,8 @@ void do_cmd_autopickup(struct command *cmd)
+@@ -481,7 +480,11 @@ void do_cmd_autopickup(struct command *cmd)
  		player->upkeep->energy_use = z_info->move_energy;
  
  	/* Look at or feel what's left */
 -	event_signal(EVENT_SEEFLOOR);
 +	if (!player->upkeep->explore_discovery)
 +		event_signal(EVENT_SEEFLOOR);
++
++	if (player->upkeep->exploring && player->upkeep->energy_use > 0)
++		player->upkeep->explore_short_delay = true;
  
  	/* Redraw the object list using the upkeep flag so that the update can be
  	 * somewhat coalesced. Use event_signal(EVENT_ITEMLIST to force update. */
@@ -1352,7 +1353,7 @@ index 26e86e0..c490edb 100644
  		p->upkeep = NULL;
  	}
 diff --git a/src/player.h b/src/player.h
-index 36a6151..6af0d94 100644
+index 36a6151..c2baa0f 100644
 --- a/src/player.h
 +++ b/src/player.h
 @@ -481,6 +481,14 @@ struct player_upkeep {
@@ -1360,7 +1361,7 @@ index 36a6151..6af0d94 100644
  	int running;			/* Running counter */
  	bool running_firststep;		/* Is this our first step running or following a precomputed path? */
 +	bool exploring;
-+	bool explore_short_obstacle_delay;
++	bool explore_short_delay;
 +	bool explore_discovery;
 +	int explore_monster_count;
 +	int explore_find_count;
