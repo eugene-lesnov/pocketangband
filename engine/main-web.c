@@ -50,7 +50,7 @@
 #include "z-type.h"
 #include <emscripten.h>
 
-enum { RUN_STEP_DELAY_MS = 80, TRAVEL_STEP_DELAY_MS = 55, EXPLORE_SHORT_DELAY_MS = 10 };
+enum { TRAVEL_STEP_DELAY_MS = 55, EXPLORE_SHORT_DELAY_MS = 10 };
 
 static enum web_input_mode input_mode;
 static const char *input_prompt;
@@ -64,7 +64,7 @@ struct web_text_entry {
 static const struct web_text_entry *text_entry;
 static const char *cast_warning;
 static cmd_code direction_command;
-static int run_delay_ms;
+static bool pace_map_route;
 static bool background_save;
 static bool store_changed;
 static bool checkpoint_failed;
@@ -1875,7 +1875,7 @@ static bool queue_map_command(cmd_code command, struct loc grid)
         cmd_set_arg_direction(cmdq_peek(), "direction", motion_dir(player->grid, grid));
     } else if (command == CMD_PATHFIND) {
         cmd_set_arg_point(cmdq_peek(), "point", grid);
-        run_delay_ms = TRAVEL_STEP_DELAY_MS;
+        pace_map_route = true;
     } else if (command == CMD_FIRE || command == CMD_CAST || command == CMD_THROW || command == CMD_USE) {
         cmd_set_arg_point(cmdq_peek(), "map target", grid);
     }
@@ -1976,7 +1976,6 @@ void web_run_direction(int direction)
     int keymap = OPT(player, rogue_like_commands) ? KEYMAP_MODE_ROGUE : KEYMAP_MODE_ORIG;
     if (!key_confirm_command(cmd_lookup_key(CMD_RUN, keymap)) || cmdq_push(CMD_RUN)) return;
     cmd_set_arg_direction(cmdq_peek(), "direction", direction);
-    run_delay_ms = RUN_STEP_DELAY_MS;
 }
 
 EM_JS(bool, take_interrupt, (bool exploring, bool resting), {
@@ -1986,11 +1985,14 @@ EM_JS(bool, take_interrupt, (bool exploring, bool resting), {
 void web_poll_interrupt(void)
 {
     bool exploring = player->upkeep->exploring;
+    bool running = player->upkeep->running != 0;
     bool resting = player_is_resting(player) &&
             (!exploring || !player_is_fully_rested(player));
-    if (!exploring && !player->upkeep->running && !resting && cmd_get_nrepeats() <= 0) return;
+    if (!exploring && !running && !resting && cmd_get_nrepeats() <= 0) return;
     double now = emscripten_get_now();
-    if ((run_delay_ms > 0 && player->upkeep->running) || (exploring && !resting)) {
+    /* Directional runs have no precomputed path. */
+    bool paced_run = running && (!player->upkeep->steps || pace_map_route);
+    if (exploring ? !resting : paced_run) {
         if (web_has_overhead_map()) {
             term *map = angband_term[WEB_MAP_TERM];
             handle_stuff(player);
@@ -1999,11 +2001,10 @@ void web_poll_interrupt(void)
             Term_fresh();
             Term_activate(previous);
         }
-        bool short_delay = !player->upkeep->running || player->upkeep->explore_discovery ||
-                player->upkeep->explore_short_delay;
-        int explore_delay = short_delay ? EXPLORE_SHORT_DELAY_MS : TRAVEL_STEP_DELAY_MS;
+        bool short_delay = exploring && (!running || player->upkeep->explore_discovery ||
+                player->upkeep->explore_short_delay);
         last_interrupt_poll = now;
-        emscripten_sleep(exploring ? explore_delay : run_delay_ms);
+        emscripten_sleep(short_delay ? EXPLORE_SHORT_DELAY_MS : TRAVEL_STEP_DELAY_MS);
     } else if (now - last_interrupt_poll >= 16) {
         last_interrupt_poll = now;
         emscripten_sleep(1);
@@ -2175,7 +2176,7 @@ static ui_event_type wait_for_input(void)
     }
     if (mode == WEB_INPUT_TARGET && !map_visible) mode = WEB_INPUT_DETAILS;
     if (mode == WEB_INPUT_DIRECTION && direction_command == CMD_RUN) mode = WEB_INPUT_RUN_DIRECTION;
-    run_delay_ms = mode == WEB_INPUT_RUN_DIRECTION ? RUN_STEP_DELAY_MS : 0;
+    pace_map_route = false;
 
     bool checkpoint = playing && character_dungeon &&
         ((mode == WEB_INPUT_COMMAND &&
