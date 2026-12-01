@@ -446,8 +446,11 @@
         <form method="dialog"><button>Close</button></form>
     </dialog>
     <dialog id="effects-dialog" aria-labelledby="effects-title">
-        <header><h2 id="effects-title">Effects</h2><form method="dialog"><button aria-label="Close" autofocus>×</button></form></header>
-        <div id="effect-lists" tabindex="0">
+        <header>
+            <h2 id="effects-title">Effects</h2>
+            <form method="dialog"><button>Close effects</button></form>
+        </header>
+        <div id="effect-lists" tabindex="0" autofocus>
             <ul class="status-list" aria-label="Warnings" data-group="warnings"></ul>
             <ul class="status-list" aria-label="Beneficial effects" data-group="benefits"></ul>
             <ul class="status-list" aria-label="Other effects" data-group="other"></ul>
