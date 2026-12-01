@@ -223,9 +223,11 @@ async function play(afterRun) {
             return input.shift();
         },
         setCommandState(text) {
-            if (runningRequest === undefined || text === commandState) return;
-            commandState = text;
-            self.postMessage({ type: "command-state", text, request: runningRequest });
+            if (runningRequest !== undefined && (text !== commandState || world)) {
+                commandState = text;
+                self.postMessage({ type: "command-state", text, request: runningRequest, world });
+            }
+            world = undefined;
         },
         takeInterrupt(exploring) {
             const pending = interruptPending || (exploring && backgroundSavePending);

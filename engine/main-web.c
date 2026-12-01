@@ -1975,14 +1975,14 @@ void web_poll_interrupt(void)
 {
     bool exploring = player->upkeep->exploring;
     bool running = player->upkeep->running != 0;
-    bool resting = player_is_resting(player) &&
-            (!exploring || !player_is_fully_rested(player));
+    bool resting = player_is_resting(player);
+    bool explore_rest_finished = exploring && resting && player_is_fully_rested(player);
     if (!exploring && !running && !resting && cmd_get_nrepeats() <= 0) return;
     double now = emscripten_get_now();
     /* Directional runs have no precomputed path. */
     bool paced_run = running && (!player->upkeep->steps || pace_map_route);
     int delay = 0;
-    if (exploring ? !resting : paced_run) {
+    if (exploring ? (!resting || explore_rest_finished) : paced_run) {
         if (web_has_overhead_map()) {
             term *map = angband_term[WEB_MAP_TERM];
             handle_stuff(player);
@@ -1999,7 +1999,8 @@ void web_poll_interrupt(void)
     }
     if (delay) {
         last_interrupt_poll = now;
-        publish_command_state(command_state_text());
+        if (explore_rest_finished) publish_world(false);
+        publish_command_state(explore_rest_finished ? "" : command_state_text());
         emscripten_sleep(delay);
     }
     if (take_interrupt(player->upkeep->exploring)) {

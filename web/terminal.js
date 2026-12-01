@@ -1973,6 +1973,11 @@ function handleWorkerMessage({ data }) {
         case "command-state":
             if (pendingInput === data.request) {
                 commandState = data.text;
+                if (data.world) {
+                    const previousSpeed = world?.speed;
+                    world = { ...data.world, quickActions: world?.quickActions };
+                    renderWorld(world, previousSpeed);
+                }
                 updatePrompt();
             }
             break;
