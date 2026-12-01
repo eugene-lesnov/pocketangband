@@ -210,26 +210,16 @@ a { color: var(--muted); font-size: 0.75rem; }
 #hud-level {
     grid-column: 1 / -1;
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     gap: 2px 0.5rem;
     color: var(--muted);
     font: 0.75rem/1.15 var(--mono);
 }
-#hud-level-details {
-    display: flex;
-    flex: 1;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: inherit;
-    min-width: 0;
-}
-#hud-level-details > span, #hud-food { white-space: nowrap; }
+#hud-level > span { white-space: nowrap; }
 #hud-cell { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #hud-cell::before { content: "·"; padding-inline-end: 0.5rem; color: var(--muted); }
 #hud-cell-light { margin-inline-start: auto; }
-#hud-food { flex: none; }
-#hud-food::before { content: "·" / ""; margin-inline-end: 0.5rem; color: var(--muted); font-weight: normal; }
-#hud-food.warning { font-weight: bold; }
 #hud-summary {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

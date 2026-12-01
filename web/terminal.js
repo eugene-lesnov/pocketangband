@@ -29,7 +29,6 @@ const hudSummary = document.querySelector("#hud-summary");
 const hudEffects = document.querySelector("#hud-effects");
 const hudCell = document.querySelector("#hud-cell");
 const hudCellLight = document.querySelector("#hud-cell-light");
-const hudFood = document.querySelector("#hud-food");
 const effectsDialog = document.querySelector("#effects-dialog");
 const effectsTitle = document.querySelector("#effects-title");
 const effectLists = document.querySelector("#effect-lists");
@@ -806,14 +805,7 @@ function updateHudSummaryLayout() {
 new ResizeObserver(updateHudSummaryLayout).observe(hudSummary);
 
 function renderHudEffects(conditions) {
-    const food = conditions.find(effect => effect.compactFood);
-    hudFood.hidden = !food;
-    if (food) {
-        hudFood.textContent = food.label;
-        hudFood.style.color = gameTextColor(food.color);
-        hudFood.classList.toggle("warning", food.group === "warnings");
-    }
-    const entries = conditions.filter(effect => !effect.compactFood).sort((a, b) => b.hudPriority - a.hudPriority);
+    const entries = [...conditions].sort((a, b) => b.hudPriority - a.hudPriority);
     if (entries.length === hudConditions.length && entries.every(({ label, color, group, critical }, i) =>
         label === hudConditions[i].label && color === hudConditions[i].color &&
         group === hudConditions[i].group && critical === hudConditions[i].critical)) return;

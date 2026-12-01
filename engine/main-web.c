@@ -1286,9 +1286,9 @@ EM_JS(void, set_world_map_status, (int light, const char *terrain, const char *t
     };
 });
 
-EM_JS(void, add_world_condition, (const char *label, const char *color, const char *group, int priority, bool critical, bool compact_food), {
+EM_JS(void, add_world_condition, (const char *label, const char *color, const char *group, int priority, bool critical), {
     Module['worldConditions'].push({ label: UTF8ToString(label), color: UTF8ToString(color),
-        group: UTF8ToString(group), hudPriority: priority, critical: !!critical, compactFood: !!compact_food });
+        group: UTF8ToString(group), hudPriority: priority, critical: !!critical });
 });
 
 EM_JS(void, start_explore_discoveries, (int x, int y), {
@@ -1299,14 +1299,14 @@ EM_JS(void, add_explore_discovery, (int cell), {
     Module['worldMapStatus'].discoveries.cells.add(cell);
 });
 
-enum hud_priority { HUD_REMINDER, HUD_STUDY, HUD_FED, HUD_NORMAL, HUD_BENEFIT, HUD_URGENT, HUD_CRITICAL };
+enum hud_priority { HUD_REMINDER, HUD_STUDY, HUD_NORMAL, HUD_BENEFIT, HUD_URGENT, HUD_CRITICAL };
 
-static void publish_condition(const char *label, int attr, enum hud_priority priority, bool compact_food)
+static void publish_condition(const char *label, int attr, enum hud_priority priority)
 {
     char color[8];
     web_text_color(color, sizeof(color), attr);
     const char *group = priority >= HUD_URGENT ? "warnings" : priority == HUD_BENEFIT ? "benefits" : "other";
-    add_world_condition(label, color, group, priority, priority == HUD_CRITICAL, compact_food);
+    add_world_condition(label, color, group, priority, priority == HUD_CRITICAL);
 }
 
 static void publish_map_status(void)
@@ -1346,7 +1346,6 @@ static enum hud_priority effect_hud_priority(int effect)
         int food = player->timed[effect];
         if (food <= PY_FOOD_STARVE) return HUD_CRITICAL;
         if (food <= PY_FOOD_HUNGRY) return HUD_URGENT;
-        if (food <= PY_FOOD_FULL) return HUD_FED;
         int excess = food - PY_FOOD_FULL;
         if (!player->timed[TMD_ATT_VAMP] && 10 * excess >= PY_FOOD_MAX - PY_FOOD_FULL)
             return HUD_URGENT;
@@ -1362,29 +1361,26 @@ static enum hud_priority effect_hud_priority(int effect)
 static void publish_conditions(void)
 {
     char title[80];
-    if (fmt_title(title, sizeof(title), true)) publish_condition(title, COLOUR_L_BLUE, HUD_NORMAL, false);
+    if (fmt_title(title, sizeof(title), true)) publish_condition(title, COLOUR_L_BLUE, HUD_NORMAL);
 
     int moves = player->state.num_moves;
     if (moves)
-        publish_condition(format("Moves %+d", moves), COLOUR_L_TEAL, HUD_NORMAL, false);
-    if (player->unignoring) publish_condition("Unignoring", COLOUR_WHITE, HUD_NORMAL, false);
-    if (player->word_recall) publish_condition("Recall", COLOUR_WHITE, HUD_NORMAL, false);
-    if (player->deep_descent) publish_condition("Descent", COLOUR_WHITE, HUD_NORMAL, false);
+        publish_condition(format("Moves %+d", moves), COLOUR_L_TEAL, HUD_NORMAL);
+    if (player->unignoring) publish_condition("Unignoring", COLOUR_WHITE, HUD_NORMAL);
+    if (player->word_recall) publish_condition("Recall", COLOUR_WHITE, HUD_NORMAL);
+    if (player->deep_descent) publish_condition("Descent", COLOUR_WHITE, HUD_NORMAL);
     if (player->upkeep->new_spells) {
         bool has_book = player_book_has_unlearned_spells(player);
         publish_condition(format("Study (%d)", player->upkeep->new_spells),
-            has_book ? COLOUR_WHITE : COLOUR_L_DARK, has_book ? HUD_STUDY : HUD_REMINDER, false);
+            has_book ? COLOUR_WHITE : COLOUR_L_DARK, has_book ? HUD_STUDY : HUD_REMINDER);
     }
     for (int effect = 0; effect < TMD_MAX; ++effect) {
         uint8_t attr;
         const char *label = timed_effect_status(effect, &attr);
-        if (label) {
-            bool compact_food = effect == TMD_FOOD && player->timed[effect] > PY_FOOD_HUNGRY;
-            publish_condition(label, attr, effect_hud_priority(effect), compact_food);
-        }
+        if (label) publish_condition(label, attr, effect_hud_priority(effect));
     }
     if (square_isdtrap(cave, player->grid))
-        publish_condition("DTrap", square_dtrap_edge(cave, player->grid) ? COLOUR_YELLOW : COLOUR_L_GREEN, HUD_NORMAL, false);
+        publish_condition("DTrap", square_dtrap_edge(cave, player->grid) ? COLOUR_YELLOW : COLOUR_L_GREEN, HUD_NORMAL);
 }
 
 EM_JS(void, start_world_status, (void), {
@@ -1431,7 +1427,7 @@ static void publish_stats(void)
         if (player->stat_max[stat] == 18 + 100) label[3] = '!';
         cnv_stat(player->state.stat_use[stat], value, sizeof(value));
         add_world_stat(label, value, reduced);
-        if (reduced) publish_condition(format("%.3s ↓", stat_names[stat]), COLOUR_YELLOW, HUD_URGENT, false);
+        if (reduced) publish_condition(format("%.3s ↓", stat_names[stat]), COLOUR_YELLOW, HUD_URGENT);
     }
 }
 
