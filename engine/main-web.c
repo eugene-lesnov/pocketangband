@@ -1286,9 +1286,9 @@ EM_JS(void, set_world_map_status, (int light, const char *terrain, const char *t
     };
 });
 
-EM_JS(void, add_world_condition, (const char *label, const char *color, const char *group, int priority, int compact_food), {
+EM_JS(void, add_world_condition, (const char *label, const char *color, const char *group, int priority, bool critical, bool compact_food), {
     Module['worldConditions'].push({ label: UTF8ToString(label), color: UTF8ToString(color),
-        group: UTF8ToString(group), hudPriority: priority, compactFood: !!compact_food });
+        group: UTF8ToString(group), hudPriority: priority, critical: !!critical, compactFood: !!compact_food });
 });
 
 EM_JS(void, start_explore_discoveries, (int x, int y), {
@@ -1306,7 +1306,7 @@ static void publish_condition(const char *label, int attr, enum hud_priority pri
     char color[8];
     web_text_color(color, sizeof(color), attr);
     const char *group = priority >= HUD_URGENT ? "warnings" : priority == HUD_BENEFIT ? "benefits" : "other";
-    add_world_condition(label, color, group, priority, compact_food);
+    add_world_condition(label, color, group, priority, priority == HUD_CRITICAL, compact_food);
 }
 
 static void publish_map_status(void)

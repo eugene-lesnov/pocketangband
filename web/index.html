@@ -311,13 +311,12 @@
                     <span id="ac" class="vital-value"><span>Cur AC</span><span id="ac-value"></span></span>
                 </span>
             </button>
-            <div id="hud-summary">
-                <button id="hud-warnings" type="button" aria-haspopup="dialog" aria-controls="effects-dialog" aria-expanded="false" hidden>
-                    <strong></strong><span></span>
-                </button>
-                <span id="hud-preview"><span></span><span></span></span>
-                <button id="hud-all" type="button" aria-haspopup="dialog" aria-controls="effects-dialog" aria-expanded="false" hidden></button>
-            </div>
+            <button id="hud-summary" type="button" aria-haspopup="dialog" aria-controls="effects-dialog"
+                aria-expanded="false" aria-description="Show all effects" hidden>
+                <span class="hud-effect-group" data-group="warnings" data-label="Negative" hidden></span>
+                <span class="hud-effect-group" data-group="benefits" data-label="Positive" hidden></span>
+                <span class="hud-effect-group" data-group="other" data-label="Other" hidden></span>
+            </button>
         </section>
 
         <div class="controls">
@@ -452,8 +451,8 @@
             <form method="dialog"><button>Close effects</button></form>
         </header>
         <div id="effect-lists" tabindex="0" autofocus>
-            <ul class="status-list" aria-label="Warnings" data-group="warnings"></ul>
-            <ul class="status-list" aria-label="Beneficial effects" data-group="benefits"></ul>
+            <ul class="status-list" aria-label="Negative effects" data-group="warnings"></ul>
+            <ul class="status-list" aria-label="Positive effects" data-group="benefits"></ul>
             <ul class="status-list" aria-label="Other effects" data-group="other"></ul>
         </div>
     </dialog>
