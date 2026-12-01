@@ -800,6 +800,13 @@ EM_JS(void, web_character_row, (int section, const char *label, const char *valu
     });
 });
 
+EM_JS(void, web_character_stat, (const char *label, const char *value, const char *best, bool reduced), {
+    Module['characterSheet'].rows.push({
+        section: 0, label: UTF8ToString(label), value: UTF8ToString(value).trim(),
+        best: best ? UTF8ToString(best).trim() : "", reduced: !!reduced,
+    });
+});
+
 EM_JS(void, web_character_stat_breakdown, (const char *base, int race_bonus, int class_bonus,
         int equipment_bonus, const char *best), {
     const row = Module['characterSheet'].rows.at(-1);
@@ -1424,6 +1431,7 @@ static void publish_stats(void)
         if (player->stat_max[stat] == 18 + 100) label[3] = '!';
         cnv_stat(player->state.stat_use[stat], value, sizeof(value));
         add_world_stat(label, value, reduced);
+        if (reduced) publish_condition(format("%.3s ↓", stat_names[stat]), COLOUR_YELLOW, HUD_URGENT);
     }
 }
 

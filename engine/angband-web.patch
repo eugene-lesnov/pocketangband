@@ -1678,10 +1678,10 @@ index ec19a5b..41d1006 100644
  			bool keymap_ok = true;
  			switch (ke.key.code) {
 diff --git a/src/ui-input.h b/src/ui-input.h
-index 956ef26..7804435 100644
+index 956ef26..0fd4cc3 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
-@@ -24,6 +24,152 @@
+@@ -24,6 +24,153 @@
  #include "ui-event.h"
  #include "ui-term.h"
  
@@ -1785,6 +1785,7 @@ index 956ef26..7804435 100644
 +void web_set_character(const char *name, const char *race, const char *class_name, const char *title,
 +	int level, const char *history, int hp, int max_hp, int sp, int max_sp, bool magic);
 +void web_character_row(int section, const char *label, const char *value);
++void web_character_stat(const char *label, const char *value, const char *best, bool reduced);
 +void web_character_stat_breakdown(const char *base, int race_bonus, int class_bonus,
 +	int equipment_bonus, const char *best);
 +void web_character_defense_source(const char *name, const char *value);
@@ -1834,7 +1835,7 @@ index 956ef26..7804435 100644
  /**
   * Holds a generic command.  If hook is not NULL, that function
   * will be called.  Otherwise, if cmd is not CMD_NULL, that command
-@@ -67,6 +213,10 @@ struct command_list
+@@ -67,6 +214,10 @@ struct command_list
  	int keymap;
  };
  
@@ -1845,7 +1846,7 @@ index 956ef26..7804435 100644
  #define SCAN_INSTANT ((uint32_t) -1)
  #define SCAN_OFF 0
  
-@@ -92,6 +242,7 @@ ui_event inkey_m(void);
+@@ -92,6 +243,7 @@ ui_event inkey_m(void);
  void display_message(game_event_type unused, game_event_data *data, void *user);
  void bell_message(game_event_type unused, game_event_data *data, void *user);
  void message_flush(game_event_type unused, game_event_data *data, void *user);
@@ -1853,7 +1854,7 @@ index 956ef26..7804435 100644
  void clear_from(int row);
  bool askfor_aux_keypress(char *buf, size_t buflen, size_t *curs, size_t *len,
  						 struct keypress keypress, bool firsttime);
-@@ -102,6 +253,7 @@ bool askfor_aux_ext(char *buf, size_t len,
+@@ -102,6 +254,7 @@ bool askfor_aux_ext(char *buf, size_t len,
  	bool (*keypress_h)(char *, size_t, size_t *, size_t *, struct keypress, bool),
  	int (*mouse_h)(char *, size_t, size_t *, size_t *, struct mouseclick, bool));
  bool get_character_name(char *buf, size_t buflen);
@@ -4245,10 +4246,10 @@ diff --git a/src/ui-output.c b/src/ui-output.c
  	screen_save_depth--;
  }
 diff --git a/src/ui-player.c b/src/ui-player.c
-index b6235b1..a4902bf 100644
+index b6235b1..07f48c7 100644
 --- a/src/ui-player.c
 +++ b/src/ui-player.c
-@@ -916,6 +916,132 @@ void display_player(int mode)
+@@ -916,6 +916,131 @@ void display_player(int mode)
  	}
  }
  
@@ -4359,14 +4360,13 @@ index b6235b1..a4902bf 100644
 +		panel_free(panel);
 +	}
 +	for (int stat = 0; stat < STAT_MAX; ++stat) {
-+		char current[8], best[8], value[32], label[4];
++		char current[8], best[8], label[4];
++		bool reduced = player->stat_cur[stat] < player->stat_max[stat];
++		bool below_best = player->state.stat_use[stat] < player->state.stat_top[stat];
 +		cnv_stat(player->state.stat_use[stat], current, sizeof(current));
 +		cnv_stat(player->state.stat_top[stat], best, sizeof(best));
 +		strnfmt(label, sizeof(label), "%.3s", stat_names[stat]);
-+		strnfmt(value, sizeof(value), "%s", current);
-+		if (player->state.stat_use[stat] < player->state.stat_top[stat])
-+			strnfmt(value, sizeof(value), "%s / %s", current, best);
-+		web_character_row(0, label, value);
++		web_character_stat(label, current, below_best ? best : NULL, reduced);
 +		if (preview) {
 +			char base[8];
 +			cnv_stat(player->stat_max[stat], base, sizeof(base));
@@ -4381,7 +4381,7 @@ index b6235b1..a4902bf 100644
  
  /**
   * Write a character dump
-@@ -1208,6 +1334,17 @@ bool dump_save(const char *path)
+@@ -1208,6 +1333,17 @@ bool dump_save(const char *path)
  
  
  
@@ -4399,7 +4399,7 @@ index b6235b1..a4902bf 100644
  #define INFO_SCREENS 2 /* Number of screens in character info mode */
  
  
-@@ -1238,11 +1375,28 @@ void do_cmd_change_name(void)
+@@ -1238,11 +1374,28 @@ void do_cmd_change_name(void)
  		Term_putstr(2, 23, -1, COLOUR_WHITE, p);
  
  		/* Query */
@@ -4428,7 +4428,7 @@ index b6235b1..a4902bf 100644
  				case 'c': {
  					if(arg_force_name)
  						msg("You are not allowed to change your name!");
-@@ -1258,7 +1412,11 @@ void do_cmd_change_name(void)
+@@ -1258,7 +1411,11 @@ void do_cmd_change_name(void)
  					break;
  				}
  
@@ -4440,7 +4440,7 @@ index b6235b1..a4902bf 100644
  					char buf[1024];
  					char fname[80];
  
-@@ -1272,6 +1430,7 @@ void do_cmd_change_name(void)
+@@ -1272,6 +1429,7 @@ void do_cmd_change_name(void)
  						else
  							msg("Character dump failed!");
  					}
