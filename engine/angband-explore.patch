@@ -1,5 +1,5 @@
 diff --git a/docs/command.rst b/docs/command.rst
-index 52e13dc..670df9a 100644
+index 52e13dc..e3a6ca4 100644
 --- a/docs/command.rst
 +++ b/docs/command.rst
 @@ -157,16 +157,35 @@ Go down staircase (``>``)
@@ -21,9 +21,9 @@ index 52e13dc..670df9a 100644
 +  enabled and no monsters in view, ``p`` rests as needed (like ``R`` followed
 +  by ``&``), then follows known routes to unexplored parts of the level.
 +  You can cross glyphs of warding, pick locks, and dig through impassable
-+  rubble when you have a chance to clear it. After twenty failed attempts
-+  to clear impassable rubble or ten to pick a lock, exploration skips that
-+  obstacle until you start exploring again. Routes avoid damaging terrain
++  rubble when you have a chance to clear it. If you fail to pick a lock
++  or clear rubble, exploration stops after that attempt. Press ``p`` to
++  explore again or use another command. Routes avoid damaging terrain
 +  and webs. Newly discovered traps appear on the map as you continue.
 +  Exploration goes around traps that can affect you. If further exploration
 +  would require disarming a trap, you stop next to it.
@@ -215,20 +215,19 @@ index 9bac394..ae33f0b 100644
  
  /**
 diff --git a/src/cave.h b/src/cave.h
-index 83bb47b..cc5ea5a 100644
+index 83bb47b..d4ce519 100644
 --- a/src/cave.h
 +++ b/src/cave.h
-@@ -160,6 +160,8 @@ struct grid_data {
+@@ -160,6 +160,7 @@ struct grid_data {
  
  struct square {
  	uint8_t feat;
 +	uint8_t explore_neighbors;
-+	uint8_t explore_failures;
  	bitflag *info;
  	int light;
  	int16_t mon;
 diff --git a/src/cmd-cave.c b/src/cmd-cave.c
-index 918fc80..405e5d1 100644
+index 918fc80..d6e8db2 100644
 --- a/src/cmd-cave.c
 +++ b/src/cmd-cave.c
 @@ -1068,6 +1068,12 @@ void move_player(int dir, bool disarm)
@@ -244,30 +243,27 @@ index 918fc80..405e5d1 100644
  		if (monster_is_camouflaged(mon)) {
  			become_aware(cave, mon);
  
-@@ -1076,6 +1082,22 @@ void move_player(int dir, bool disarm)
+@@ -1076,6 +1082,19 @@ void move_player(int dir, bool disarm)
  		} else {
  			py_attack(player, grid);
  		}
 +	} else if (player->upkeep->exploring && square_isknown(cave, grid) &&
 +			(door || (square_isrubble(player->cave, grid) &&
 +			square_isrubble(cave, grid) && !square_ispassable(cave, grid)))) {
-+		struct square *known = &player->cave->squares[grid.y][grid.x];
-+		bool retry, cleared;
-+
 +		player->upkeep->energy_use = z_info->move_energy;
 +		square_memorize(cave, grid);
-+		retry = door ? do_cmd_open_aux(grid) : do_cmd_tunnel_aux(grid);
-+		cleared = square_ispassable(cave, grid);
-+		if (retry)
-+			++known->explore_failures;
-+		else if (!cleared)
-+			known->explore_failures = door ? EXPLORE_FAILURE_LIMIT :
-+				EXPLORE_RUBBLE_FAILURE_LIMIT;
-+		player->upkeep->explore_short_delay = cleared || retry;
++		if (door)
++			do_cmd_open_aux(grid);
++		else
++			do_cmd_tunnel_aux(grid);
++		if (square_ispassable(cave, grid))
++			player->upkeep->explore_short_delay = true;
++		else
++			disturb(player);
  	} else if (((trap && disarm) || door) && square_isknown(cave, grid)) {
  		/* Auto-repeat if not already repeating */
  		if (cmd_get_nrepeats() == 0)
-@@ -1147,6 +1169,8 @@ void move_player(int dir, bool disarm)
+@@ -1147,6 +1166,8 @@ void move_player(int dir, bool disarm)
  		if (player->upkeep->running
  				&& !player->upkeep->running_firststep
  				&& old_dtrap && !new_dtrap) {
@@ -276,7 +272,7 @@ index 918fc80..405e5d1 100644
  			disturb(player);
  			/* No move made so no energy spent. */
  			player->upkeep->energy_use = 0;
-@@ -1492,54 +1516,133 @@ void do_cmd_navigate_up(struct command *cmd)
+@@ -1492,54 +1513,129 @@ void do_cmd_navigate_up(struct command *cmd)
  	msg("No known path to upstairs.");
  }
  
@@ -330,10 +326,6 @@ index 918fc80..405e5d1 100644
 +		if (cmd->background_command)
 +			return;
 +		assert(!upkeep->steps);
-+		for (int y = 0; y < player->cave->height; ++y) {
-+			for (int x = 0; x < player->cave->width; ++x)
-+				player->cave->squares[y][x].explore_failures = 0;
-+		}
 +		clear_explore_marks(player);
 +		upkeep->exploring = true;
 +		event_signal(EVENT_CHECK_INTERRUPT);
@@ -436,7 +428,7 @@ index 918fc80..405e5d1 100644
  }
  
  
-@@ -1633,8 +1736,6 @@ void do_cmd_rest(struct command *cmd)
+@@ -1633,8 +1729,6 @@ void do_cmd_rest(struct command *cmd)
  
  	/* Do some upkeep on the first turn of rest */
  	if (!player_is_resting(player)) {
@@ -445,7 +437,7 @@ index 918fc80..405e5d1 100644
  		/* If a number of turns was entered, remember it */
  		if (n > 1)
  			player_set_resting_repeat_count(player, n);
-@@ -1643,17 +1744,9 @@ void do_cmd_rest(struct command *cmd)
+@@ -1643,17 +1737,9 @@ void do_cmd_rest(struct command *cmd)
  			n = player_get_resting_repeat_count(player);
  	}
  
@@ -740,7 +732,7 @@ index f87027f..7f57080 100644
  
  /**
 diff --git a/src/player-path.c b/src/player-path.c
-index b679e4c..56c57d0 100644
+index b679e4c..fa6f5c2 100644
 --- a/src/player-path.c
 +++ b/src/player-path.c
 @@ -73,6 +73,7 @@ struct pfdistances_patched {
@@ -751,7 +743,7 @@ index b679e4c..56c57d0 100644
  
  /**
   * Determine whether a grid is OK for the pathfinder to check
-@@ -117,6 +118,96 @@ static bool is_valid_pf(struct player *p, struct loc grid, bool only_known,
+@@ -117,6 +118,89 @@ static bool is_valid_pf(struct player *p, struct loc grid, bool only_known,
  	return false;
  }
  
@@ -810,18 +802,11 @@ index b679e4c..56c57d0 100644
 +{
 +	struct chunk *c = p->cave;
 +	const struct trap *trap;
-+	int failure_limit;
 +
 +	if (!is_valid_pf(p, grid, true, false) || square_isshop(c, grid))
 +		return false;
 +	trap = explore_blocking_trap(p, grid);
-+	if (trap)
-+		return !forbid_traps && !trf_has(trap->flags, TRF_WEB);
-+	if (square_ispassable(c, grid))
-+		return true;
-+	failure_limit = square_isrubble(c, grid) ?
-+		EXPLORE_RUBBLE_FAILURE_LIMIT : EXPLORE_FAILURE_LIMIT;
-+	return square(c, grid)->explore_failures < failure_limit;
++	return !trap || (!forbid_traps && !trf_has(trap->flags, TRF_WEB));
 +}
 +
 +static uint8_t unknown_neighbors(struct chunk *c, struct loc grid)
@@ -848,7 +833,7 @@ index b679e4c..56c57d0 100644
  /**
   * Help compute_unlocked_penalty(), compute_locked_penalty(), and
   * compute_rubble_penalty():  convert a penalty in standard turns to one in
-@@ -285,32 +376,15 @@ static int compute_rubble_penalty(struct player *p)
+@@ -285,32 +369,15 @@ static int compute_rubble_penalty(struct player *p)
  	return convert_turn_penalty(penalty, p);
  }
  
@@ -885,7 +870,7 @@ index b679e4c..56c57d0 100644
  
  	if (!p->cave || !square_in_bounds_fully(p->cave, start)) {
  		return NULL;
-@@ -342,8 +416,9 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -342,8 +409,9 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  	for (grid.y = 1; grid.y < result->height - 1; ++grid.y) {
  		result->rows[grid.y][0] = -1;
  		for (grid.x = 1; grid.x < result->width - 1; ++grid.x) {
@@ -897,7 +882,7 @@ index b679e4c..56c57d0 100644
  		}
  		result->rows[grid.y][result->width - 1] = -1;
  	}
-@@ -378,6 +453,20 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -378,6 +446,20 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  
  		i_to_grid(q_pop_int(pending), result->width, &grid);
  		cur_distance = result->rows[grid.y][grid.x];
@@ -918,7 +903,7 @@ index b679e4c..56c57d0 100644
  		/*
  		 * Move one grid, i.e. PF_SCL, to get to the next grid.  If
  		 * that exceeds the maximum distance possible, have no
-@@ -400,6 +489,11 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -400,6 +482,11 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  			if (result->rows[next.y][next.x] <= cur_distance) {
  				continue;
  			}
@@ -930,7 +915,7 @@ index b679e4c..56c57d0 100644
  			/*
  			 * Add next as a feasible point; penalize some terrain
  			 * if it is known and hard to traverse.
-@@ -467,6 +561,31 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -467,6 +554,31 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  	return result;
  }
  
@@ -962,7 +947,7 @@ index b679e4c..56c57d0 100644
  /**
   * Return the expected number of movement turns to reach the given grid.
   *
-@@ -1043,6 +1162,165 @@ int path_nearest_unknown(struct player *p, struct loc start,
+@@ -1043,6 +1155,162 @@ int path_nearest_unknown(struct player *p, struct loc start,
  	}
  }
  
@@ -982,11 +967,8 @@ index b679e4c..56c57d0 100644
 +		return trf_has(trap->flags, TRF_WEB) ?
 +			"Partly explored. A web blocks the way." :
 +			"Partly explored. A known trap blocks the way.";
-+	if (square_iscloseddoor(c, grid)) {
-+		if (square(c, grid)->explore_failures >= EXPLORE_FAILURE_LIMIT)
-+			return "Partly explored. You failed to pick a lock.";
++	if (square_iscloseddoor(c, grid))
 +		return "Partly explored. A closed door remains.";
-+	}
 +	if (square_isrubble(c, grid))
 +		return "Partly explored. Rubble blocks the way.";
 +	return "Partly explored. There is no safe route.";
@@ -1129,14 +1111,13 @@ index b679e4c..56c57d0 100644
   * Compute the path from one location to another using the given player's
   * knowledge of the cave.
 diff --git a/src/player-path.h b/src/player-path.h
-index 7679b38..3ef1fbe 100644
+index 7679b38..3bd5024 100644
 --- a/src/player-path.h
 +++ b/src/player-path.h
-@@ -38,6 +38,10 @@ int path_nearest_unknown(struct player *p, struct loc start,
+@@ -38,6 +38,9 @@ int path_nearest_unknown(struct player *p, struct loc start,
  int find_path(struct player *p, struct loc start, struct loc dest,
  		int16_t **step_dirs);
  int pathfind_direction_to(struct loc from, struct loc to);
-+enum { EXPLORE_FAILURE_LIMIT = 10, EXPLORE_RUBBLE_FAILURE_LIMIT = 20 };
 +void explore_avoid_trap(struct player *p, struct loc trap_grid);
 +bool explore_pickup_at(struct player *p, struct loc grid);
 +int explore_direction(struct player *p, char *reason, size_t size);
