@@ -1280,9 +1280,9 @@ EM_JS(void, set_world_map_status, (int light, const char *terrain, const char *t
     };
 });
 
-EM_JS(void, add_world_condition, (const char *label, const char *color, const char *group, int priority), {
+EM_JS(void, add_world_condition, (const char *label, const char *color, const char *group, int priority, int fed), {
     Module['worldConditions'].push({ label: UTF8ToString(label), color: UTF8ToString(color),
-        group: UTF8ToString(group), hudPriority: priority });
+        group: UTF8ToString(group), hudPriority: priority, fed: !!fed });
 });
 
 EM_JS(void, start_explore_discoveries, (int x, int y), {
@@ -1293,14 +1293,14 @@ EM_JS(void, add_explore_discovery, (int cell), {
     Module['worldMapStatus'].discoveries.cells.add(cell);
 });
 
-enum hud_priority { HUD_REMINDER, HUD_STUDY, HUD_ROUTINE, HUD_NORMAL, HUD_BENEFIT, HUD_URGENT, HUD_CRITICAL };
+enum hud_priority { HUD_REMINDER, HUD_STUDY, HUD_FED, HUD_NORMAL, HUD_BENEFIT, HUD_URGENT, HUD_CRITICAL };
 
 static void publish_condition(const char *label, int attr, enum hud_priority priority)
 {
     char color[8];
     web_text_color(color, sizeof(color), attr);
     const char *group = priority >= HUD_URGENT ? "warnings" : priority == HUD_BENEFIT ? "benefits" : "other";
-    add_world_condition(label, color, group, priority);
+    add_world_condition(label, color, group, priority, priority == HUD_FED);
 }
 
 static void publish_map_status(void)
@@ -1340,7 +1340,7 @@ static enum hud_priority effect_hud_priority(int effect)
         int food = player->timed[effect];
         if (food <= PY_FOOD_STARVE) return HUD_CRITICAL;
         if (food <= PY_FOOD_HUNGRY) return HUD_URGENT;
-        if (food <= PY_FOOD_FULL) return HUD_ROUTINE;
+        if (food <= PY_FOOD_FULL) return HUD_FED;
         int excess = food - PY_FOOD_FULL;
         if (!player->timed[TMD_ATT_VAMP] && 10 * excess >= PY_FOOD_MAX - PY_FOOD_FULL)
             return HUD_URGENT;

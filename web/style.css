@@ -218,6 +218,7 @@ a { color: var(--muted); font-size: 0.75rem; }
 }
 #hud-level > span { white-space: nowrap; }
 #hud-cell { flex: 1 1 5ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#hud-level:has(#hud-fed:not([hidden])) #hud-cell { flex-basis: calc(11ch + 0.5rem); }
 #hud-cell::before { content: "·"; padding-inline-end: 0.5rem; color: var(--muted); }
 #hud-cell-light { margin-inline-start: auto; }
 #hud-summary {
@@ -233,13 +234,14 @@ a { color: var(--muted); font-size: 0.75rem; }
 #hud-summary button {
     min-width: 44px; min-height: 44px; padding-inline: 0.375rem; background: transparent; border: 0;
 }
+#hud-summary.fed-only { height: max(24px, 1.5em); }
 #hud-warnings { max-width: 65%; display: flex; align-items: center; gap: 0.35rem; }
 #hud-warnings:has(+ #hud-preview[hidden]) { max-width: none; }
 #hud-warnings strong, #hud-preview > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #hud-preview { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
 #hud-warnings > :empty, #hud-preview > :empty { display: none; }
 #hud-all { flex: none; margin-inline-start: auto; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; color: var(--muted); }
-#hud-summary.speed-changed { background: var(--pressed); }
+.speed-changed #hud-summary, .speed-changed:has(#hud-summary[hidden]) #hud-level { background: var(--pressed); }
 #effects-dialog {
     position: fixed; inset: auto; margin: 0; box-sizing: border-box; padding: 0; max-width: none;
     border: 1px solid var(--border); border-radius: 0.5rem; color: var(--text); background: var(--panel);
