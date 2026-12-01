@@ -1649,7 +1649,6 @@ main.picker-expanded .controls { flex: 1; max-height: 100%; }
 
 @media (min-width: 44rem) and (orientation: portrait) {
     main.in-world { max-width: 64rem; }
-    main.in-world > :is(#hud, .controls) { width: min(100%, 48rem); margin-inline: auto; }
     main > .view:has(> #menu-screen:not([hidden])):has(> :is(#birth-preview, #menu-description):not([hidden])):has(> #input-prompt[hidden]) {
         --menu-preview-max-height: none;
         grid-template:
