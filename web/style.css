@@ -238,7 +238,7 @@ a { color: var(--muted); font-size: 0.75rem; }
 #hud-warnings { max-width: 65%; display: flex; align-items: center; gap: 0.35rem; }
 #hud-warnings:has(+ #hud-preview[hidden]) { max-width: none; }
 #hud-warnings strong, #hud-preview > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#hud-preview { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
+#hud-preview { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: flex-start; gap: 0.75rem; }
 #hud-warnings > :empty, #hud-preview > :empty { display: none; }
 #hud-all { flex: none; margin-inline-start: auto; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; color: var(--muted); }
 .speed-changed #hud-summary, .speed-changed:has(#hud-summary[hidden]) #hud-level { background: var(--pressed); }
