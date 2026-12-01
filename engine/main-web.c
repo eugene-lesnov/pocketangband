@@ -800,10 +800,9 @@ EM_JS(void, web_character_row, (int section, const char *label, const char *valu
     });
 });
 
-EM_JS(void, web_character_stat, (const char *label, const char *value, const char *best, bool reduced), {
+EM_JS(void, web_character_stat, (const char *label, const char *value, bool reduced), {
     Module['characterSheet'].rows.push({
-        section: 0, label: UTF8ToString(label), value: UTF8ToString(value).trim(),
-        best: best ? UTF8ToString(best).trim() : "", reduced: !!reduced,
+        section: 0, label: UTF8ToString(label), value: UTF8ToString(value).trim(), reduced: !!reduced,
     });
 });
 

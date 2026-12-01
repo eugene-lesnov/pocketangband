@@ -862,20 +862,13 @@ function renderWorld(state, previousSpeed) {
 function characterRows(rows) {
     const list = document.createElement("dl");
     list.className = "character-rows";
-    for (const { label, value, best, reduced, temporary, sources } of rows) {
+    for (const { label, value, reduced, temporary, sources } of rows) {
         const row = document.createElement("div");
         const term = document.createElement("dt");
         const description = document.createElement("dd");
         term.textContent = label;
-        if (reduced) {
-            const current = document.createElement("span");
-            current.textContent = value;
-            current.style.color = gameTextColor("#ffff00");
-            description.append(current);
-        } else {
-            description.textContent = value;
-        }
-        if (best) description.append(` / ${best}`);
+        description.textContent = value;
+        if (reduced) description.style.color = gameTextColor("#ffff00");
         if (temporary) {
             const effect = document.createElement("small");
             effect.textContent = `${temporary} (temporary)`;

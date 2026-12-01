@@ -1678,7 +1678,7 @@ index ec19a5b..41d1006 100644
  			bool keymap_ok = true;
  			switch (ke.key.code) {
 diff --git a/src/ui-input.h b/src/ui-input.h
-index 956ef26..0fd4cc3 100644
+index 956ef26..69196e9 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
 @@ -24,6 +24,153 @@
@@ -1785,7 +1785,7 @@ index 956ef26..0fd4cc3 100644
 +void web_set_character(const char *name, const char *race, const char *class_name, const char *title,
 +	int level, const char *history, int hp, int max_hp, int sp, int max_sp, bool magic);
 +void web_character_row(int section, const char *label, const char *value);
-+void web_character_stat(const char *label, const char *value, const char *best, bool reduced);
++void web_character_stat(const char *label, const char *value, bool reduced);
 +void web_character_stat_breakdown(const char *base, int race_bonus, int class_bonus,
 +	int equipment_bonus, const char *best);
 +void web_character_defense_source(const char *name, const char *value);
@@ -4246,10 +4246,10 @@ diff --git a/src/ui-output.c b/src/ui-output.c
  	screen_save_depth--;
  }
 diff --git a/src/ui-player.c b/src/ui-player.c
-index b6235b1..07f48c7 100644
+index b6235b1..e17d562 100644
 --- a/src/ui-player.c
 +++ b/src/ui-player.c
-@@ -916,6 +916,131 @@ void display_player(int mode)
+@@ -916,6 +916,130 @@ void display_player(int mode)
  	}
  }
  
@@ -4360,16 +4360,15 @@ index b6235b1..07f48c7 100644
 +		panel_free(panel);
 +	}
 +	for (int stat = 0; stat < STAT_MAX; ++stat) {
-+		char current[8], best[8], label[4];
++		char current[8], label[4];
 +		bool reduced = player->stat_cur[stat] < player->stat_max[stat];
-+		bool below_best = player->state.stat_use[stat] < player->state.stat_top[stat];
 +		cnv_stat(player->state.stat_use[stat], current, sizeof(current));
-+		cnv_stat(player->state.stat_top[stat], best, sizeof(best));
 +		strnfmt(label, sizeof(label), "%.3s", stat_names[stat]);
-+		web_character_stat(label, current, below_best ? best : NULL, reduced);
++		web_character_stat(label, current, reduced);
 +		if (preview) {
-+			char base[8];
++			char base[8], best[8];
 +			cnv_stat(player->stat_max[stat], base, sizeof(base));
++			cnv_stat(player->state.stat_top[stat], best, sizeof(best));
 +			web_character_stat_breakdown(base, player->race->r_adj[stat],
 +				player->class->c_adj[stat], player->state.stat_add[stat], best);
 +		}
@@ -4381,7 +4380,7 @@ index b6235b1..07f48c7 100644
  
  /**
   * Write a character dump
-@@ -1208,6 +1333,17 @@ bool dump_save(const char *path)
+@@ -1208,6 +1332,17 @@ bool dump_save(const char *path)
  
  
  
@@ -4399,7 +4398,7 @@ index b6235b1..07f48c7 100644
  #define INFO_SCREENS 2 /* Number of screens in character info mode */
  
  
-@@ -1238,11 +1374,28 @@ void do_cmd_change_name(void)
+@@ -1238,11 +1373,28 @@ void do_cmd_change_name(void)
  		Term_putstr(2, 23, -1, COLOUR_WHITE, p);
  
  		/* Query */
@@ -4428,7 +4427,7 @@ index b6235b1..07f48c7 100644
  				case 'c': {
  					if(arg_force_name)
  						msg("You are not allowed to change your name!");
-@@ -1258,7 +1411,11 @@ void do_cmd_change_name(void)
+@@ -1258,7 +1410,11 @@ void do_cmd_change_name(void)
  					break;
  				}
  
@@ -4440,7 +4439,7 @@ index b6235b1..07f48c7 100644
  					char buf[1024];
  					char fname[80];
  
-@@ -1272,6 +1429,7 @@ void do_cmd_change_name(void)
+@@ -1272,6 +1428,7 @@ void do_cmd_change_name(void)
  						else
  							msg("Character dump failed!");
  					}
