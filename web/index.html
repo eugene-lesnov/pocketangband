@@ -301,21 +301,21 @@
                         </span>
                     </span>
                     <span id="hud-level">
-                        <span id="depth"></span>
-                        <span id="hud-cell"></span>
-                        <span id="level-feeling" role="img" hidden>LF:<span id="feeling-danger"></span>-<span id="feeling-treasure"></span></span>
-                        <span id="speed" hidden></span>
-                        <span id="hud-cell-light"></span>
+                        <span id="hud-level-details">
+                            <span id="depth"></span>
+                            <span id="hud-cell"></span>
+                            <span id="level-feeling" role="img" hidden>LF:<span id="feeling-danger"></span>-<span id="feeling-treasure"></span></span>
+                            <span id="speed" hidden></span>
+                            <span id="hud-cell-light"></span>
+                        </span>
                         <span id="hud-food" hidden></span>
                     </span>
                     <span id="ac" class="vital-value"><span>Cur AC</span><span id="ac-value"></span></span>
                 </span>
             </button>
             <button id="hud-summary" type="button" aria-haspopup="dialog" aria-controls="effects-dialog"
-                aria-expanded="false" aria-description="Show all effects" hidden>
-                <span class="hud-effect-group" data-group="warnings" data-label="Negative" hidden></span>
-                <span class="hud-effect-group" data-group="benefits" data-label="Positive" hidden></span>
-                <span class="hud-effect-group" data-group="other" data-label="Other" hidden></span>
+                aria-expanded="false" disabled>
+                <span id="hud-effects"></span>
             </button>
         </section>
 
