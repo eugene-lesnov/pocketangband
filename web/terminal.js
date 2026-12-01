@@ -1636,7 +1636,7 @@ function renderJournal() {
     const preview = entries.slice(hidden);
     if (reason && !preview.includes(reason)) preview[0] = reason;
     latestMessage.replaceChildren(...preview.map(entry => journalEntry(entry === reason ?
-        { ...entry, text: `Explore stopped. ${entry.text}`, notice: true } : entry)));
+        { ...entry, notice: true } : entry)));
     const reasonRow = reason && latestMessage.children[preview.indexOf(reason)];
     showEarlierMessages(hidden);
     while (latestMessage.childElementCount > 1 && latestMessage.scrollHeight > latestMessage.clientHeight) {
