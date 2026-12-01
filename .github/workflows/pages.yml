@@ -15,7 +15,7 @@ on:
         type: string
 
 concurrency:
-  group: github-pages
+  group: ${{ github.ref_type == 'tag' && 'github-release' || 'github-pages' }}
   queue: max
 
 permissions: {}
@@ -125,10 +125,25 @@ jobs:
             printf 'Release %s is already published with these files.\n' "$RELEASE_TAG"
           fi
 
+  dispatch-pages:
+    needs: release
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Queue stable deployment from the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" \
+            --ref "$DEFAULT_BRANCH" --raw-field "tag=$RELEASE_TAG"
+
   publish:
-    needs: [build, release]
+    needs: build
     if: >-
-      ${{ !cancelled() && (needs.release.result == 'success' ||
+      ${{ !cancelled() && (
         (github.event_name == 'push' && github.ref_type == 'branch' && needs.build.result == 'success') ||
         (github.event_name == 'workflow_dispatch' &&
          github.ref == format('refs/heads/{0}', github.event.repository.default_branch))) }}
@@ -217,8 +232,24 @@ jobs:
             downloads+=("$folder")
           }
 
-          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq \
-            '.[] | select(.draft == false and any(.assets[]; .name == "pocketangband-web.zip")) | .tag_name')
+          published_tags() {
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq \
+              '.[] | select(.draft == false and any(.assets[]; .name == "pocketangband-web.zip")) | .tag_name'
+          }
+
+          tags=$(published_tags)
+          if [[ $NIGHTLY_PUSH == true ]] && ! grep -Fxq -- "$RELEASE_TAG" <<< "$tags" &&
+             tag_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$RELEASE_TAG" --jq .sha 2>/dev/null) &&
+             [[ $tag_commit == "$GITHUB_SHA" ]]; then
+            printf 'Waiting for GitHub Release %s to be published.\n' "$RELEASE_TAG"
+            for attempt in {1..30}; do
+              sleep 10
+              tags=$(published_tags)
+              if grep -Fxq -- "$RELEASE_TAG" <<< "$tags"; then
+                break
+              fi
+            done
+          fi
           if ! grep -Fxq -- "$RELEASE_TAG" <<< "$tags"; then
             printf 'Release must be published with a web bundle: %s\n' "$RELEASE_TAG" >&2
             exit 1
