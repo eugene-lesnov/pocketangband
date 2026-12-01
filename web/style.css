@@ -1123,6 +1123,7 @@ main:has(#option-digits:not([hidden])) #keyboard-toggle { display: none !importa
 }
 #delete-save-status {
     position: absolute;
+    top: 0;
     width: 1px;
     height: 1px;
     overflow: hidden;
