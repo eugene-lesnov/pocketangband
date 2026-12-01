@@ -9,7 +9,7 @@ let request = 0;
 let backgroundSavePending = false;
 let interruptPending = false;
 let runningRequest;
-let exploreResting = false;
+let commandState = "";
 let readMessageRecall;
 
 function wakeInput(action) {
@@ -222,12 +222,12 @@ async function play(afterRun) {
         takeInput() {
             return input.shift();
         },
-        takeInterrupt(exploring, resting) {
-            const restingBeforeExplore = !!(exploring && resting);
-            if (exploreResting !== restingBeforeExplore) {
-                exploreResting = restingBeforeExplore;
-                self.postMessage({ type: "explore-rest", resting: exploreResting, request: runningRequest });
-            }
+        setCommandState(text) {
+            if (runningRequest === undefined || text === commandState) return;
+            commandState = text;
+            self.postMessage({ type: "command-state", text, request: runningRequest });
+        },
+        takeInterrupt(exploring) {
             const pending = interruptPending || (exploring && backgroundSavePending);
             interruptPending = false;
             return pending;
@@ -235,7 +235,7 @@ async function play(afterRun) {
         requestInput(mode, region, playing, context, menu, retry) {
             interruptPending = false;
             runningRequest = undefined;
-            exploreResting = false;
+            commandState = "";
             if (!playing) backgroundSavePending = false;
             if (mode === "command" && backgroundSavePending && !retry) {
                 backgroundSavePending = false;

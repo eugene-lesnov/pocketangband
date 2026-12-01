@@ -25,10 +25,13 @@ const zoomOut = document.querySelector("#zoom-out");
 const zoomIn = document.querySelector("#zoom-in");
 const hud = document.querySelector("#hud");
 const vitals = document.querySelector("#vitals");
-const mapStatus = document.querySelector("#map-status");
-const mapIndicators = document.querySelector("#map-indicators");
-const depthLabel = document.querySelector("#depth-label");
+const hudSummary = document.querySelector("#hud-summary");
+const hudConditions = document.querySelector("#hud-conditions");
+const hudDetailsToggle = document.querySelector("#hud-details-toggle");
+const hudWarning = document.querySelector("#hud-warning");
+const hudDetails = document.querySelector("#hud-details");
 const depth = document.querySelector("#depth");
+const townTerrain = document.querySelector("#town-terrain");
 const levelFeeling = document.querySelector("#level-feeling");
 const feelingDanger = document.querySelector("#feeling-danger");
 const feelingTreasure = document.querySelector("#feeling-treasure");
@@ -46,9 +49,6 @@ const monsterBar = document.querySelector("#monster-health-bar");
 const monsterSegments = Array.from({ length: 10 }, () => document.createElement("span"));
 monsterBar.append(...monsterSegments);
 const hudStats = document.querySelector("#hud-stats");
-const activeConditions = document.querySelector("#active-conditions");
-const nourishment = document.querySelector("#nourishment");
-const hiddenConditionCount = document.querySelector("#hidden-condition-count");
 const characterScreen = document.querySelector("#character-screen");
 const characterName = document.querySelector("#character-name");
 const characterNameEdit = document.querySelector("#character-name-edit");
@@ -113,7 +113,7 @@ const mapKeyboardToggle = document.querySelector("#map-keyboard-toggle");
 const openMenu = document.querySelector("#open-menu");
 const discoveryArrow = document.querySelector("#discovery-arrow");
 const exploreCamera = new ExploreCamera(discoveryArrow,
-    [mapStatus, monsterHealth, zoom, mapKeyboardToggle, openMenu, openMapLists, saveStatus], draw);
+    [monsterHealth, zoom, mapKeyboardToggle, openMenu, openMapLists, saveStatus], draw);
 const stopAction = document.querySelector("#stop-action");
 const exploreAction = document.querySelector("#explore-action");
 const nearest = document.querySelector("#nearest");
@@ -390,7 +390,7 @@ let running = false;
 let runMode = false;
 let runningFromPad = false;
 let exploring = false;
-let exploreResting = false;
+let commandState = "";
 let playingGame = false;
 let saving = false;
 let deletingSave = false;
@@ -673,97 +673,100 @@ function renderMonsterHealth(health) {
     monsterSegments.forEach((segment, index) => segment.classList.toggle("filled", index < segments));
 }
 
-function renderResource(element, value, current, maximum) {
-    value.textContent = `${current}/${maximum}`;
+function renderResource(element, value, current, maximum, color) {
+    value.firstElementChild.textContent = current;
+    value.firstElementChild.style.color = gameTextColor(color);
+    value.lastElementChild.textContent = maximum;
     const fill = maximum > 0 ? Math.max(0, Math.min(100, current * 100 / maximum)) : 0;
     element.style.setProperty("--fill", `${fill}%`);
 }
 
-function renderMapStatus(state, previousSpeed) {
-    depthLabel.hidden = !state.depth;
-    depth.textContent = state.depth ? `${state.depth * 50}′` : "Town";
-    const { feeling, light, terrain } = state.mapStatus;
+function renderStatusList(list, statuses) {
+    list.replaceChildren(...statuses.map(({ label, color }) => {
+        const item = document.createElement("li");
+        item.textContent = label;
+        item.style.color = gameTextColor(color);
+        return item;
+    }));
+}
+
+function renderHudSummary(state, previousSpeed) {
+    depth.textContent = state.depthLabel;
+    const { feeling, terrain } = state.mapStatus;
+    townTerrain.hidden = !!state.depth;
+    townTerrain.textContent = state.depth ? "" : terrain;
+    townTerrain.style.color = gameTextColor(state.mapStatus.terrainColor);
     levelFeeling.hidden = !feeling;
     if (feeling) {
         feelingDanger.textContent = feeling.danger;
         feelingDanger.style.color = gameTextColor(feeling.dangerColor);
         feelingTreasure.textContent = feeling.treasure;
         feelingTreasure.style.color = gameTextColor(feeling.treasureColor);
-        const danger = feeling.danger === "?" ? "unknown" : feeling.danger;
-        const treasure = feeling.treasure === "?" ? "unknown" : feeling.treasure;
-        levelFeeling.setAttribute("aria-label", `Level feeling: danger ${danger}, treasure ${treasure}`);
+        levelFeeling.setAttribute("aria-label", levelFeeling.textContent);
     }
+    speed.textContent = state.speed;
+    speed.hidden = !state.speed;
+    speed.style.color = gameTextColor(state.speedColor);
+    if (previousSpeed !== undefined && previousSpeed !== state.speed) {
+        hudSummary.classList.add("speed-changed");
+        clearTimeout(speedHighlightTimer);
+        speedHighlightTimer = setTimeout(() => hudSummary.classList.remove("speed-changed"), 1200);
+    }
+    hudWarning.hidden = !state.negativeEffects;
+    hudDetailsToggle.setAttribute("aria-label", state.negativeEffects ? "Details, negative effects" : "Details");
+}
+
+function renderHudDetails(state) {
+    const { light, terrain, terrainColor } = state.mapStatus;
     gridLightValue.textContent = light;
     gridLightValue.classList.toggle("dark", light <= 0);
     gridTerrain.textContent = terrain;
-    mapIndicators.hidden = !state.mapStatus.indicators.length;
-    mapIndicators.replaceChildren(...state.mapStatus.indicators.map(({ label, color, description }) => {
-        const indicator = document.createElement("span");
-        indicator.textContent = label;
-        indicator.style.color = gameTextColor(color);
-        indicator.setAttribute("role", "img");
-        indicator.setAttribute("aria-label", `${label}, ${description}`);
-        return indicator;
-    }));
-    const normal = state.speed === "Normal";
-    speed.textContent = state.speed;
-    speed.classList.toggle("fast", state.speed.startsWith("Fast "));
-    speed.classList.toggle("slow", state.speed.startsWith("Slow "));
-    if (!mapStatus.hidden && previousSpeed !== undefined && previousSpeed !== state.speed) {
-        mapStatus.classList.add("speed-changed");
-        clearTimeout(speedHighlightTimer);
-        speedHighlightTimer = setTimeout(() => {
-            mapStatus.classList.remove("speed-changed");
-            speed.hidden = world?.speed === "Normal";
-        }, 1200);
-    }
-    speed.hidden = normal && !mapStatus.classList.contains("speed-changed");
-}
-
-function renderWorld(state, previousSpeed) {
-    renderMapStatus(state, previousSpeed);
-    renderResource(hp, hpValue, state.hp, state.maxHp);
-    hp.classList.toggle("low", state.lowHp);
-    renderResource(sp, spValue, state.sp, state.maxSp);
-    sp.hidden = !state.magic;
-    acValue.textContent = state.ac;
-    renderMonsterHealth(state.monsterHealth);
-    for (const [index, { label, value, reduced, lowered }] of state.stats.entries()) {
+    gridTerrain.style.color = gameTextColor(terrainColor);
+    renderStatusList(hudConditions, state.conditions);
+    for (const [index, { label, value, reduced }] of state.stats.entries()) {
         let stat = hudStats.children[index];
         if (!stat) {
             stat = document.createElement("span");
             stat.append(document.createElement("small"), document.createElement("span"));
             hudStats.append(stat);
         }
-        stat.firstElementChild.textContent = reduced ? `${label}↓` : label;
+        stat.firstElementChild.textContent = label;
         const current = stat.lastElementChild;
         if (current.textContent !== value) current.textContent = value;
         stat.classList.toggle("reduced", reduced);
-        stat.classList.toggle("lowered", !!lowered);
     }
-    const food = [state.foodGrade, `${state.food}%`].filter(Boolean).join(" ");
-    const conditions = state.conditions.filter(({ label }) => label !== state.foodGrade);
-    nourishment.textContent = food;
-    nourishment.classList.toggle("alert", state.conditions.some(({ label, priority }) =>
-        label === state.foodGrade && priority > 0));
-    const alerts = conditions.filter(({ priority }) => priority > 0)
-        .sort((left, right) => right.priority - left.priority);
-    const selected = (alerts.length ? alerts : conditions).slice(0, 2);
-    const labels = conditions.filter((effect) => selected.includes(effect)).map(({ label }) => label);
-    const hiddenCount = conditions.length - labels.length;
-    activeConditions.textContent = labels.join(" · ");
-    activeConditions.classList.toggle("alert", !!alerts.length);
-    hiddenConditionCount.hidden = !hiddenCount;
-    hiddenConditionCount.textContent = `+${hiddenCount}`;
+}
+
+function renderWorld(state, previousSpeed) {
+    if (!hud.hidden && !hud.inert) {
+        renderHudSummary(state, previousSpeed);
+        if (!hudDetails.hidden) renderHudDetails(state);
+    }
+    renderResource(hp, hpValue, state.hp, state.maxHp, state.hpColor);
+    hp.classList.toggle("low", state.lowHp);
+    renderResource(sp, spValue, state.sp, state.maxSp, state.spColor);
+    sp.hidden = !state.magic;
+    acValue.textContent = state.ac;
+    renderMonsterHealth(state.monsterHealth);
     vitals.setAttribute("aria-label", ["Open Character", `HP ${hpValue.textContent}`,
         state.magic && `SP ${spValue.textContent}`,
-        `Armor class ${state.ac}`,
-        `Speed ${state.speed}`, state.depth ? `Depth ${state.depth * 50} feet` : "Town",
-        ...state.stats.map(({ label, value, reduced }) => `${label} ${value}${reduced ? " (reduced)" : ""}`), food, ...labels,
-        hiddenCount > 0 && `${hiddenCount} hidden ${hiddenCount === 1 ? "condition" : "conditions"}`]
+        `Armor class ${state.ac}`]
         .filter(Boolean).join(", "));
 
     updateJournal();
+}
+
+function setHudDetailsOpen(open) {
+    if (open === !hudDetails.hidden) return;
+    if (!open && hudDetails.contains(document.activeElement)) hudDetailsToggle.focus({ preventScroll: true });
+    hudDetails.hidden = !open;
+    hudDetailsToggle.setAttribute("aria-expanded", String(open));
+    if (open) {
+        renderHudDetails(world);
+        hudDetails.scrollTop = 0;
+        hudDetails.focus({ preventScroll: true });
+    }
+    recenterView();
 }
 
 function characterRows(rows) {
@@ -908,32 +911,6 @@ function appendCharacterGroup(container, title, rows) {
     container.append(heading, characterRows(rows));
 }
 
-function renderConditions(container) {
-    const state = world;
-    const rows = [
-        { label: "Nourishment", value: [state.foodGrade, `${state.food}%`].filter(Boolean).join(" · ") },
-        { label: "Speed", value: state.speed },
-        { label: "Light source", value: state.light },
-    ];
-    container.replaceChildren(characterRows(rows));
-    if (state.mapStatus.indicators.length) {
-        const indicators = state.mapStatus.indicators.map(({ label, description }) => ({ label, value: description }));
-        container.append(characterRows(indicators));
-    }
-    const effects = state.conditions.filter(({ label }) => label !== state.foodGrade);
-    if (!effects.length) return;
-    const list = document.createElement("ul");
-    list.className = "character-effects";
-    list.setAttribute("aria-label", "Active effects");
-    for (const { label, priority } of effects) {
-        const item = document.createElement("li");
-        item.textContent = label;
-        item.classList.toggle("alert", priority > 0);
-        list.append(item);
-    }
-    container.append(list);
-}
-
 function renderBirthAttributes(rows) {
     const table = document.createElement("table");
     table.className = "birth-attributes";
@@ -998,7 +975,7 @@ function renderCharacter() {
             value: hasNextLevel ? `${experience} / ${nextLevel}` : experience,
         }]),
     ]));
-    if (!reviewing) renderConditions(characterConditions);
+    if (!reviewing) renderStatusList(characterConditions, world.conditions);
 
     characterCombat.replaceChildren();
     const meleeHit = combat.findIndex(({ label }) => label === "To-hit");
@@ -1201,6 +1178,7 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     const inspectingCell = showPlayActions && !!context.mapCell?.actions;
     const focusStop = exploring && document.activeElement === exploreAction;
     vitals.disabled = disabled || !(command || context.character);
+    hudDetailsToggle.disabled = disabled;
     stopAction.hidden = !stopVisible;
     setActions(playKeys, showPlayActions || stopVisible, disabled && !stopVisible);
     playKeys.classList.toggle("stopping", stopVisible);
@@ -1454,6 +1432,7 @@ function terminalLine(row, end) {
 
 function showMessagePause(data) {
     discoveryArrow.hidden = true;
+    setHudDetailsOpen(false);
     if (messagePause.hidden) messagePauseTrigger = document.activeElement;
     if (messageDialog.open) messageDialog.close();
     mainView.inert = false;
@@ -1518,7 +1497,7 @@ function updatePrompt() {
         }
     }
     if (mode === "details" || isTextEntry(mode) || openPanel || isChoosing()) text = "";
-    if (mode === "rest" && !stopAction.hidden) pickerHeading.textContent = "Resting…";
+    if (commandState && !picker.hidden) pickerHeading.textContent = commandState;
     inputPrompt.hidden = !hud.hidden || !text;
     if (inputPrompt.textContent !== (text || "")) inputPrompt.textContent = text || "";
     const saveNotice = !saveStatus.hidden && !saveStatus.classList.contains("error");
@@ -1590,7 +1569,7 @@ function renderJournal() {
 }
 
 function updateJournal() {
-    const prompt = exploreResting ? "Resting…" : hud.hidden ? "" : inputPrompt.textContent;
+    const prompt = commandState || (hud.hidden ? "" : inputPrompt.textContent);
     const entries = !prompt && context.actionMessages?.length ? context.actionMessages : undefined;
     const exploreStop = !prompt && mode === "command" ? context.exploreStop : undefined;
     if (prompt !== journalPrompt || entries !== journalEntries || exploreStop !== journalExploreStop) {
@@ -1626,6 +1605,7 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     knowledgeSearchToggle.setAttribute("aria-expanded", String(!knowledgeSearch.hidden));
     knowledgeSearchToggle.setAttribute("aria-label", knowledgeSearch.hidden ? "Search Knowledge" : "Close search");
     if (choosing) {
+        setHudDetailsOpen(false);
         unavailableScreen.hidden = true;
         controls.setAttribute("role", statMethod ? "region" : "dialog");
         if (statMethod) controls.removeAttribute("aria-modal");
@@ -1663,8 +1643,10 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     main.classList.toggle("intro", intro);
     mainView.classList.toggle("shop-view", !!menu?.store && !menu.store.home && !menu.store.inspectOnly);
     hud.hidden = !showWorld || !world;
-    mapStatus.hidden = hud.hidden;
-    if (hud.hidden) monsterHealth.hidden = true;
+    if (hud.hidden) {
+        setHudDetailsOpen(false);
+        monsterHealth.hidden = true;
+    }
     viewTitle.textContent = getViewTitle({ character, outcome });
     zoom.hidden = activeView.viewport.hidden;
     for (const control of [openMenu, openMapLists, mapKeyboardToggle]) {
@@ -1990,10 +1972,10 @@ function stop(message, failed) {
 
 function handleWorkerMessage({ data }) {
     switch (data.type) {
-        case "explore-rest":
-            if (exploring && pendingInput === data.request) {
-                exploreResting = data.resting;
-                updateJournal();
+        case "command-state":
+            if (pendingInput === data.request) {
+                commandState = data.text;
+                updatePrompt();
             }
             break;
         case "frame": {
@@ -2310,7 +2292,7 @@ function clearPendingInput() {
     running = false;
     runningFromPad = false;
     exploring = false;
-    exploreResting = false;
+    commandState = "";
     stopAction.hidden = true;
     stopAction.disabled = false;
 }
@@ -2332,6 +2314,7 @@ function sendInput(input) {
             birthNameValue.blur();
         }
     }
+    setHudDetailsOpen(false);
     setMapListsOpen(false);
     if (!saveStatus.classList.contains("error")) saveStatus.hidden = true;
     const movingToCell = input.type === "map-cell" && !input.openMenu && !context.mapCell?.actions &&
@@ -3520,6 +3503,7 @@ heroActions.addEventListener("click", () => {
 openMenu.addEventListener("click", () => {
     if (mode === "command" && request !== undefined) showPanel("menu", openMenu);
 });
+hudDetailsToggle.addEventListener("click", () => setHudDetailsOpen(hudDetails.hidden));
 vitals.addEventListener("click", () => {
     if (mode === "command") {
         if (sendInput({ type: "open-character" })) characterTrigger = vitals;
@@ -3848,6 +3832,11 @@ const viewResize = new ResizeObserver((entries) => {
     else recenterView();
 });
 for (const { viewport } of Object.values(views)) viewResize.observe(viewport);
+const mapResize = new ResizeObserver(() => {
+    if (activeView === views.map && !hud.hidden && !hud.inert) recenterView();
+});
+mapResize.observe(document.documentElement);
+mapResize.observe(views.map.gridElement);
 views.map.viewport.addEventListener("scroll", draw, { passive: true });
 
 function requestBackgroundSave() {
@@ -3867,6 +3856,12 @@ window.addEventListener("pageshow", () => {
 
 document.addEventListener("keydown", (event) => {
     if (deleteSaveDialog.open || messageDialog.open) return;
+    if (!hudDetails.hidden && event.key === "Escape") {
+        event.preventDefault();
+        if (!event.repeat) setHudDetailsOpen(false);
+        return;
+    }
+    if (hudDetails.contains(event.target)) return;
     if (menu?.search || event.target === knowledgeSearch) {
         if (event.isComposing) return;
         if (event.key === "Escape") {
