@@ -1280,8 +1280,9 @@ EM_JS(void, set_world_map_status, (int light, const char *terrain, const char *t
     };
 });
 
-EM_JS(void, add_world_condition, (const char *label, const char *color, int hud_priority), {
-    Module['worldConditions'].push({ label: UTF8ToString(label), color: UTF8ToString(color), hudPriority: hud_priority });
+EM_JS(void, add_world_condition, (const char *label, const char *color, const char *group, int priority), {
+    Module['worldConditions'].push({ label: UTF8ToString(label), color: UTF8ToString(color),
+        group: UTF8ToString(group), hudPriority: priority });
 });
 
 EM_JS(void, start_explore_discoveries, (int x, int y), {
@@ -1292,13 +1293,14 @@ EM_JS(void, add_explore_discovery, (int cell), {
     Module['worldMapStatus'].discoveries.cells.add(cell);
 });
 
-enum hud_priority { HUD_ROUTINE = -1, HUD_NORMAL, HUD_URGENT };
+enum hud_priority { HUD_REMINDER, HUD_STUDY, HUD_ROUTINE, HUD_NORMAL, HUD_BENEFIT, HUD_URGENT, HUD_CRITICAL };
 
 static void publish_condition(const char *label, int attr, enum hud_priority priority)
 {
     char color[8];
     web_text_color(color, sizeof(color), attr);
-    add_world_condition(label, color, priority);
+    const char *group = priority >= HUD_URGENT ? "warnings" : priority == HUD_BENEFIT ? "benefits" : "other";
+    add_world_condition(label, color, group, priority);
 }
 
 static void publish_map_status(void)
@@ -1327,21 +1329,28 @@ static void publish_map_status(void)
 static enum hud_priority effect_hud_priority(int effect)
 {
     static const int ailments[] = {
-        TMD_SLOW, TMD_BLIND, TMD_PARALYZED, TMD_CONFUSED, TMD_AFRAID, TMD_IMAGE,
+        TMD_SLOW, TMD_BLIND, TMD_CONFUSED, TMD_AFRAID, TMD_IMAGE,
         TMD_POISONED, TMD_CUT, TMD_STUN, TMD_AMNESIA, TMD_TERROR, TMD_SCRAMBLE, TMD_BLACKBREATH
     };
+    if (effect == TMD_PARALYZED ||
+            (effect == TMD_STUN && player_timed_grade_eq(player, effect, "Knocked Out")) ||
+            (effect == TMD_CUT && player_timed_grade_eq(player, effect, "Mortal Wound")))
+        return HUD_CRITICAL;
     if (effect == TMD_FOOD) {
         int food = player->timed[effect];
+        if (food <= PY_FOOD_STARVE) return HUD_CRITICAL;
         if (food <= PY_FOOD_HUNGRY) return HUD_URGENT;
         if (food <= PY_FOOD_FULL) return HUD_ROUTINE;
         int excess = food - PY_FOOD_FULL;
         if (!player->timed[TMD_ATT_VAMP] && 10 * excess >= PY_FOOD_MAX - PY_FOOD_FULL)
             return HUD_URGENT;
+        return HUD_NORMAL;
     }
     for (size_t i = 0; i < N_ELEMENTS(ailments); ++i) {
         if (effect == ailments[i]) return HUD_URGENT;
     }
-    return HUD_NORMAL;
+    if (effect == TMD_TAUNT || effect == TMD_BLOODLUST || effect == TMD_COMMAND) return HUD_NORMAL;
+    return HUD_BENEFIT;
 }
 
 static void publish_conditions(void)
@@ -1356,8 +1365,9 @@ static void publish_conditions(void)
     if (player->word_recall) publish_condition("Recall", COLOUR_WHITE, HUD_NORMAL);
     if (player->deep_descent) publish_condition("Descent", COLOUR_WHITE, HUD_NORMAL);
     if (player->upkeep->new_spells) {
+        bool has_book = player_book_has_unlearned_spells(player);
         publish_condition(format("Study (%d)", player->upkeep->new_spells),
-            player_book_has_unlearned_spells(player) ? COLOUR_WHITE : COLOUR_L_DARK, HUD_NORMAL);
+            has_book ? COLOUR_WHITE : COLOUR_L_DARK, has_book ? HUD_STUDY : HUD_REMINDER);
     }
     for (int effect = 0; effect < TMD_MAX; ++effect) {
         uint8_t attr;

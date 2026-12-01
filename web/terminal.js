@@ -26,8 +26,14 @@ const zoomIn = document.querySelector("#zoom-in");
 const hud = document.querySelector("#hud");
 const vitals = document.querySelector("#vitals");
 const hudSummary = document.querySelector("#hud-summary");
-const hudOverflow = document.querySelector("#hud-overflow");
-const hudStatusText = document.querySelector("#hud-status-text");
+const hudWarnings = document.querySelector("#hud-warnings");
+const hudPreview = document.querySelector("#hud-preview");
+const hudAll = document.querySelector("#hud-all");
+const hudCell = document.querySelector("#hud-cell");
+const hudCellLight = document.querySelector("#hud-cell-light");
+const effectsDialog = document.querySelector("#effects-dialog");
+const effectsTitle = document.querySelector("#effects-title");
+const effectLists = document.querySelector("#effect-lists");
 const depth = document.querySelector("#depth");
 const levelFeeling = document.querySelector("#level-feeling");
 const feelingDanger = document.querySelector("#feeling-danger");
@@ -686,24 +692,97 @@ function renderStatusList(list, statuses) {
     }));
 }
 
-function fitHudConditions() {
-    if (!hudSummary.clientHeight) return;
-    hudOverflow.hidden = true;
-    const items = Array.from(hudSummary.children).slice(0, -1);
-    for (const item of items) item.hidden = false;
-    let shown = items.length;
-    while (shown && hudSummary.scrollHeight > hudSummary.clientHeight) {
-        items[--shown].hidden = true;
-        hudOverflow.textContent = `+${items.length - shown}`;
-        hudOverflow.hidden = false;
+let hudConditions = [];
+let warningsOnly = false;
+
+function renderEffectLists() {
+    const entries = warningsOnly ? hudConditions.filter(effect => effect.group === "warnings") : hudConditions;
+    if (!entries.length) {
+        effectsDialog.close();
+        return;
+    }
+    effectsTitle.textContent = `Effects (${entries.length})`;
+    for (const list of effectLists.children) {
+        renderStatusList(list, entries.filter(effect => effect.group === list.dataset.group));
     }
 }
 
-new ResizeObserver(fitHudConditions).observe(hudSummary);
+function positionEffectsDialog() {
+    if (!effectsDialog.open) return;
+    const box = hud.getBoundingClientRect();
+    const height = document.documentElement.clientHeight;
+    const above = box.top >= height - box.bottom;
+    const style = effectsDialog.style;
+    style.left = `${box.left}px`;
+    style.width = `${box.width}px`;
+    style.top = above ? "auto" : `${box.bottom + 4}px`;
+    style.bottom = above ? `${height - box.top + 4}px` : "auto";
+    style.maxHeight = `${Math.min(height * 0.55, Math.max(box.top, height - box.bottom) - 8)}px`;
+}
+
+function updateEffectsDisclosure() {
+    hudAll.setAttribute("aria-expanded", String(effectsDialog.open && !warningsOnly));
+    hudWarnings.setAttribute("aria-expanded", String(effectsDialog.open && warningsOnly));
+}
+
+function showEffects(onlyWarnings) {
+    warningsOnly = onlyWarnings;
+    if (!effectsDialog.open) effectsDialog.showModal();
+    renderEffectLists();
+    updateEffectsDisclosure();
+    positionEffectsDialog();
+    effectLists.scrollTop = 0;
+}
+
+hudAll.addEventListener("click", () => showEffects(false));
+hudWarnings.addEventListener("click", () => showEffects(true));
+effectsDialog.addEventListener("close", updateEffectsDisclosure);
+effectsDialog.addEventListener("click", event => {
+    if (event.target !== effectsDialog) return;
+    const hit = element => {
+        const box = element.getBoundingClientRect();
+        return event.clientX >= box.left && event.clientX < box.right &&
+            event.clientY >= box.top && event.clientY < box.bottom;
+    };
+    if (hit(effectsDialog)) return;
+    if (warningsOnly && hit(hudAll)) showEffects(false);
+    else effectsDialog.close();
+});
+window.addEventListener("resize", positionEffectsDialog);
+new ResizeObserver(positionEffectsDialog).observe(hud);
+
+function renderHudEffects(conditions) {
+    const entries = [...conditions].sort((a, b) => b.hudPriority - a.hudPriority);
+    if (entries.length === hudConditions.length && entries.every(({ label, color, group }, i) =>
+        label === hudConditions[i].label && color === hudConditions[i].color && group === hudConditions[i].group)) return;
+    hudConditions = entries;
+    const warnings = entries.filter(effect => effect.group === "warnings");
+    const other = entries.filter(effect => effect.group !== "warnings");
+    hudWarnings.hidden = !warnings.length;
+    if (warnings.length) {
+        hudWarnings.firstElementChild.textContent = warnings[0].label;
+        hudWarnings.firstElementChild.style.color = gameTextColor(warnings[0].color);
+        hudWarnings.lastElementChild.textContent = warnings.length > 1 ? `+${warnings.length - 1}` : "";
+        hudWarnings.setAttribute("aria-label", `Show warnings: ${warnings.map(effect => effect.label).join(", ")}`);
+    }
+    for (const [i, span] of Array.from(hudPreview.children).entries()) {
+        const effect = i === 1 && warnings.length ? null : other[i];
+        span.textContent = effect?.label ?? "";
+        span.style.color = effect ? gameTextColor(effect.color) : "";
+    }
+    hudAll.hidden = !entries.length;
+    hudAll.textContent = `All ${entries.length}`;
+    hudAll.setAttribute("aria-label", `All effects (${entries.length})`);
+    if (effectsDialog.open) renderEffectLists();
+}
 
 function renderHudSummary(state, previousSpeed) {
     depth.textContent = state.depthLabel;
     const { feeling, light, terrain, terrainColor } = state.mapStatus;
+    hudCell.textContent = hudCell.title = terrain;
+    hudCell.style.color = gameTextColor(terrainColor);
+    hudCellLight.textContent = `Light ${light}`;
+    hudCellLight.style.color = gameTextColor(light > 0 ? "#ffff00" : "#900090");
     levelFeeling.hidden = !feeling;
     if (feeling) {
         feelingDanger.textContent = feeling.danger;
@@ -720,27 +799,7 @@ function renderHudSummary(state, previousSpeed) {
         clearTimeout(speedHighlightTimer);
         speedHighlightTimer = setTimeout(() => hudSummary.classList.remove("speed-changed"), 1200);
     }
-    const prominent = state.conditions.filter(condition => condition.hudPriority >= 0)
-        .sort((a, b) => b.hudPriority - a.hudPriority);
-    const entries = prominent.length ? prominent : [
-        { label: terrain, color: terrainColor },
-        { label: `Light ${light}`, color: light > 0 ? "#ffff00" : "#900090" },
-        ...state.conditions,
-    ];
-    hudSummary.classList.toggle("quiet", !prominent.length);
-    const previous = hudSummary.children;
-    if (previous.length !== entries.length + 1 || entries.some(({ label, color }, index) =>
-        previous[index].textContent !== label || previous[index].dataset.color !== color)) {
-        hudSummary.replaceChildren(...entries.map(({ label, color }) => {
-            const item = document.createElement("span");
-            item.textContent = label;
-            item.dataset.color = color;
-            item.style.color = gameTextColor(color);
-            return item;
-        }), hudOverflow);
-        hudStatusText.textContent = entries.map(({ label }) => label).join(", ");
-        fitHudConditions();
-    }
+    renderHudEffects(state.conditions);
 }
 
 function renderWorld(state, previousSpeed) {
@@ -1177,6 +1236,8 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     const inspectingCell = showPlayActions && !!context.mapCell?.actions;
     const focusStop = exploring && document.activeElement === exploreAction;
     vitals.disabled = disabled || !(command || context.character);
+    hudAll.disabled = hudWarnings.disabled = vitals.disabled || stopVisible;
+    if (effectsDialog.open && (hudAll.disabled || hud.hidden || hud.inert)) effectsDialog.close();
     stopAction.hidden = !stopVisible;
     setActions(playKeys, showPlayActions || stopVisible, disabled && !stopVisible);
     playKeys.classList.toggle("stopping", stopVisible);
@@ -1430,6 +1491,7 @@ function terminalLine(row, end) {
 
 function showMessagePause(data) {
     discoveryArrow.hidden = true;
+    if (effectsDialog.open) effectsDialog.close();
 
     if (messagePause.hidden) messagePauseTrigger = document.activeElement;
     if (messageDialog.open) messageDialog.close();
@@ -3857,7 +3919,7 @@ window.addEventListener("pageshow", () => {
 });
 
 document.addEventListener("keydown", (event) => {
-    if (deleteSaveDialog.open || messageDialog.open) return;
+    if (deleteSaveDialog.open || messageDialog.open || effectsDialog.open) return;
     if (menu?.search || event.target === knowledgeSearch) {
         if (event.isComposing) return;
         if (event.key === "Escape") {

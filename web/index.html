@@ -288,7 +288,7 @@
 
         <section id="hud" aria-label="Character status" hidden>
             <button id="vitals" type="button" aria-label="Open Character" aria-controls="character-screen"
-                aria-describedby="hud-level hud-status-text" title="Open Character">
+                aria-describedby="hud-level" title="Open Character">
                 <span class="hud-header">
                     <span class="vital-values">
                         <span id="hp">
@@ -302,14 +302,21 @@
                     </span>
                     <span id="hud-level">
                         <span id="depth"></span>
+                        <span id="hud-cell"></span>
                         <span id="level-feeling" role="img" hidden>LF:<span id="feeling-danger"></span>-<span id="feeling-treasure"></span></span>
                         <span id="speed" hidden></span>
+                        <span id="hud-cell-light"></span>
                     </span>
                     <span id="ac" class="vital-value"><span>Cur AC</span><span id="ac-value"></span></span>
                 </span>
-                <span id="hud-summary" aria-hidden="true"><span id="hud-overflow" hidden></span></span>
-                <span id="hud-status-text" hidden></span>
             </button>
+            <div id="hud-summary">
+                <button id="hud-warnings" type="button" aria-haspopup="dialog" aria-controls="effects-dialog" aria-expanded="false" hidden>
+                    <strong></strong><span></span>
+                </button>
+                <span id="hud-preview"><span></span><span></span></span>
+                <button id="hud-all" type="button" aria-haspopup="dialog" aria-controls="effects-dialog" aria-expanded="false" hidden></button>
+            </div>
         </section>
 
         <div class="controls">
@@ -437,6 +444,14 @@
             <ol id="messages" class="menu-screen" tabindex="0" aria-label="Angband messages" autofocus></ol>
         </section>
         <form method="dialog"><button>Close</button></form>
+    </dialog>
+    <dialog id="effects-dialog" aria-labelledby="effects-title">
+        <header><h2 id="effects-title">Effects</h2><form method="dialog"><button aria-label="Close" autofocus>×</button></form></header>
+        <div id="effect-lists" tabindex="0">
+            <ul class="status-list" aria-label="Warnings" data-group="warnings"></ul>
+            <ul class="status-list" aria-label="Beneficial effects" data-group="benefits"></ul>
+            <ul class="status-list" aria-label="Other effects" data-group="other"></ul>
+        </div>
     </dialog>
     <dialog id="delete-save-dialog" aria-labelledby="delete-save-title" aria-describedby="delete-save-label delete-save-warning">
         <form method="dialog">
