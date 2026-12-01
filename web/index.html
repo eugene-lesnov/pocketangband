@@ -208,9 +208,13 @@
                     </form>
                     <p id="character-class"></p>
                 </div>
+                <p id="hud-terrain">
+                    <span id="grid-terrain"></span>
+                    <span id="hud-light">Light <span id="grid-light-value"></span></span>
+                </p>
+                <ul id="character-conditions" class="status-list" aria-label="Status"></ul>
                 <div id="character-summary"></div>
                 <section id="character-attributes" aria-label="Stats"></section>
-                <ul id="character-conditions" class="status-list" aria-label="Status"></ul>
                 <details class="character-detail">
                     <summary>Combat &amp; skills</summary>
                     <div id="character-combat"></div>
@@ -280,44 +284,32 @@
                 <p id="paused-message" role="status"></p>
                 <button id="continue-message" type="button" aria-describedby="paused-message">Continue</button>
             </div>
-            <section id="hud-details" aria-label="Status details" tabindex="0" hidden>
-                <p id="hud-terrain">
-                    <span id="grid-terrain"></span>
-                    <span id="hud-light">Light <span id="grid-light-value"></span></span>
-                </p>
-                <ul id="hud-conditions" class="status-list" aria-label="Status"></ul>
-                <div id="hud-stats" aria-label="Attributes" role="group"></div>
-            </section>
         </section>
 
         <section id="hud" aria-label="Character status" hidden>
-            <button id="vitals" type="button" aria-label="Open Character" aria-controls="character-screen">
-                <span class="vital-values">
-                    <span id="hp">
-                        <span class="vital-value"><span>HP</span><span id="hp-value"><span></span>/<span></span></span></span>
-                        <span class="vital-meter" aria-hidden="true"></span>
+            <button id="vitals" type="button" aria-label="Open Character" aria-controls="character-screen"
+                aria-describedby="hud-level hud-status-text" title="Open Character">
+                <span class="hud-header">
+                    <span class="vital-values">
+                        <span id="hp">
+                            <span class="vital-value"><span>HP</span><span id="hp-value"><span></span>/<span></span></span></span>
+                            <span class="vital-meter" aria-hidden="true"></span>
+                        </span>
+                        <span id="sp" hidden>
+                            <span class="vital-value"><span>SP</span><span id="sp-value"><span></span>/<span></span></span></span>
+                            <span class="vital-meter" aria-hidden="true"></span>
+                        </span>
                     </span>
-                    <span id="sp" hidden>
-                        <span class="vital-value"><span>SP</span><span id="sp-value"><span></span>/<span></span></span></span>
-                        <span class="vital-meter" aria-hidden="true"></span>
+                    <span id="hud-level">
+                        <span id="depth"></span>
+                        <span id="level-feeling" role="img" hidden>LF:<span id="feeling-danger"></span>-<span id="feeling-treasure"></span></span>
+                        <span id="speed" hidden></span>
                     </span>
-                    <span id="ac" class="vital-value"><span>AC</span><span id="ac-value"></span></span>
-                    <span class="character-chevron" aria-hidden="true">›</span>
+                    <span id="ac" class="vital-value"><span>Cur AC</span><span id="ac-value"></span></span>
                 </span>
+                <span id="hud-summary" aria-hidden="true"><span id="hud-overflow" hidden></span></span>
+                <span id="hud-status-text" hidden></span>
             </button>
-            <div id="hud-summary">
-                <p id="hud-level">
-                    <span id="depth"></span>
-                    <span id="town-terrain" hidden></span>
-                    <span id="level-feeling" role="img" hidden>LF:<span id="feeling-danger"></span>-<span id="feeling-treasure"></span></span>
-                    <span id="speed" hidden></span>
-                </p>
-                <button id="hud-details-toggle" type="button" aria-label="Details"
-                    aria-controls="hud-details" aria-expanded="false">
-                    <span id="hud-warning" aria-hidden="true" hidden>!</span>
-                    <span>Details</span>
-                </button>
-            </div>
         </section>
 
         <div class="controls">

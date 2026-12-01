@@ -26,12 +26,9 @@ const zoomIn = document.querySelector("#zoom-in");
 const hud = document.querySelector("#hud");
 const vitals = document.querySelector("#vitals");
 const hudSummary = document.querySelector("#hud-summary");
-const hudConditions = document.querySelector("#hud-conditions");
-const hudDetailsToggle = document.querySelector("#hud-details-toggle");
-const hudWarning = document.querySelector("#hud-warning");
-const hudDetails = document.querySelector("#hud-details");
+const hudOverflow = document.querySelector("#hud-overflow");
+const hudStatusText = document.querySelector("#hud-status-text");
 const depth = document.querySelector("#depth");
-const townTerrain = document.querySelector("#town-terrain");
 const levelFeeling = document.querySelector("#level-feeling");
 const feelingDanger = document.querySelector("#feeling-danger");
 const feelingTreasure = document.querySelector("#feeling-treasure");
@@ -48,7 +45,6 @@ const monsterName = document.querySelector("#monster-name");
 const monsterBar = document.querySelector("#monster-health-bar");
 const monsterSegments = Array.from({ length: 10 }, () => document.createElement("span"));
 monsterBar.append(...monsterSegments);
-const hudStats = document.querySelector("#hud-stats");
 const characterScreen = document.querySelector("#character-screen");
 const characterName = document.querySelector("#character-name");
 const characterNameEdit = document.querySelector("#character-name-edit");
@@ -690,12 +686,24 @@ function renderStatusList(list, statuses) {
     }));
 }
 
+function fitHudConditions() {
+    if (!hudSummary.clientHeight) return;
+    hudOverflow.hidden = true;
+    const items = Array.from(hudSummary.children).slice(0, -1);
+    for (const item of items) item.hidden = false;
+    let shown = items.length;
+    while (shown && hudSummary.scrollHeight > hudSummary.clientHeight) {
+        items[--shown].hidden = true;
+        hudOverflow.textContent = `+${items.length - shown}`;
+        hudOverflow.hidden = false;
+    }
+}
+
+new ResizeObserver(fitHudConditions).observe(hudSummary);
+
 function renderHudSummary(state, previousSpeed) {
     depth.textContent = state.depthLabel;
-    const { feeling, terrain } = state.mapStatus;
-    townTerrain.hidden = !!state.depth;
-    townTerrain.textContent = state.depth ? "" : terrain;
-    townTerrain.style.color = gameTextColor(state.mapStatus.terrainColor);
+    const { feeling, light, terrain, terrainColor } = state.mapStatus;
     levelFeeling.hidden = !feeling;
     if (feeling) {
         feelingDanger.textContent = feeling.danger;
@@ -712,35 +720,32 @@ function renderHudSummary(state, previousSpeed) {
         clearTimeout(speedHighlightTimer);
         speedHighlightTimer = setTimeout(() => hudSummary.classList.remove("speed-changed"), 1200);
     }
-    hudWarning.hidden = !state.negativeEffects;
-    hudDetailsToggle.setAttribute("aria-label", state.negativeEffects ? "Details, negative effects" : "Details");
-}
-
-function renderHudDetails(state) {
-    const { light, terrain, terrainColor } = state.mapStatus;
-    gridLightValue.textContent = light;
-    gridLightValue.classList.toggle("dark", light <= 0);
-    gridTerrain.textContent = terrain;
-    gridTerrain.style.color = gameTextColor(terrainColor);
-    renderStatusList(hudConditions, state.conditions);
-    for (const [index, { label, value, reduced }] of state.stats.entries()) {
-        let stat = hudStats.children[index];
-        if (!stat) {
-            stat = document.createElement("span");
-            stat.append(document.createElement("small"), document.createElement("span"));
-            hudStats.append(stat);
-        }
-        stat.firstElementChild.textContent = label;
-        const current = stat.lastElementChild;
-        if (current.textContent !== value) current.textContent = value;
-        stat.classList.toggle("reduced", reduced);
+    const prominent = state.conditions.filter(condition => condition.hudPriority >= 0)
+        .sort((a, b) => b.hudPriority - a.hudPriority);
+    const entries = prominent.length ? prominent : [
+        { label: terrain, color: terrainColor },
+        { label: `Light ${light}`, color: light > 0 ? "#ffff00" : "#900090" },
+        ...state.conditions,
+    ];
+    hudSummary.classList.toggle("quiet", !prominent.length);
+    const previous = hudSummary.children;
+    if (previous.length !== entries.length + 1 || entries.some(({ label, color }, index) =>
+        previous[index].textContent !== label || previous[index].dataset.color !== color)) {
+        hudSummary.replaceChildren(...entries.map(({ label, color }) => {
+            const item = document.createElement("span");
+            item.textContent = label;
+            item.dataset.color = color;
+            item.style.color = gameTextColor(color);
+            return item;
+        }), hudOverflow);
+        hudStatusText.textContent = entries.map(({ label }) => label).join(", ");
+        fitHudConditions();
     }
 }
 
 function renderWorld(state, previousSpeed) {
     if (!hud.hidden && !hud.inert) {
         renderHudSummary(state, previousSpeed);
-        if (!hudDetails.hidden) renderHudDetails(state);
     }
     renderResource(hp, hpValue, state.hp, state.maxHp, state.hpColor);
     hp.classList.toggle("low", state.lowHp);
@@ -754,19 +759,6 @@ function renderWorld(state, previousSpeed) {
         .filter(Boolean).join(", "));
 
     updateJournal();
-}
-
-function setHudDetailsOpen(open) {
-    if (open === !hudDetails.hidden) return;
-    if (!open && hudDetails.contains(document.activeElement)) hudDetailsToggle.focus({ preventScroll: true });
-    hudDetails.hidden = !open;
-    hudDetailsToggle.setAttribute("aria-expanded", String(open));
-    if (open) {
-        renderHudDetails(world);
-        hudDetails.scrollTop = 0;
-        hudDetails.focus({ preventScroll: true });
-    }
-    recenterView();
 }
 
 function characterRows(rows) {
@@ -975,7 +967,14 @@ function renderCharacter() {
             value: hasNextLevel ? `${experience} / ${nextLevel}` : experience,
         }]),
     ]));
-    if (!reviewing) renderStatusList(characterConditions, world.conditions);
+    if (!reviewing) {
+        const { terrain, terrainColor, light } = world.mapStatus;
+        gridTerrain.textContent = terrain;
+        gridTerrain.style.color = gameTextColor(terrainColor);
+        gridLightValue.textContent = light;
+        gridLightValue.classList.toggle("dark", light <= 0);
+        renderStatusList(characterConditions, world.conditions);
+    }
 
     characterCombat.replaceChildren();
     const meleeHit = combat.findIndex(({ label }) => label === "To-hit");
@@ -1178,7 +1177,6 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     const inspectingCell = showPlayActions && !!context.mapCell?.actions;
     const focusStop = exploring && document.activeElement === exploreAction;
     vitals.disabled = disabled || !(command || context.character);
-    hudDetailsToggle.disabled = disabled;
     stopAction.hidden = !stopVisible;
     setActions(playKeys, showPlayActions || stopVisible, disabled && !stopVisible);
     playKeys.classList.toggle("stopping", stopVisible);
@@ -1432,7 +1430,7 @@ function terminalLine(row, end) {
 
 function showMessagePause(data) {
     discoveryArrow.hidden = true;
-    setHudDetailsOpen(false);
+
     if (messagePause.hidden) messagePauseTrigger = document.activeElement;
     if (messageDialog.open) messageDialog.close();
     mainView.inert = false;
@@ -1605,7 +1603,7 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     knowledgeSearchToggle.setAttribute("aria-expanded", String(!knowledgeSearch.hidden));
     knowledgeSearchToggle.setAttribute("aria-label", knowledgeSearch.hidden ? "Search Knowledge" : "Close search");
     if (choosing) {
-        setHudDetailsOpen(false);
+
         unavailableScreen.hidden = true;
         controls.setAttribute("role", statMethod ? "region" : "dialog");
         if (statMethod) controls.removeAttribute("aria-modal");
@@ -1644,7 +1642,7 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     mainView.classList.toggle("shop-view", !!menu?.store && !menu.store.home && !menu.store.inspectOnly);
     hud.hidden = !showWorld || !world;
     if (hud.hidden) {
-        setHudDetailsOpen(false);
+
         monsterHealth.hidden = true;
     }
     viewTitle.textContent = getViewTitle({ character, outcome });
@@ -2314,7 +2312,7 @@ function sendInput(input) {
             birthNameValue.blur();
         }
     }
-    setHudDetailsOpen(false);
+
     setMapListsOpen(false);
     if (!saveStatus.classList.contains("error")) saveStatus.hidden = true;
     const movingToCell = input.type === "map-cell" && !input.openMenu && !context.mapCell?.actions &&
@@ -3503,7 +3501,6 @@ heroActions.addEventListener("click", () => {
 openMenu.addEventListener("click", () => {
     if (mode === "command" && request !== undefined) showPanel("menu", openMenu);
 });
-hudDetailsToggle.addEventListener("click", () => setHudDetailsOpen(hudDetails.hidden));
 vitals.addEventListener("click", () => {
     if (mode === "command") {
         if (sendInput({ type: "open-character" })) characterTrigger = vitals;
@@ -3856,12 +3853,6 @@ window.addEventListener("pageshow", () => {
 
 document.addEventListener("keydown", (event) => {
     if (deleteSaveDialog.open || messageDialog.open) return;
-    if (!hudDetails.hidden && event.key === "Escape") {
-        event.preventDefault();
-        if (!event.repeat) setHudDetailsOpen(false);
-        return;
-    }
-    if (hudDetails.contains(event.target)) return;
     if (menu?.search || event.target === knowledgeSearch) {
         if (event.isComposing) return;
         if (event.key === "Escape") {
