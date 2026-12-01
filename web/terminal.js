@@ -723,6 +723,7 @@ function positionEffectsDialog() {
 function updateEffectsDisclosure() {
     hudAll.setAttribute("aria-expanded", String(effectsDialog.open && !warningsOnly));
     hudWarnings.setAttribute("aria-expanded", String(effectsDialog.open && warningsOnly));
+    updateHudAllVisibility();
 }
 
 function showEffects(onlyWarnings) {
@@ -751,6 +752,23 @@ effectsDialog.addEventListener("click", event => {
 window.addEventListener("resize", positionEffectsDialog);
 new ResizeObserver(positionEffectsDialog).observe(hud);
 
+function updateHudAllVisibility() {
+    if (hudConditions.length !== 1 || (effectsDialog.open && !warningsOnly)) {
+        hudAll.hidden = !hudConditions.length;
+        return;
+    }
+
+    const label = hudWarnings.hidden ? hudPreview.firstElementChild : hudWarnings.firstElementChild;
+    const text = document.createRange();
+    text.selectNodeContents(label);
+    hudAll.style.position = "absolute";
+    const fits = text.getBoundingClientRect().width <= label.getBoundingClientRect().width;
+    hudAll.style.position = "";
+    hudAll.hidden = fits;
+}
+
+new ResizeObserver(updateHudAllVisibility).observe(hudSummary);
+
 function renderHudEffects(conditions) {
     const entries = [...conditions].sort((a, b) => b.hudPriority - a.hudPriority);
     if (entries.length === hudConditions.length && entries.every(({ label, color, group }, i) =>
@@ -765,14 +783,15 @@ function renderHudEffects(conditions) {
         hudWarnings.lastElementChild.textContent = warnings.length > 1 ? `+${warnings.length - 1}` : "";
         hudWarnings.setAttribute("aria-label", `Show warnings: ${warnings.map(effect => effect.label).join(", ")}`);
     }
+    hudPreview.hidden = !other.length;
     for (const [i, span] of Array.from(hudPreview.children).entries()) {
         const effect = i === 1 && warnings.length ? null : other[i];
         span.textContent = effect?.label ?? "";
         span.style.color = effect ? gameTextColor(effect.color) : "";
     }
-    hudAll.hidden = !entries.length;
     hudAll.textContent = `All ${entries.length}`;
     hudAll.setAttribute("aria-label", `All effects (${entries.length})`);
+    updateHudAllVisibility();
     if (effectsDialog.open) renderEffectLists();
 }
 
