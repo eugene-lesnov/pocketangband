@@ -1659,3 +1659,26 @@ main.picker-expanded .controls { flex: 1; max-height: 100%; }
         column-gap: 0.5rem;
     }
 }
+
+@media (min-width: 48rem) {
+    main.in-world:not(.choosing):not(:has(#keyboard:not([hidden]))) {
+        display: grid;
+        max-width: 64rem;
+        grid-template:
+            "view view" minmax(7rem, 1fr)
+            "hud controls" auto / minmax(16rem, 1fr) minmax(0, 2fr);
+        column-gap: 0.75rem;
+    }
+    main.in-world > .view { grid-area: view; }
+    main.in-world > #hud { grid-area: hud; min-width: 0; }
+    main.in-world > .controls { grid-area: controls; min-width: 0; }
+    main.in-world:not(.choosing):not(:has(#keyboard:not([hidden]))) > #hud {
+        grid-template-rows: minmax(0, 1fr) auto;
+    }
+    main.in-world:not(.choosing):not(:has(#keyboard:not([hidden]))) .hud-header { height: 100%; }
+    main.in-world.left-handed:not(.choosing):not(:has(#keyboard:not([hidden]))) {
+        grid-template:
+            "view view" minmax(7rem, 1fr)
+            "controls hud" auto / minmax(0, 2fr) minmax(16rem, 1fr);
+    }
+}
