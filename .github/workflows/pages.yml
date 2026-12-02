@@ -13,6 +13,10 @@ on:
         description: Published release tag to serve (also used for rollback)
         required: true
         type: string
+      refresh_nightly:
+        description: Build and publish the current default branch as nightly
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.ref_type == 'tag' && 'github-release' || 'github-pages' }}
@@ -29,7 +33,10 @@ defaults:
 
 jobs:
   build:
-    if: github.event_name == 'push' && !github.event.deleted
+    if: >-
+      ${{ (github.event_name == 'push' && !github.event.deleted) ||
+        (github.event_name == 'workflow_dispatch' && inputs.refresh_nightly &&
+         github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -39,6 +46,7 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         id: checkout
         with:
+          ref: ${{ inputs.refresh_nightly && github.ref || '' }}
           persist-credentials: false
       - name: Read build versions
         id: versions
@@ -59,10 +67,11 @@ jobs:
       - name: Build and verify web files
         env:
           RELEASE_TAG: ${{ github.ref_name }}
+          BUILT_COMMIT: ${{ steps.checkout.outputs.commit }}
         run: |
           version="$RELEASE_TAG"
           if [[ $GITHUB_REF_TYPE == branch ]]; then
-            version="nightly-${GITHUB_SHA:0:12}"
+            version="nightly-${BUILT_COMMIT:0:12}"
           fi
           bash build.sh angband-upstream dist "$version"
           python3 deploy/release.py pages "$RUNNER_TEMP/pocketangband-build-preview" dist/release
@@ -131,14 +140,14 @@ jobs:
     permissions:
       actions: write
     steps:
-      - name: Queue stable deployment from the default branch
+      - name: Queue stable and nightly deployment from the default branch
         env:
           GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" \
-            --ref "$DEFAULT_BRANCH" --raw-field "tag=$RELEASE_TAG"
+            --ref "$DEFAULT_BRANCH" --raw-field "tag=$RELEASE_TAG" --raw-field refresh_nightly=true
 
   publish:
     needs: build
@@ -146,7 +155,8 @@ jobs:
       ${{ !cancelled() && (
         (github.event_name == 'push' && github.ref_type == 'branch' && needs.build.result == 'success') ||
         (github.event_name == 'workflow_dispatch' &&
-         github.ref == format('refs/heads/{0}', github.event.repository.default_branch))) }}
+         github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+         needs.build.result == (inputs.refresh_nightly && 'success' || 'skipped'))) }}
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -161,7 +171,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        if: github.event_name == 'push' && github.ref_type == 'branch'
+        if: needs.build.result == 'success'
         with:
           name: release-files
           path: ${{ runner.temp }}/pocketangband-nightly
@@ -171,6 +181,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
           NIGHTLY_PUSH: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+          REFRESH_NIGHTLY: ${{ inputs.refresh_nightly }}
         run: |
           site="$RUNNER_TEMP/pocketangband-pages"
           state="$RUNNER_TEMP/pocketangband-pages-state.json"
@@ -203,12 +214,14 @@ jobs:
             done <<< "$remote_tags"
           fi
 
-          status=$(fetch_site pages-state.json "$state" --write-out '%{http_code}')
-          case "$status" in
-            200) nightly_version=$(jq -er '.nightly | strings' "$state") ;;
-            404) ;;
-            *) printf 'Could not read the current Pages deployment (HTTP %s).\n' "$status" >&2; exit 1 ;;
-          esac
+          if [[ $REFRESH_NIGHTLY != true ]]; then
+            status=$(fetch_site pages-state.json "$state" --write-out '%{http_code}')
+            case "$status" in
+              200) nightly_version=$(jq -er '.nightly | strings' "$state") ;;
+              404) ;;
+              *) printf 'Could not read the current Pages deployment (HTTP %s).\n' "$status" >&2; exit 1 ;;
+            esac
+          fi
 
           nightly_args=()
           if [[ $NIGHTLY_PUSH == true ]]; then
@@ -216,6 +229,8 @@ jobs:
               fetch_site stable/update.json "$state" --fail
             fi
             RELEASE_TAG=$(jq -er '.release | strings | select(length > 0)' "$state")
+          fi
+          if [[ $NIGHTLY_PUSH == true || $REFRESH_NIGHTLY == true ]]; then
             nightly_args=(--nightly "$nightly")
           elif [[ -n $nightly_version ]]; then
             if [[ ! $nightly_version =~ ^[0-9a-f]{64}$ ]]; then
