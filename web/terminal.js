@@ -1746,9 +1746,15 @@ function updateView(state = world, region = views.target.crop, returningToTarget
         monsterHealth.hidden = true;
     }
     viewTitle.textContent = getViewTitle({ character, outcome });
+    mainView.classList.toggle("dungeon-overview", !!overview);
+    if (overview) {
+        if (zoom.parentElement !== mainView) openMenu.before(zoom);
+    } else if (zoom.parentElement === mainView) {
+        mapKeyboardToggle.before(zoom);
+    }
     zoom.hidden = activeView.viewport.hidden;
     for (const control of [openMenu, openMapLists, mapKeyboardToggle]) {
-        control.hidden = zoom.hidden || inspectingMap;
+        control.hidden = zoom.hidden || inspectingMap || (!!overview && control !== openMenu);
     }
     if (previous !== activeView) {
         if (activeView === views.target && !returningToTarget) {

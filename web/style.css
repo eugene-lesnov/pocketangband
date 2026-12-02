@@ -415,7 +415,7 @@ dt { color: var(--muted); }
 }
 .in-world #open-menu { justify-self: end; }
 .in-world #open-map-lists { justify-self: start; }
-#open-menu, #map-keyboard-toggle, #open-map-lists, .in-world #zoom button {
+#open-menu, #map-keyboard-toggle, #open-map-lists, :is(.in-world, .dungeon-overview) #zoom button {
     width: var(--map-button-size);
     height: var(--map-button-size);
     padding: 0;
@@ -425,7 +425,7 @@ dt { color: var(--muted); }
     font-size: 1.25rem;
 }
 :is(#open-menu, #map-keyboard-toggle, #open-map-lists):enabled:active,
-.in-world #zoom button:enabled:active { background: var(--pressed); }
+:is(.in-world, .dungeon-overview) #zoom button:enabled:active { background: var(--pressed); }
 :is(#open-map-lists, #map-keyboard-toggle)[aria-expanded="true"] { border-color: var(--accent); }
 
 #map-lists {
@@ -476,6 +476,14 @@ dt { color: var(--muted); }
 #monster-health.unknown #monster-health-bar > span { height: 2px; background: var(--muted); }
 
 #zoom { display: flex; }
+.dungeon-overview #zoom {
+    position: absolute;
+    grid-area: content;
+    inset-block-end: 0.25rem;
+    inset-inline-end: calc(var(--map-button-size) + 0.5rem);
+    z-index: 1;
+    gap: 0.25rem;
+}
 .in-world .view-bar {
     position: absolute;
     grid-area: content;
