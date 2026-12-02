@@ -1755,7 +1755,7 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     viewTitle.textContent = getViewTitle({ character, outcome });
     zoom.hidden = activeView.viewport.hidden || !!overview;
     for (const control of [openMenu, openMapLists, mapKeyboardToggle]) {
-        control.hidden = activeView.viewport.hidden || inspectingMap || (!!overview && control !== openMenu);
+        control.hidden = zoom.hidden || inspectingMap;
     }
     if (previous !== activeView) {
         if (activeView === views.target && !returningToTarget) {
