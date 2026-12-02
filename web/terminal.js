@@ -629,9 +629,10 @@ function updateViewZoom(view) {
         if (levels[index] <= view.fitScale) view.fit = true;
     }
     const fitted = canFit && view.fit;
+    const canOpenOverview = view === views.map && mode === "command" && !keyboardOpen;
     viewport.classList.toggle("fit-map", Boolean(fitted));
     viewport.style.setProperty("--zoom", fitted ? 1 : levels[index]);
-    zoomOut.disabled = fitted || (!canFit && index === 0);
+    zoomOut.disabled = fitted || (!canFit && index === 0 && !canOpenOverview);
     zoomIn.disabled = !fitted && index === levels.length - 1;
 }
 
@@ -641,9 +642,12 @@ function recenterView() {
 }
 
 function changeZoom(step) {
+    if (mode === "overview") {
+        return step > 0 && sendInput({ type: "key", code: keyCode("Escape") });
+    }
     const canFit = canFitView(activeView);
     const fitted = canFit && activeView.fit;
-    if (fitted && (step < 0 || activeView.fitScale === undefined)) return;
+    if (fitted && (step < 0 || activeView.fitScale === undefined)) return false;
     const levels = activeView === views.terminal ? scales : mapScales;
     const minimum = canFit ? levels.findIndex((scale) => scale > activeView.fitScale) : 0;
     const index = fitted ? minimum - 1 : zoomIndex(activeView);
@@ -651,13 +655,16 @@ function changeZoom(step) {
         activeView.fit = true;
         activeView.viewport.scrollTo(0, 0);
         recenterView();
-        return;
+        return false;
     }
     const next = Math.max(0, Math.min(levels.length - 1, index + step));
-    if (!fitted && next === index) return;
-    activeView.fit = false;
-    activeView.zoom = next;
-    recenterView();
+    if (fitted || next !== index) {
+        activeView.fit = false;
+        activeView.zoom = next;
+        recenterView();
+    }
+    return activeView === views.map && index + step < 0 && mode === "command" && !keyboardOpen &&
+        sendInput({ type: "key", code: keyCode("M") });
 }
 
 function renderMonsterHealth(health) {
@@ -1746,15 +1753,9 @@ function updateView(state = world, region = views.target.crop, returningToTarget
         monsterHealth.hidden = true;
     }
     viewTitle.textContent = getViewTitle({ character, outcome });
-    mainView.classList.toggle("dungeon-overview", !!overview);
-    if (overview) {
-        if (zoom.parentElement !== mainView) openMenu.before(zoom);
-    } else if (zoom.parentElement === mainView) {
-        mapKeyboardToggle.before(zoom);
-    }
-    zoom.hidden = activeView.viewport.hidden;
+    zoom.hidden = activeView.viewport.hidden || !!overview;
     for (const control of [openMenu, openMapLists, mapKeyboardToggle]) {
-        control.hidden = zoom.hidden || inspectingMap || (!!overview && control !== openMenu);
+        control.hidden = activeView.viewport.hidden || inspectingMap || (!!overview && control !== openMenu);
     }
     if (previous !== activeView) {
         if (activeView === views.target && !returningToTarget) {
@@ -3901,15 +3902,7 @@ document.addEventListener("touchmove", (event) => {
     if (zoomDistance > 0) {
         const steps = Math.trunc(Math.log(distance / zoomDistance) / Math.log(zoomStepRatio));
         if (steps === 0) return;
-        if (mode === "overview" && activeView.fit) {
-            zoomDistance = steps > 0 && sendInput({ type: "key", code: keyCode("Escape") }) ?
-                undefined : distance;
-            return;
-        }
-        const beyondMinimum = zoomIndex(views.map) + steps < 0;
-        changeZoom(steps);
-        if (beyondMinimum && mode === "command" && !keyboardOpen &&
-            sendInput({ type: "key", code: keyCode("M") })) {
+        if (changeZoom(steps)) {
             zoomDistance = undefined;
             return;
         }
