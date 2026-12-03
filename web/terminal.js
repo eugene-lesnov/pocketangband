@@ -1253,7 +1253,6 @@ function layoutRangeActions(active, disabled) {
             const commanding = !!world?.quickActions?.commanding;
             setActions(playKeys, true, true);
             setActions(quickActionKeys, !commanding, true);
-            setActions(combatAction, !commanding, true);
             setActions(monsterCommands, commanding, true);
             movementMode.hidden = commanding;
             setActions(exploreAction, !commanding, true);
@@ -1332,7 +1331,7 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     const heroMenu = inspectingCell && context.mapCell.here && !commanding;
     setActions(quickActionKeys, showQuickActions, disabled || exploring);
     setActions(heroActions, showQuickActions, disabled || exploring || !context.worldView);
-    setActions(combatAction, showQuickActions, disabled || exploring);
+    setActions(combatAction, heroMenu && !mapDirectionAction, disabled);
     setActions(repeatAction, showQuickActions, disabled || exploring || !repeatName);
     setActions(monsterCommands, showPlayActions && commanding, disabled);
     setActions(exploreAction, showPlayActions && !commanding, disabled);
@@ -1346,6 +1345,7 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     if (openMapLists.hidden || openMapLists.disabled) setMapListsOpen(false);
     mapLists.disabled = openMapLists.disabled;
     heroActions.setAttribute("aria-expanded", String(heroMenu));
+    closeMapCellActions.hidden = heroMenu && !mapDirectionAction;
     setActions(mapCellActions, inspectingCell, disabled);
     mapCellActions.classList.toggle("choosing-direction", !!mapDirectionAction);
     mapActionButtons.hidden = !!mapDirectionAction || !mapActionButtons.childElementCount;
@@ -2838,7 +2838,7 @@ function makeInput(type, code, label) {
 function renderMapActions() {
     const { actions, here } = context.mapCell;
     const buttons = [];
-    const footer = [closeMapCellActions];
+    const footer = [closeMapCellActions, combatAction];
     for (const { code, label, key, keySequence, targets, detail } of [...actions].sort((a, b) => a.code - b.code)) {
         const direction = targets?.length === 1 ? mapDirections[targets[0].direction] : undefined;
         const button = makeInput("map-action", code, direction?.arrow ? `${label} ${direction.arrow}` : label);
