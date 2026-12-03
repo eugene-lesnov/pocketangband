@@ -122,6 +122,7 @@ const nearest = document.querySelector("#nearest");
 const targetActions = document.querySelector("#target-actions");
 const rangeActionsPanel = document.querySelector("#range-actions-panel");
 const rangeActionsFooter = document.querySelector("#range-actions-footer");
+const cancelTarget = document.querySelector("#cancel-target");
 let rangeActionsCollapsed = false;
 const previousTarget = document.querySelector("#previous-target");
 const nextTarget = document.querySelector("#next-target");
@@ -1240,11 +1241,6 @@ function updateControls() {
 }
 
 function layoutRangeActions(active, disabled) {
-    const cancelParent = active ? rangeActionsFooter : terminalKeys;
-    if (cancelKey.parentElement !== cancelParent) {
-        if (active) rangeActionsFooter.append(cancelKey);
-        else terminalKeys.prepend(cancelKey);
-    }
     if (!active) rangeActionsCollapsed = false;
     setActions(rangeActionsPanel, active && !rangeActionsCollapsed, disabled);
     main.classList.toggle("range-menu-open", !rangeActionsPanel.hidden);
@@ -1257,6 +1253,7 @@ function layoutRangeActions(active, disabled) {
             const commanding = !!world?.quickActions?.commanding;
             setActions(playKeys, true, true);
             setActions(quickActionKeys, !commanding, true);
+            setActions(combatAction, !commanding, true);
             setActions(monsterCommands, commanding, true);
             movementMode.hidden = commanding;
             setActions(exploreAction, !commanding, true);
@@ -1276,9 +1273,7 @@ function positionRangeJournal() {
     mainView.classList.toggle("range-health-room", clearance >= 56);
 }
 
-const rangeLayout = new ResizeObserver(positionRangeJournal);
-rangeLayout.observe(rangeActionsPanel);
-rangeLayout.observe(mainView);
+window.addEventListener("resize", positionRangeJournal);
 
 function updateMenuControls(disabled, choosing) {
     if (mode !== "save-slots") {
@@ -1337,7 +1332,7 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     const heroMenu = inspectingCell && context.mapCell.here && !commanding;
     setActions(quickActionKeys, showQuickActions, disabled || exploring);
     setActions(heroActions, showQuickActions, disabled || exploring || !context.worldView);
-    setActions(combatAction, heroMenu && !mapDirectionAction, disabled);
+    setActions(combatAction, showQuickActions, disabled || exploring);
     setActions(repeatAction, showQuickActions, disabled || exploring || !repeatName);
     setActions(monsterCommands, showPlayActions && commanding, disabled);
     setActions(exploreAction, showPlayActions && !commanding, disabled);
@@ -1351,7 +1346,6 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     if (openMapLists.hidden || openMapLists.disabled) setMapListsOpen(false);
     mapLists.disabled = openMapLists.disabled;
     heroActions.setAttribute("aria-expanded", String(heroMenu));
-    closeMapCellActions.hidden = heroMenu && !mapDirectionAction;
     setActions(mapCellActions, inspectingCell, disabled);
     mapCellActions.classList.toggle("choosing-direction", !!mapDirectionAction);
     mapActionButtons.hidden = !!mapDirectionAction || !mapActionButtons.childElementCount;
@@ -1481,6 +1475,8 @@ function updateTargetControls(disabled, targetingWithPad) {
         targetMode.disabled = selecting && context.freeAim && !context.targetCount;
     }
     setActions(targetInspect, targetingWithPad && selecting, disabled || !context.canInspect);
+    setActions(cancelTarget, targetingWithPad, disabled);
+    if (!cancelTarget.hidden) updateKeyButton(cancelTarget, getCancelLabel(), "Escape");
 }
 
 function updatePromptControls(disabled, stopVisible) {
@@ -2842,7 +2838,7 @@ function makeInput(type, code, label) {
 function renderMapActions() {
     const { actions, here } = context.mapCell;
     const buttons = [];
-    const footer = [closeMapCellActions, combatAction];
+    const footer = [closeMapCellActions];
     for (const { code, label, key, keySequence, targets, detail } of [...actions].sort((a, b) => a.code - b.code)) {
         const direction = targets?.length === 1 ? mapDirections[targets[0].direction] : undefined;
         const button = makeInput("map-action", code, direction?.arrow ? `${label} ${direction.arrow}` : label);

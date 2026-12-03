@@ -355,7 +355,6 @@
                     <p id="map-action-direction" role="status" hidden></p>
                     <div id="map-action-footer">
                         <button id="close-map-cell-actions" type="button">Back</button>
-                        <button id="combat-action" type="button" data-key="v" aria-label="Throw an item" hidden>Throw</button>
                     </div>
                 </fieldset>
                 <fieldset id="range-actions-panel" aria-label="Targeting" disabled hidden>
@@ -372,6 +371,7 @@
                     <div id="range-actions-footer">
                         <button id="nearest" type="button" data-key="'" hidden>Nearest</button>
                         <button id="target-inspect" type="button" data-key="r" hidden>Details</button>
+                        <button id="cancel-target" type="button" data-key="Escape" hidden>Back</button>
                     </div>
                 </fieldset>
                 <div class="game-controls-buttons">
@@ -380,6 +380,7 @@
                             <button id="use-action" type="button" data-key="U" aria-label="Use an item">Use</button>
                             <button id="pack-action" type="button" data-key="i" aria-keyshortcuts="i" aria-label="Display inventory listing">Pack</button>
                         </fieldset>
+                        <button id="combat-action" type="button" data-key="v" aria-label="Throw an item" hidden>Throw</button>
                         <fieldset id="monster-commands" aria-label="Command monster" disabled hidden></fieldset>
                         <div id="movement-mode" role="group" aria-label="Direction pad movement">
                             <button id="walk-mode" type="button" aria-pressed="true">Walk</button>
@@ -417,10 +418,11 @@
                 </fieldset>
                 <div id="pad-actions" role="group" aria-label="Direction pad actions">
                     <button id="hero-actions" type="button" aria-label="Actions" title="Actions" aria-controls="map-cell-actions" aria-expanded="false" hidden>
-                        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
                             <path d="M3 8.5V3h5.5M21 15.5V21h-5.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
                             <path d="M14.7 1.4 3.6 13.6q-.6.7.3.7h6.3L8.7 22q-.2.9.5.2L20.5 9.9q.6-.7-.3-.7h-6.4l1.5-7.5q.2-.9-.6-.3Z" fill="currentColor" transform="translate(12 12) scale(.81) translate(-12 -12)"/>
                         </svg>
+                        <span>Actions</span>
                     </button>
                     <button id="explore-action" type="button" data-key="p" aria-label="Start exploring" hidden>Explore</button>
                     <button id="stop-action" type="button" hidden>Stop</button>
