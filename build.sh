@@ -23,7 +23,13 @@ if [[ -L $output_dir ]] || [[ -e $output_dir && ( ! -d $output_dir || -n $(ls -A
     exit 1
 fi
 
-if ! command -v emcc >/dev/null || [[ $(emcc -dumpversion) != "$emscripten_version" ]]; then
+if ! command -v emcc >/dev/null || [[ $(emcc -dumpversion 2>/dev/null) != "$emscripten_version" ]]; then
+    if [[ -z ${POCKETANGBAND_BUILD_CONTAINER:-} ]] && command -v docker >/dev/null; then
+        exec docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -e POCKETANGBAND_BUILD_CONTAINER=1 \
+            -v "$project_dir":"$project_dir" -w "$project_dir" \
+            "emscripten/emsdk:$emscripten_version" bash "$project_dir/build.sh" "$@"
+    fi
     printf 'Activate Emscripten %s before building PocketAngband.\n' "$emscripten_version" >&2
     exit 1
 fi
@@ -37,16 +43,30 @@ cp "$project_dir"/{build.sh,COPYING,ATTRIBUTION.md} "$source_dir/"
 cp "$project_dir"/.github/workflows/pages.yml "$source_dir/.github/workflows/"
 cp "$project_dir"/deploy/release.py "$source_dir/deploy/"
 cp "$project_dir"/engine/{angband-web.patch,angband-explore.patch,main-web.c,versions.sh} "$source_dir/engine/"
-cp "$project_dir"/web/{index.html,licenses.html,manifest.webmanifest,icon-192.png,icon-512.png,style.css,theme.js,terminal.js,inscriptions.js,frame-renderer.js,explore-camera.js,tiles.js,offline.js,engine-worker.js,sw.js} "$source_dir/web/"
+cp -a "$project_dir"/web/. "$source_dir/web/"
 printf '%s\n' "$pocketangband_version" > "$source_dir/VERSION"
+
+angband_cache=${POCKETANGBAND_ANGBAND_CACHE:-"$project_dir/.cache/angband"}
 
 if [[ -z ${1:-} && -f "$project_dir/angband/docs/copying.rst" ]]; then
     cp -R "$project_dir/angband/." "$source_dir/angband/"
 else
-    angband_repo=${1:-"$build_dir/angband-upstream"}
-    if [[ -z ${1:-} ]]; then
-        git clone --depth 1 --single-branch --branch "$angband_version" --no-checkout \
-            https://github.com/angband/angband.git "$angband_repo"
+    if [[ -n ${1:-} ]]; then
+        angband_repo=$1
+    else
+        angband_repo=$angband_cache
+        if [[ -e $angband_repo && ! -d $angband_repo/.git ]]; then
+            printf 'Angband cache is not a git repository: %s\n' "$angband_repo" >&2
+            exit 1
+        fi
+        if [[ ! -d $angband_repo/.git ]]; then
+            mkdir -p "$(dirname -- "$angband_repo")"
+            git clone --depth 1 --single-branch --branch "$angband_version" --no-checkout \
+                https://github.com/angband/angband.git "$angband_repo"
+        elif ! git -C "$angband_repo" cat-file -e "$angband_revision^{commit}" 2>/dev/null; then
+            git -C "$angband_repo" fetch --depth 1 origin \
+                "refs/tags/$angband_version:refs/tags/$angband_version"
+        fi
         downloaded_revision=$(git -C "$angband_repo" rev-parse --verify "refs/tags/$angband_version^{commit}")
         if [[ $downloaded_revision != "$angband_revision" ]]; then
             printf 'Angband tag %s points to %s; expected %s.\n' \
@@ -66,28 +86,41 @@ else
         cd -- "$source_dir/angband"
         patches=("$source_dir"/engine/angband-{explore,web}.patch)
         for patch in "${patches[@]}"; do git apply "$patch"; done
+        declare -A reasons=() dates=()
         for patch in "${patches[@]}"; do
-            notice="Modified by PocketAngband on $angband_web_patch_date for the WebAssembly port."
             if [[ $patch == */angband-explore.patch ]]; then
-                notice="Modified by PocketAngband on $angband_explore_patch_date for continuous exploration."
+                reason="continuous exploration"
+                patch_date=$angband_explore_patch_date
+            else
+                reason="the WebAssembly port"
+                patch_date=$angband_web_patch_date
             fi
-            git apply --numstat "$patch" | while IFS=$'\t' read -r added removed path; do
-                case "$path" in
-                    src/Makefile.inc) printf '# %s\n\n' "$notice" > "$path.noticed" ;;
-                    src/*) printf '/* %s */\n\n' "$notice" > "$path.noticed" ;;
-                    docs/*) printf '.. %s\n\n' "$notice" > "$path.noticed" ;;
-                    lib/help/*) printf '\n%s\n' "$notice" >> "$path"; continue ;;
-                esac
-                cat "$path" >> "$path.noticed"
-                mv -- "$path.noticed" "$path"
-            done
+            while IFS=$'\t' read -r added removed path; do
+                reasons[$path]+="${reasons[$path]:+ and }$reason"
+                if [[ ${dates[$path]:-} != *"$patch_date"* ]]; then
+                    dates[$path]+="${dates[$path]:+ and }$patch_date"
+                fi
+            done < <(git apply --numstat "$patch")
+        done
+        for path in "${!reasons[@]}"; do
+            notice="Modified by PocketAngband on ${dates[$path]} for ${reasons[$path]}."
+            case "$path" in
+                src/Makefile.inc) printf '# %s\n\n' "$notice" > "$path.noticed" ;;
+                src/*) printf '/* %s */\n\n' "$notice" > "$path.noticed" ;;
+                docs/*) printf '.. %s\n\n' "$notice" > "$path.noticed" ;;
+                lib/help/*) printf '\n%s\n' "$notice" >> "$path"; continue ;;
+            esac
+            cat "$path" >> "$path.noticed"
+            mv -- "$path.noticed" "$path"
         done
     )
 fi
 
-tar -C "$emscripten_dir" --exclude=__pycache__ --exclude=test --exclude=tests -cf - \
-    LICENSE AUTHORS src system/include system/lib/{libc,compiler-rt,pthread,dlmalloc.c} \
-    tools/{file_packager.py,system_libs.py} | tar -xf - -C "$source_dir/emscripten"
+cp "$emscripten_dir/LICENSE" "$source_dir/emscripten/LICENSE"
+cp "$emscripten_dir/AUTHORS" "$source_dir/emscripten/AUTHORS"
+cp "$emscripten_dir/system/lib/libc/musl/COPYRIGHT" "$source_dir/emscripten/musl-COPYRIGHT"
+cp "$emscripten_dir/system/lib/compiler-rt/LICENSE.TXT" "$source_dir/emscripten/compiler-rt-LICENSE.TXT"
+cp "$emscripten_dir/system/lib/dlmalloc.c" "$source_dir/emscripten/dlmalloc.c"
 
 cd -- "$build_dir"
 tar --format=gnu --sort=name --mtime=@0 --numeric-owner --owner=0 --group=0 \
@@ -111,8 +144,8 @@ sed -i "s/__POCKETANGBAND_PROFILE__/$profile_name/" site/{engine-worker,terminal
 cp "$source_dir/COPYING" site/gpl-2.0.txt
 cp "$source_dir/emscripten/LICENSE" site/emscripten-license.txt
 cp "$source_dir/emscripten/AUTHORS" site/emscripten-authors.txt
-cp "$source_dir/emscripten/system/lib/libc/musl/COPYRIGHT" site/musl-copyright.txt
-cp "$source_dir/emscripten/system/lib/compiler-rt/LICENSE.TXT" site/compiler-rt-license.txt
+cp "$source_dir/emscripten/musl-COPYRIGHT" site/musl-copyright.txt
+cp "$source_dir/emscripten/compiler-rt-LICENSE.TXT" site/compiler-rt-license.txt
 
 cd -- "$source_dir/angband"
 cp "$source_dir/engine/main-web.c" src/main-web.c

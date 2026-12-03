@@ -26,7 +26,7 @@ python3 -m http.server 8749 --bind 127.0.0.1 --directory dist
 
 ## Build and run locally
 
-On Linux, you'll need Git, Bash, GNU Make, GNU tar, Python 3.11 or newer, and Emscripten 4.0.7. Install and activate that SDK version in your build shell. [Emscripten setup instructions](https://emscripten.org/docs/tools_reference/emsdk.html#how-do-i-install-a-specific-version)
+On Linux, you'll need Git, Bash, GNU Make, GNU tar, Python 3.10 or newer, and Emscripten 4.0.7. Activate that SDK version in your build shell, or use Docker: when `emcc` 4.0.7 is not active, `build.sh` reruns itself in the `emscripten/emsdk:4.0.7` image, so no separate SDK installation is needed. [Emscripten setup instructions](https://emscripten.org/docs/tools_reference/emsdk.html#how-do-i-install-a-specific-version)
 
 ```sh
 git clone https://github.com/eugene-lesnov/pocketangband.git
@@ -35,7 +35,7 @@ bash build.sh
 python3 serve.py
 ```
 
-`build.sh` downloads the pinned Angband tag from GitHub and verifies its commit. For an offline build, pass a local checkout containing that commit with `bash build.sh /path/to/angband`.
+`build.sh` caches the pinned Angband tag in `.cache/angband` and verifies its commit, so later builds reuse the checkout instead of downloading it again. For an offline build or another source, pass a local checkout containing that commit with `bash build.sh /path/to/angband`.
 
 The release's `pocketangband-source.tar.gz` already includes Angband. Run `bash build.sh` from the extracted source directory, then use the `http.server` command above to serve `dist/`.
 
