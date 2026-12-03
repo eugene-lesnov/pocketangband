@@ -1004,6 +1004,7 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 #use-action { border-radius: 0.375rem 0.375rem 0 0; }
 #pack-action { border-top: 0; border-radius: 0 0 0.375rem 0.375rem; }
 #pad-actions, #play-keys { grid-template-columns: minmax(0, 1fr); }
+#pad-actions { position: relative; z-index: 5; }
 :is(#pad-actions, #quick-actions) button {
     min-width: 0;
     overflow-wrap: anywhere;
@@ -1092,9 +1093,7 @@ button > .key-hint {
         "journal" var(--journal-track) "save" auto "details" fit-content(45%) "range-overlay" var(--range-clearance, 0px)
         / minmax(0, 1fr);
 }
-.in-world.range-menu-open .raised-journal > .screen { grid-row: content-start / range-overlay-end; }
 @media (max-height: 640px) {
-    .in-world.range-menu-open .raised-journal > .screen { grid-row: content-start / map-tools-end; }
     .in-world.range-menu-open .range-health-room > #monster-health {
         grid-area: range-overlay;
         align-self: start;
@@ -1106,7 +1105,6 @@ button > .key-hint {
 }
 .in-world.range-menu-open #journal.prompt {
     z-index: 1;
-    height: auto;
     min-height: var(--journal-height);
 }
 .range-menu-open #journal.prompt #latest-message { max-height: min(7em, 25dvh); }
@@ -1154,6 +1152,8 @@ button > .key-hint {
 #map-cell-actions.choosing-direction #map-action-footer > :not(#close-map-cell-actions) { display: none; }
 #target-actions button { min-width: 0; overflow-wrap: anywhere; }
 #target-actions { grid-auto-rows: minmax(44px, auto); }
+#aim-target-switch { grid-auto-rows: minmax(44px, auto); }
+#aim-target-switch button { font: 1.25rem/1 var(--mono); }
 #target-mode, #target-types { grid-column: 1 / -1; }
 #target-types { gap: 0; }
 #target-monster { border-radius: 0.375rem 0 0 0.375rem; }

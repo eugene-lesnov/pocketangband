@@ -120,6 +120,7 @@ const stopAction = document.querySelector("#stop-action");
 const exploreAction = document.querySelector("#explore-action");
 const nearest = document.querySelector("#nearest");
 const targetActions = document.querySelector("#target-actions");
+const aimTargetSwitch = document.querySelector("#aim-target-switch");
 const rangeActionsPanel = document.querySelector("#range-actions-panel");
 const rangeActionsFooter = document.querySelector("#range-actions-footer");
 const cancelTarget = document.querySelector("#cancel-target");
@@ -1268,7 +1269,6 @@ function positionRangeJournal() {
     const clearance = open ? Math.max(0, Math.ceil(mainView.getBoundingClientRect().bottom + 4 -
         rangeActionsPanel.getBoundingClientRect().top)) : 0;
     mainView.style.setProperty("--range-clearance", clearance + "px");
-    mainView.classList.toggle("raised-journal", clearance > 0);
     mainView.classList.toggle("range-health-room", clearance >= 56);
 }
 
@@ -1451,6 +1451,7 @@ function updateTargetControls(disabled, targetingWithPad) {
     const selecting = mode === "target";
     const attackTargeting = selecting && context.attack;
     setActions(targetActions, targetingWithPad && selecting, disabled);
+    setActions(aimTargetSwitch, targetingWithPad && aiming, disabled || context.targetCount < 1);
     setActions(confirmTarget, targetingWithPad && (selecting || !!context.current),
         disabled || (selecting && !context.canSelect));
     if (!confirmTarget.hidden) {
@@ -2495,7 +2496,7 @@ function sendInput(input) {
         context.actionMessages = undefined;
         context.exploreStop = undefined;
     }
-    if ((running || mode === "command" || !hud.hidden || mode === "rest" ||
+    if ((running || mode === "command" || mode === "rest" ||
         (mode === "menu" && !menu?.store && !menu?.birth && !context.outcome && !menu?.title)) &&
         ["key", "quick-action", "menu-row", "aim-cell", "target-cell", "map-cell", "map-action", "run-direction",
             "open-character"].includes(input.type)) {
@@ -2982,7 +2983,9 @@ mapLists.replaceChildren(...visibleListCommands.map(([key, announcement, , label
 for (const button of document.querySelectorAll(
     "#play-keys [data-key], #pad-actions [data-key], #range-actions-panel [data-key], #terminal-keys [data-key], " +
     "#birth-roll-actions [data-key], #name-fields [data-key], #text-fields [data-key], #reset-stats"
-)) setKeyHint(button);
+)) {
+    if (!aimTargetSwitch.contains(button)) setKeyHint(button);
+}
 for (const button of directionButtons) {
     const direction = mapDirections.findIndex((entry) => entry?.key === button.dataset.key);
     setKeyHint(button, String(direction));

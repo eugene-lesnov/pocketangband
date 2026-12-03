@@ -286,10 +286,10 @@ cmd_code web_set_direction_command(cmd_code code)
     return previous;
 }
 
-EM_JS(void, set_aim_options, (bool current, bool nearest, bool selecting, int x, int y,
-        const int *path, int length, const char *description), {
+EM_JS(void, set_aim_options, (bool current, bool nearest, bool selecting, int target_count,
+        int x, int y, const int *path, int length, const char *description), {
     Module['inputContext'] = { current: !!current, nearest: !!nearest, selecting: !!selecting,
-        target: current ? { x, y } : undefined,
+        targetCount: target_count, target: current ? { x, y } : undefined,
         aimPath: length ? HEAP32.slice(path >>> 2, (path >>> 2) + length) : undefined,
         targetDescription: UTF8ToString(description), prepared: Module['aimCommand'] };
 });
@@ -1537,7 +1537,10 @@ void web_set_aim_options(bool selecting, struct loc location)
         if (target_able(mon)) monster_desc(description, sizeof(description), mon, MDESC_IND_VIS);
         else coords_desc(description, sizeof(description), grid.y, grid.x);
     }
-    set_aim_options(current, has_aim_target(), selecting,
+    struct point_set *targets = target_get_monsters(TARGET_KILL, NULL, true);
+    int target_count = point_set_size(targets);
+    point_set_dispose(targets);
+    set_aim_options(current, has_aim_target(), selecting, target_count,
         origin_x + (grid.x - map->offset_x) * tile_width,
         origin_y + (grid.y - map->offset_y) * tile_height, path_cells, path_count, description);
 }
