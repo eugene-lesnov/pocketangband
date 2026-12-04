@@ -1366,8 +1366,7 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     heroActions.setAttribute("aria-expanded", String(playerMenu && !stairMenu));
     exploreAction.setAttribute("aria-expanded", String(stairMenu));
     stairMenuToggle.setAttribute("aria-expanded", String(stairMenu));
-    closeMapCellActions.hidden = playerMenu && !mapDirectionAction &&
-        (!stairMenu || !!mapActionButtons.querySelector("button"));
+    closeMapCellActions.hidden = playerMenu && !mapDirectionAction;
     mapActionFooter.hidden = stairMenu && closeMapCellActions.hidden;
     setActions(mapCellActions, inspectingCell, disabled);
     mapCellActions.classList.toggle("choosing-direction", !!mapDirectionAction);
@@ -2348,7 +2347,8 @@ function handleWorkerMessage({ data }) {
             else if (mode === "command" && wasChoosing) activeView.viewport.focus({ preventScroll: true });
             if (!mapCellActions.hidden) {
                 mapActionButtons.scrollTop = 0;
-                mapCellActions.querySelector("button:enabled:not([hidden])")?.focus({ preventScroll: true });
+                const item = mapCellActions.querySelector("button:enabled:not([hidden]), .stair-heading[tabindex]");
+                item?.focus({ preventScroll: true });
             }
             if (mode === "command" && world && !graphicsRestored) {
                 graphicsRestored = true;
@@ -2967,6 +2967,7 @@ function renderMapActions(state) {
         const heading = document.createElement("p");
         heading.className = "stair-heading";
         heading.textContent = routes.length ? "Walk to nearest" : "No known staircases to walk to.";
+        if (!routes.length) heading.tabIndex = -1;
         buttons.push(heading, ...routes);
     }
     mapCellActions.setAttribute("aria-label", stairMenuTrigger ? "Walk to nearest staircase" : here ? "Actions" : "Cell actions");
