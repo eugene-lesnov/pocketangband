@@ -1014,8 +1014,6 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     grid-template-rows: repeat(3, minmax(0, 1fr));
     gap: 0.25rem;
 }
-.action-preference { display: grid; gap: 0.35rem; padding: 0.5rem; }
-.action-preference select { min-height: 44px; font: inherit; }
 #map-action-buttons small { font-size: 0.75rem; }
 #movement-mode {
     display: grid;
@@ -1626,6 +1624,9 @@ main:not(.starting):has(:is(#birth-stats, #name-screen, #text-screen, #knowledge
 .options-menu .menu-rows .read-only { opacity: 1; color: var(--muted); }
 .options-menu .menu-rows [aria-pressed="true"] .price { color: var(--hp-color); }
 .options-menu .menu-rows [aria-pressed="false"] .price { color: var(--muted); }
+.menu-rows .map-tap-option { grid-template-columns: minmax(0, 1fr) auto; }
+.map-tap-option::after { content: "Off"; color: var(--muted); }
+.map-tap-option[aria-pressed="true"]::after { content: "On"; color: var(--hp-color); }
 button, #download-result {
     min-height: var(--button-min-height);
     padding: 0 0.2rem;
@@ -1675,10 +1676,6 @@ main.picker-expanded .controls, .choosing .controls:has(#stat-method-character:n
 .picker-expanded #picker-description { max-height: none; }
 #picker-list:not([hidden]) ~ #picker-description { max-height: 22dvh; }
 .picker-expanded #picker-list:not([hidden]) ~ #picker-description { max-height: 50%; }
-#actions-screen[aria-label="Touch settings"] button { grid-template-columns: minmax(0, 1fr) auto; }
-#actions-screen[aria-label="Touch settings"] button::after { content: "Off"; color: var(--muted); }
-#actions-screen[aria-label="Touch settings"] button[aria-pressed="true"]::after { content: "On"; color: var(--accent); }
-#actions-screen[aria-label="Touch settings"] small { margin-top: 0.375rem; line-height: 1.4; }
 :root:has(#message-dialog[open]) { overflow: hidden; }
 #message-dialog {
     position: fixed;
