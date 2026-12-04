@@ -880,14 +880,7 @@ main:not(.in-world) :is(.view:has(#journal:not([hidden])), .shop-view) #message-
 }
 #inspection-panel .view-bar { flex: none; }
 #inspection-panel .menu-screen { min-height: 0; }
-main:has(#inspection-panel:not([hidden])) .view > .view-bar { justify-content: end; }
-main:has(#inspection-panel:not([hidden])) > .view > .view-bar:has(#zoom[hidden]) { display: none; }
-main:has(#inspection-panel:not([hidden])) #view-title {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
-}
+main:has(#inspection-panel:not([hidden])) > .view > .view-bar { display: none; }
 #picker {
     display: flex;
     flex: 1 1 auto;

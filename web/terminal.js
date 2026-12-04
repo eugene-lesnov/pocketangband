@@ -1759,7 +1759,7 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     knowledgeSearchToggle.setAttribute("aria-expanded", String(!knowledgeSearch.hidden));
     knowledgeSearchToggle.setAttribute("aria-label", knowledgeSearch.hidden ? "Search Knowledge" : "Close search");
     if (choosing) {
-
+        zoom.hidden = true;
         unavailableScreen.hidden = true;
         controls.setAttribute("role", statMethod ? "region" : "dialog");
         if (statMethod) controls.removeAttribute("aria-modal");
@@ -1802,9 +1802,9 @@ function updateView(state = world, region = views.target.crop, returningToTarget
         monsterHealth.hidden = true;
     }
     viewTitle.textContent = getViewTitle({ character, outcome });
-    zoom.hidden = activeView.viewport.hidden || !!overview;
+    zoom.hidden = activeView.viewport.hidden || inspectingMap || !!overview;
     for (const control of [openMenu, openMapLists, mapKeyboardToggle]) {
-        control.hidden = zoom.hidden || inspectingMap;
+        control.hidden = zoom.hidden;
     }
     if (previous !== activeView) {
         if (activeView === views.target && !returningToTarget) {
@@ -1945,7 +1945,6 @@ function updateDetailsScreen() {
     visibleListScreen.hidden = !list || reading;
     monsterSort.hidden = visibleListScreen.hidden || sortByExp === undefined;
     inspectionPanel.hidden = visibleListScreen.hidden && listDetailsScreen.hidden;
-    main.classList.toggle("inspecting-item", mapDetail ? mapDetail.monsterName === undefined : !!readingEntry?.item);
     if (mapDetail) inspectionTitle.textContent = `${mapDetail.monsterName ?? prompt} · ${mapDetail.location}`;
     else if (!inspectionPanel.hidden) inspectionTitle.textContent = readingEntry?.title ?? prompt;
     if (reading) {
@@ -1959,7 +1958,7 @@ function updateDetailsScreen() {
     renderedList = list;
     const tiles = graphicsModes.get(context.graphicsMode);
     const colors = textColors(context.palette);
-    visibleListScreen.replaceChildren(...list.map(({ text, location, symbol, symbolAttr, color, cell, object }, index) => {
+    visibleListScreen.replaceChildren(...list.map(({ text, location, symbol, symbolAttr, color, cell }, index) => {
         if (location === undefined) {
             const heading = document.createElement("p");
             heading.className = "visible-list-heading";
@@ -1977,7 +1976,7 @@ function updateDetailsScreen() {
         detailsButton.className = "visible-list-details";
         detailsButton.textContent = "Details";
         detailsButton.setAttribute("aria-label", `Details: ${title}`);
-        const selection = { cell, title, index, item: !!object, mapButton: cell ? entry : undefined, detailsButton };
+        const selection = { cell, title, index, mapButton: cell ? entry : undefined, detailsButton };
         if (cell) {
             entry.type = "button";
             entry.setAttribute("aria-label", `Show on map: ${title}`);
