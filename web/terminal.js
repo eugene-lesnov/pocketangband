@@ -1725,7 +1725,7 @@ function renderJournal() {
     else if (reason && !entries.includes(reason)) entries = [reason, ...entries];
     const notice = main.classList.contains("in-world") && Boolean(reason || entries.at(-1)?.notice);
     journal.classList.toggle("notice", notice);
-    latestMessage.classList.remove("combat-preview");
+    latestMessage.classList.remove("paired-preview");
     if (journalPrompt || !entries.length) {
         showEarlierMessages(0);
         if (latestMessage.childElementCount || latestMessage.textContent !== journalPrompt) {
@@ -1744,7 +1744,7 @@ function renderJournal() {
     }
     latestMessage.replaceChildren(...preview.map(entry => journalEntry(entry === reason ?
         { ...entry, notice: true } : entry)));
-    latestMessage.classList.toggle("combat-preview", !!pinned?.attack && preview.length > 1);
+    latestMessage.classList.toggle("paired-preview", !!pinned && !reason && preview.length > 1);
     const pinnedRow = pinned && latestMessage.children[preview.indexOf(pinned)];
     showEarlierMessages(hidden);
     while (latestMessage.childElementCount > 1 && latestMessage.scrollHeight > latestMessage.clientHeight) {
