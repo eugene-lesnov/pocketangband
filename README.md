@@ -6,7 +6,7 @@ PocketAngband’s ideas were inspired by [PocketZot](https://github.com/pocketzo
 
 <p>
   <a href="screenshots/hello.png"><img src="screenshots/hello.png" width="280" alt="PocketAngband welcome screen in the dark Atlas theme"></a>
-  <a href="screenshots/ascii.png"><img src="screenshots/ascii.png" width="280" alt="Elenor, a level 50 mage with all 30 spells learned, fights Sauron and his servants at 4,950 feet in ASCII mode, with dark Atlas below the diagonal and light Atlas above"></a>
+  <a href="screenshots/ascii.png"><img src="screenshots/ascii.png" width="280" alt="Elenor, a level 50 mage with all 30 spells learned, fights Sauron as he summons ringwraiths at 4,950 feet in ASCII mode. A diagonal divides the dark and light Atlas themes."></a>
 </p>
 
 ## Play on GitHub Pages
