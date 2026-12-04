@@ -25,6 +25,7 @@
 #include "object.h"
 #include "player.h"
 #include "player-calcs.h"
+#include "player-path.h"
 #include "player-properties.h"
 #include "player-spell.h"
 #include "player-timed.h"
@@ -1790,8 +1791,10 @@ EM_JS(void, set_map_cell, (int x, int y, const char *description, bool here, boo
     Module['inputContext'] = { mapCell };
 });
 
-EM_JS(void, set_map_route_available, (bool available), {
-    Module['inputContext'].mapCell.canRoute = !!available;
+EM_JS(void, enable_map_route, (bool mouse), {
+    const cell = Module['inputContext'].mapCell;
+    cell.canRoute = true;
+    cell.description = (mouse ? "Click" : "Tap") + " again to walk here. " + cell.description;
 });
 
 EM_JS(void, add_map_action, (int x, int y, int direction, int code, const char *label, int key,
@@ -1892,9 +1895,8 @@ bool web_map_cell(int x, int y, int gesture)
     struct loc grid = web_map_grid(x, y);
     if (!square_in_bounds(cave, grid)) return false;
     bool here = loc_eq(grid, player->grid);
-    bool inspect = gesture == WEB_MAP_INSPECT ||
-        ((gesture == WEB_MAP_MOUSE_TAP || gesture == WEB_MAP_MOUSE_REPEAT) &&
-            !OPT(player, mouse_movement));
+    bool mouse = gesture == WEB_MAP_MOUSE_TAP || gesture == WEB_MAP_MOUSE_REPEAT;
+    bool inspect = gesture == WEB_MAP_INSPECT || (mouse && !OPT(player, mouse_movement));
     bool direct_move = !inspect && gesture != WEB_MAP_HOLD;
     bool repeat = gesture == WEB_MAP_REPEAT || gesture == WEB_MAP_MOUSE_REPEAT;
     bool adjacent = map_cell_adjacent(grid);
@@ -1919,10 +1921,15 @@ bool web_map_cell(int x, int y, int gesture)
     struct map_action_cell nearby[DIR_NE + 1] = { 0 };
     unsigned actions = map_actions(grid, mon, objects, count, gesture != WEB_MAP_HOLD, nearby);
     bool menu = gesture == WEB_MAP_HOLD || here || (actions && (adjacent || mon));
-    if (!menu && direct_move && repeat && square_in_bounds_fully(cave, grid))
-        return queue_map_command(adjacent ? CMD_WALK : CMD_PATHFIND, grid);
+    bool can_move = direct_move && !menu && square_in_bounds_fully(cave, grid);
+    if (can_move && repeat) return queue_map_command(adjacent ? CMD_WALK : CMD_PATHFIND, grid);
     describe_map_cell(x, y, grid, menu, actions, mon, objects, count, nearby);
-    set_map_route_available(direct_move && !menu && square_in_bounds_fully(cave, grid));
+    if (can_move) {
+        bool reachable = adjacent ?
+            !square_isknown(known, grid) || square_ispassable(known, grid) || square_iscloseddoor(known, grid) :
+            !player->timed[TMD_CONFUSED] && find_path(player, player->grid, grid, NULL) > 0;
+        if (reachable) enable_map_route(mouse);
+    }
     return false;
 }
 
