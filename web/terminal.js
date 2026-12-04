@@ -1487,8 +1487,11 @@ function updateTargetControls(disabled, targetingWithPad) {
         updateKeyButton(confirmTarget, label, key);
     }
     setActions(nearest, targetingWithPad && aiming, disabled || !context.nearest);
-    if (aiming) nearest.setAttribute("aria-label",
-        `${context.verb === "Use" ? "Use on" : context.verb + " at"} nearest target`);
+    if (aiming) {
+        const label = `${context.verb === "Use" ? "Use on" : context.verb + " at"} nearest`;
+        updateKeyButton(nearest, label);
+        nearest.setAttribute("aria-label", `${label} target`);
+    }
     previousTarget.hidden = nextTarget.hidden = !selecting || context.freeAim || context.targetCount < 2;
     targetMode.hidden = attackTargeting;
     targetTypes.hidden = !attackTargeting;
