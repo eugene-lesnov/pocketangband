@@ -1731,10 +1731,10 @@ index ec19a5b..601c20e 100644
  			switch (ke.key.code) {
 
 diff --git a/src/ui-input.h b/src/ui-input.h
-index 956ef26..cce3452 100644
+index 956ef26..1d964b4 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
-@@ -24,6 +24,159 @@
+@@ -24,6 +24,160 @@
  #include "ui-event.h"
  #include "ui-term.h"
  
@@ -1878,6 +1878,7 @@ index 956ef26..cce3452 100644
 +void web_set_row_group(const char *name, bool collapsible);
 +void web_set_row_symbol(int attr, wchar_t symbol);
 +void web_request_store(void);
++void web_mark_checkpoint_dirty(void);
 +void web_open_pending_store(void);
 +void web_enter_store_menu(void);
 +void web_leave_store_menu(void);
@@ -1894,7 +1895,7 @@ index 956ef26..cce3452 100644
  /**
   * Holds a generic command.  If hook is not NULL, that function
   * will be called.  Otherwise, if cmd is not CMD_NULL, that command
-@@ -67,6 +220,10 @@ struct command_list
+@@ -67,6 +221,10 @@ struct command_list
  	int keymap;
  };
  
@@ -1905,7 +1906,7 @@ index 956ef26..cce3452 100644
  #define SCAN_INSTANT ((uint32_t) -1)
  #define SCAN_OFF 0
  
-@@ -92,6 +249,7 @@ ui_event inkey_m(void);
+@@ -92,6 +250,7 @@ ui_event inkey_m(void);
  void display_message(game_event_type unused, game_event_data *data, void *user);
  void bell_message(game_event_type unused, game_event_data *data, void *user);
  void message_flush(game_event_type unused, game_event_data *data, void *user);
@@ -1913,7 +1914,7 @@ index 956ef26..cce3452 100644
  void clear_from(int row);
  bool askfor_aux_keypress(char *buf, size_t buflen, size_t *curs, size_t *len,
  						 struct keypress keypress, bool firsttime);
-@@ -102,6 +260,7 @@ bool askfor_aux_ext(char *buf, size_t len,
+@@ -102,6 +261,7 @@ bool askfor_aux_ext(char *buf, size_t len,
  	bool (*keypress_h)(char *, size_t, size_t *, size_t *, struct keypress, bool),
  	int (*mouse_h)(char *, size_t, size_t *, size_t *, struct mouseclick, bool));
  bool get_character_name(char *buf, size_t buflen);
@@ -8909,7 +8910,7 @@ index 97af14d..4879e5e 100644
  	effect_do(effect, source_object(obj), NULL, &ident, was_aware, dir, 0, 0, NULL);
  	curse->obj->known->effect = curse->obj->effect;
 diff --git a/src/player-attack.c b/src/player-attack.c
-index 85f161f..a4c6ea1 100644
+index 85f161f..4748ce2 100644
 --- a/src/player-attack.c
 +++ b/src/player-attack.c
 @@ -44,6 +44,9 @@
@@ -8972,13 +8973,14 @@ index 85f161f..a4c6ea1 100644
  	disturb(p);
  
  	/* Initialize the energy used */
-@@ -1008,7 +1026,12 @@ void py_attack(struct player *p, struct loc grid)
+@@ -1008,7 +1026,13 @@ void py_attack(struct player *p, struct loc grid)
  	 * and not too pathetic */
  	if (player_has(p, PF_SHIELD_BASH) && monster_is_visible(mon)) {
  		/* Monster may die */
 -		if (attempt_shield_bash(p, mon, &fear)) return;
 +		if (attempt_shield_bash(p, mon, &fear)) {
 +#ifdef __EMSCRIPTEN__
++			web_mark_checkpoint_dirty();
 +			if (capture) web_capture_explore_stop(false);
 +#endif
 +			return;
@@ -8986,7 +8988,7 @@ index 85f161f..a4c6ea1 100644
  	}
  
  	/* Attack until the next attack would exceed energy available or
-@@ -1018,6 +1041,9 @@ void py_attack(struct player *p, struct loc grid)
+@@ -1018,6 +1042,9 @@ void py_attack(struct player *p, struct loc grid)
  		slain = py_attack_real(p, grid, &fear);
  		p->upkeep->energy_use += blow_energy;
  	}
@@ -8996,7 +8998,9 @@ index 85f161f..a4c6ea1 100644
  
  	/* Hack - delay fear messages */
  	if (fear && monster_is_visible(mon)) {
-@@ -1442,4 +1468,7 @@ void do_cmd_fire_at_nearest(void) {
+@@ -1440,7 +1467,10 @@ void do_cmd_fire_at_nearest(void) {
+ 	if (!target_set_closest((TARGET_KILL | TARGET_QUIET), NULL)) return;
+ 
  	/* Fire! */
 -	cmdq_push(CMD_FIRE);
 +	if (cmdq_push(CMD_FIRE)) return;
@@ -9005,6 +9009,7 @@ index 85f161f..a4c6ea1 100644
 +#endif
  	cmd_set_arg_item(cmdq_peek(), "item", ammo);
  	cmd_set_arg_target(cmdq_peek(), "target", dir);
+ }
 diff --git a/src/player-timed.c b/src/player-timed.c
 index 2f535ed..867700a 100644
 --- a/src/player-timed.c
