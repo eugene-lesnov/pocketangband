@@ -64,6 +64,7 @@ struct web_text_entry {
 static const struct web_text_entry *text_entry;
 static const char *cast_warning;
 static cmd_code direction_command;
+static struct command *aim_command;
 static bool pace_map_route;
 static bool background_save;
 static bool store_changed;
@@ -303,6 +304,7 @@ void web_set_aim_command(struct command *cmd)
     char name[192];
     int mana = -1, index;
     struct object *obj;
+    aim_command = cmd;
     if (!cmd) {
         set_aim_command(NULL, -1);
         return;
@@ -317,6 +319,11 @@ void web_set_aim_command(struct command *cmd)
         my_strcpy(name, cmd_verb(cmd->code), sizeof(name));
     }
     set_aim_command(name, mana);
+}
+
+void web_mark_nearest_fire(void)
+{
+    if (aim_command && aim_command->code == CMD_FIRE) aim_command->fire_at_nearest = true;
 }
 
 struct web_store_trade {
