@@ -742,7 +742,7 @@ diff --git a/src/player-birth.c b/src/player-birth.c
  
  			if (update_display) {
 diff --git a/src/ui-birth.c b/src/ui-birth.c
-index 375413f..90c957c 100644
+index 375413f..4e11092 100644
 --- a/src/ui-birth.c
 +++ b/src/ui-birth.c
 @@ -120,6 +120,10 @@ static enum birth_stage textui_birth_quickstart(void)
@@ -1007,9 +1007,12 @@ index 375413f..90c957c 100644
  
  	/* Quit, go back, change history, or accept */
  	if (ke.code == KTRL('X')) {
-@@ -1566,16 +1737,20 @@ static enum birth_stage get_history_command(void)
+@@ -1564,18 +1735,28 @@ static enum birth_stage get_history_command(void)
+  * ------------------------------------------------------------------------
+  * Final confirmation of character.
   * ------------------------------------------------------------------------ */
- static enum birth_stage get_confirm_command(void)
+-static enum birth_stage get_confirm_command(void)
++static enum birth_stage get_confirm_command(bool random_character)
  {
 -	const char *prompt = "['ESC' to step back, 'S' to start over, or any other key to continue]";
  	struct keypress ke;
@@ -1019,10 +1022,16 @@ index 375413f..90c957c 100644
 -	/* Prompt for it */
 +#ifdef __EMSCRIPTEN__
 +	enum web_input_mode previous = web_set_input_mode(WEB_INPUT_BIRTH_REVIEW);
++	web_set_birth_review(random_character);
 +	web_character_sheet(true);
 +	ke = inkey();
 +	web_set_input_mode(previous);
++	if (random_character && (ke.code == 'r' || ke.code == 'R')) {
++		web_request_random_character();
++		return BIRTH_RESET;
++	}
 +#else
++	(void)random_character;
 +	const char *prompt = "['ESC' to step back, 'S' to start over, or any other key to continue]";
  	prt(prompt, Term->hgt - 1, Term->wid / 2 - strlen(prompt) / 2);
 -
@@ -1032,7 +1041,7 @@ index 375413f..90c957c 100644
  	
  	/* Start over */
  	if (ke.code == 'S' || ke.code == 's') {
-@@ -1633,6 +1808,16 @@ int textui_do_birth(void)
+@@ -1633,6 +1814,16 @@ int textui_do_birth(void)
  			case BIRTH_RESET:
  			{
  				cmdq_push(CMD_BIRTH_RESET);
@@ -1049,7 +1058,7 @@ index 375413f..90c957c 100644
  
  				roller = BIRTH_RESET;
  				
-@@ -1676,8 +1861,13 @@ int textui_do_birth(void)
+@@ -1676,8 +1867,13 @@ int textui_do_birth(void)
  
  				next = menu_question(current_stage, menu, command);
  
@@ -1064,7 +1073,7 @@ index 375413f..90c957c 100644
  
  				/* Make sure the character gets reset before quickstarting */
  				if (next == BIRTH_QUICKSTART) 
-@@ -1739,8 +1929,13 @@ int textui_do_birth(void)
+@@ -1739,8 +1935,13 @@ int textui_do_birth(void)
  					display_player(0);
  
  				next = get_history_command();
@@ -1079,9 +1088,10 @@ index 375413f..90c957c 100644
  
  				break;
  			}
-@@ -1753,6 +1948,13 @@ int textui_do_birth(void)
- 				next = get_confirm_command();
+@@ -1753,6 +1954,13 @@ int textui_do_birth(void)
+-				next = get_confirm_command();
 -				if (next == BIRTH_BACK)
++				next = get_confirm_command(prev == BIRTH_RESET);
 +				if (next == BIRTH_BACK) {
  					next = BIRTH_HISTORY_CHOICE;
 +#ifdef __EMSCRIPTEN__
@@ -1718,10 +1728,10 @@ index ec19a5b..601c20e 100644
  			switch (ke.key.code) {
 
 diff --git a/src/ui-input.h b/src/ui-input.h
-index 956ef26..69196e9 100644
+index 956ef26..0ca9066 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
-@@ -24,6 +24,153 @@
+@@ -24,6 +24,154 @@
  #include "ui-event.h"
  #include "ui-term.h"
  
@@ -1796,6 +1806,7 @@ index 956ef26..69196e9 100644
 +struct keypress web_show_details(struct textblock *tb, const char *header, int browse_key);
 +void web_set_overview(int width, int height);
 +void web_set_history(const char *text);
++void web_set_birth_review(bool random_character);
 +void web_show_help(bool roguelike);
 +void web_show_splash(bool startup);
 +void web_cancel_birth(void);
@@ -1875,7 +1886,7 @@ index 956ef26..69196e9 100644
  /**
   * Holds a generic command.  If hook is not NULL, that function
   * will be called.  Otherwise, if cmd is not CMD_NULL, that command
-@@ -67,6 +214,10 @@ struct command_list
+@@ -67,6 +215,10 @@ struct command_list
  	int keymap;
  };
  
@@ -1886,7 +1897,7 @@ index 956ef26..69196e9 100644
  #define SCAN_INSTANT ((uint32_t) -1)
  #define SCAN_OFF 0
  
-@@ -92,6 +243,7 @@ ui_event inkey_m(void);
+@@ -92,6 +244,7 @@ ui_event inkey_m(void);
  void display_message(game_event_type unused, game_event_data *data, void *user);
  void bell_message(game_event_type unused, game_event_data *data, void *user);
  void message_flush(game_event_type unused, game_event_data *data, void *user);
@@ -1894,7 +1905,7 @@ index 956ef26..69196e9 100644
  void clear_from(int row);
  bool askfor_aux_keypress(char *buf, size_t buflen, size_t *curs, size_t *len,
  						 struct keypress keypress, bool firsttime);
-@@ -102,6 +254,7 @@ bool askfor_aux_ext(char *buf, size_t len,
+@@ -102,6 +255,7 @@ bool askfor_aux_ext(char *buf, size_t len,
  	bool (*keypress_h)(char *, size_t, size_t *, size_t *, struct keypress, bool),
  	int (*mouse_h)(char *, size_t, size_t *, size_t *, struct mouseclick, bool));
  bool get_character_name(char *buf, size_t buflen);

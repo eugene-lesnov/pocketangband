@@ -61,6 +61,7 @@ const characterSummary = document.querySelector("#character-summary");
 const characterAttributes = document.querySelector("#character-attributes");
 const birthStatBreakdown = document.querySelector("#birth-stat-breakdown");
 const birthStartOver = document.querySelector("#birth-start-over");
+const birthReroll = document.querySelector("#birth-reroll");
 const characterConditions = document.querySelector("#character-conditions");
 const characterCombat = document.querySelector("#character-combat");
 const characterDefenses = document.querySelector("#character-defenses");
@@ -1436,12 +1437,18 @@ function updateBirthControls(disabled) {
     const stats = mode === "birth-stats" || rolling;
     const history = mode === "history";
     const reviewing = mode === "birth-review";
+    const canReroll = reviewing && !!context.rerollCharacter;
     const editingHistory = stats && !birthHistoryEditor.hidden;
     terminalKeys.classList.toggle("birth-choice-controls", !!menu?.birth);
     terminalKeys.classList.toggle("birth-stat-controls", stats);
     terminalKeys.classList.toggle("birth-confirmation-controls", history || reviewing);
     editHistory.hidden = !history;
     birthStartOver.hidden = !reviewing;
+    if (birthReroll.hidden === canReroll) {
+        if (canReroll) birthReroll.after(cancelKey);
+        else terminalKeys.prepend(cancelKey);
+        birthReroll.hidden = !canReroll;
+    }
     birthStatRows.disabled = resetStats.disabled = birthNameFields.disabled = disabled || editingHistory;
     setActions(birthRollActions, rolling, disabled || editingHistory);
     birthHistoryEdit.disabled = disabled || editingHistory;
@@ -4180,7 +4187,8 @@ document.addEventListener("keydown", (event) => {
     }
     if ((mode === "results-list" || mode === "results-file") && event.key !== "Escape" &&
         event.key !== context.resultsList?.action?.key) return;
-    if (mode === "birth-review" && !["Enter", "Escape", "s", "S"].includes(event.key)) return;
+    if (mode === "birth-review" && !["Enter", "Escape", "s", "S"].includes(event.key) &&
+        (!context.rerollCharacter || !["r", "R"].includes(event.key))) return;
     if (mode === "character" && event.key === "c" && !characterNameEdit.hidden) {
         event.preventDefault();
         if (!event.repeat) editCharacterName(true);
