@@ -783,6 +783,7 @@ dt { color: var(--muted); }
     -webkit-line-clamp: var(--journal-lines);
     overflow: hidden;
 }
+#latest-message.combat-preview .journal-text { -webkit-line-clamp: 1; }
 .journal-repeat { flex: none; margin-inline-start: 0.5rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 #journal.prompt #latest-message { overflow: auto; overscroll-behavior: contain; }
 .shop-view {

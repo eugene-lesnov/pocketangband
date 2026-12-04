@@ -1718,6 +1718,7 @@ function renderJournal() {
     else if (reason && !entries.includes(reason)) entries = [reason, ...entries];
     const notice = main.classList.contains("in-world") && Boolean(reason || entries.at(-1)?.notice);
     journal.classList.toggle("notice", notice);
+    latestMessage.classList.remove("combat-preview");
     if (journalPrompt || !entries.length) {
         showEarlierMessages(0);
         if (latestMessage.childElementCount || latestMessage.textContent !== journalPrompt) {
@@ -1728,14 +1729,20 @@ function renderJournal() {
     const lines = Number(getComputedStyle(journal).getPropertyValue("--journal-lines"));
     let hidden = Math.max(0, entries.length - (notice && !reason ? 1 : lines));
     const preview = entries.slice(hidden);
-    if (reason && !preview.includes(reason)) preview[0] = reason;
+    let pinned = reason || (!notice && (entries.findLast(entry => entry.recovery) ||
+        entries.findLast(entry => entry.attack)));
+    if (pinned && !preview.includes(pinned)) {
+        if (!reason && preview[0].incomingHit) pinned = preview[0];
+        else preview[0] = pinned;
+    }
     latestMessage.replaceChildren(...preview.map(entry => journalEntry(entry === reason ?
         { ...entry, notice: true } : entry)));
-    const reasonRow = reason && latestMessage.children[preview.indexOf(reason)];
+    latestMessage.classList.toggle("combat-preview", !!pinned?.attack && preview.length > 1);
+    const pinnedRow = pinned && latestMessage.children[preview.indexOf(pinned)];
     showEarlierMessages(hidden);
     while (latestMessage.childElementCount > 1 && latestMessage.scrollHeight > latestMessage.clientHeight) {
         const first = latestMessage.firstElementChild;
-        const overflow = first === reasonRow ? first.nextElementSibling : first;
+        const overflow = first === pinnedRow ? first.nextElementSibling : first;
         overflow.remove();
         showEarlierMessages(++hidden);
     }

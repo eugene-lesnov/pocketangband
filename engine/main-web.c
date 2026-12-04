@@ -250,12 +250,17 @@ void web_mark_explore_stop_message(void)
     }
 }
 
-EM_JS(void, append_action_message, (const char *message, int type, const char *color, bool notice), {
+EM_JS(void, web_mark_incoming_hit, (void), {
+    const message = Module['actionMessages'].at(-1);
+    if (message) message.incomingHit = true;
+});
+
+EM_JS(void, append_action_message, (const char *message, int type, const char *color, bool notice, bool recovery, bool attack), {
     const entries = Module['actionMessages'];
     const text = UTF8ToString(message);
     const previous = entries.at(-1);
     if (previous?.text === text && previous.type === type) previous.count++;
-    else entries.push({ text, type, count: 1, color: UTF8ToString(color), notice: !!notice });
+    else entries.push({ text, type, count: 1, color: UTF8ToString(color), notice: !!notice, recovery: !!recovery, attack: !!attack });
 });
 
 bool web_capture_action_message(const char *message, int type)
@@ -265,7 +270,10 @@ bool web_capture_action_message(const char *message, int type)
     web_clear_displayed_messages();
     char color[8];
     web_text_color(color, sizeof(color), message_type_color(type));
-    append_action_message(message, type, color, type == MSG_NOTICE);
+    bool attack = type == MSG_HIT || type == MSG_MISS || type == MSG_SHOOT_HIT ||
+        (type >= MSG_HIT_GOOD && type <= MSG_HIT_HI_SUPERB) ||
+        type == MSG_KILL || type == MSG_KILL_UNIQUE || type == MSG_KILL_KING;
+    append_action_message(message, type, color, type == MSG_NOTICE, type == MSG_RECOVER, attack);
     action_messages_pending = true;
     if (capture_next_explore_stop_message) web_mark_explore_stop_message();
     return true;

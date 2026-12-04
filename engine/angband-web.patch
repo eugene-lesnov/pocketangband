@@ -1734,7 +1734,7 @@ diff --git a/src/ui-input.h b/src/ui-input.h
 index 956ef26..04de260 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
-@@ -24,6 +24,158 @@
+@@ -24,6 +24,159 @@
  #include "ui-event.h"
  #include "ui-term.h"
  
@@ -1771,6 +1771,7 @@ index 956ef26..04de260 100644
 +void web_explore_stopped(void);
 +void web_mark_next_explore_stop_message(void);
 +void web_mark_explore_stop_message(void);
++void web_mark_incoming_hit(void);
 +void web_add_journal_message(const char *message);
 +bool web_confirm_cast(const char *warning, const char *prompt);
 +cmd_code web_set_direction_command(cmd_code code);
@@ -1893,7 +1894,7 @@ index 956ef26..04de260 100644
  /**
   * Holds a generic command.  If hook is not NULL, that function
   * will be called.  Otherwise, if cmd is not CMD_NULL, that command
-@@ -67,6 +219,10 @@ struct command_list
+@@ -67,6 +220,10 @@ struct command_list
  	int keymap;
  };
  
@@ -1904,7 +1905,7 @@ index 956ef26..04de260 100644
  #define SCAN_INSTANT ((uint32_t) -1)
  #define SCAN_OFF 0
  
-@@ -92,6 +248,7 @@ ui_event inkey_m(void);
+@@ -92,6 +249,7 @@ ui_event inkey_m(void);
  void display_message(game_event_type unused, game_event_data *data, void *user);
  void bell_message(game_event_type unused, game_event_data *data, void *user);
  void message_flush(game_event_type unused, game_event_data *data, void *user);
@@ -1912,7 +1913,7 @@ index 956ef26..04de260 100644
  void clear_from(int row);
  bool askfor_aux_keypress(char *buf, size_t buflen, size_t *curs, size_t *len,
  						 struct keypress keypress, bool firsttime);
-@@ -102,6 +259,7 @@ bool askfor_aux_ext(char *buf, size_t len,
+@@ -102,6 +260,7 @@ bool askfor_aux_ext(char *buf, size_t len,
  	bool (*keypress_h)(char *, size_t, size_t *, size_t *, struct keypress, bool),
  	int (*mouse_h)(char *, size_t, size_t *, size_t *, struct mouseclick, bool));
  bool get_character_name(char *buf, size_t buflen);
@@ -8780,7 +8781,7 @@ index 61340d3..89b245a 100644
  
  /**
   * ------------------------------------------------------------------------
-@@ -211,7 +214,12 @@ static void display_blow_message_vs_player(const struct blow_method *method,
+@@ -211,7 +214,13 @@ static void display_blow_message_vs_player(const struct blow_method *method,
  		string_free(act);
  	} else if (damage > 0 && OPT(p, show_damage)) {
  		msgt(method->msgt, "You take %d damage.", damage);
@@ -8788,6 +8789,7 @@ index 61340d3..89b245a 100644
 +		return;
  	}
 +#ifdef __EMSCRIPTEN__
++	if (damage > 0 && web_has_pending_messages()) web_mark_incoming_hit();
 +	web_mark_explore_stop_message();
 +#endif
  }
