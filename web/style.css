@@ -132,7 +132,8 @@ body { margin: 0; }
 main {
     --range-menu-width: min(13.25rem, 50vw);
     --pad-key-size: clamp(44px, 13vw, 52px);
-    --pad-height: calc(3 * var(--pad-key-size) + 0.5rem);
+    --pad-row-height: max(var(--pad-key-size), 3rem);
+    --pad-height: calc(3 * var(--pad-row-height) + 0.5rem);
     --hud-summary-font: 0.8125rem;
     --hud-summary-height: max(44px, calc(2.6 * var(--hud-summary-font) + 7px));
     --hud-vitals-height: max(44px, calc(1.9rem + 13px));
@@ -880,7 +881,7 @@ main:not(.in-world) :is(.view:has(#journal:not([hidden])), .shop-view) #message-
 #inspection-panel .view-bar { flex: none; }
 #inspection-panel .menu-screen { min-height: 0; }
 main:has(#inspection-panel:not([hidden])) .view > .view-bar { justify-content: end; }
-main.inspecting-item > .view > .view-bar { display: none; }
+main:has(#inspection-panel:not([hidden])) > .view > .view-bar:has(#zoom[hidden]) { display: none; }
 main:has(#inspection-panel:not([hidden])) #view-title {
     position: absolute;
     width: 1px;
@@ -967,7 +968,6 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .direction-pad {
     grid-area: pad;
     grid-template-columns: repeat(3, var(--pad-key-size));
-    grid-template-rows: repeat(3, var(--pad-key-size));
 }
 .direction-pad button { padding: 0; font: 1.25rem/1 var(--mono); }
 .direction-pad.run-direction button:enabled { border-color: var(--accent); }
@@ -984,8 +984,8 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 #stop-action { border-color: var(--accent); background: var(--pressed); }
 .game-controls-row:has(#direction-pad:not([hidden])) #pad-actions { grid-area: actions; }
 #pad-actions:not(:has(> button:not([hidden]))) { display: none; }
-#play-keys, .game-controls-row:has(#direction-pad:not([hidden])) #pad-actions {
-    grid-template-rows: repeat(3, var(--pad-key-size));
+.direction-pad, #play-keys, .game-controls-row:has(#direction-pad:not([hidden])) #pad-actions {
+    grid-template-rows: repeat(3, var(--pad-row-height));
 }
 #quick-actions {
     grid-row: 1 / 3;
@@ -1047,14 +1047,12 @@ button > .key-hint {
     font: 0.75rem/1 var(--mono);
     white-space: nowrap;
 }
-#pad-actions button:has(> .key-hint) { line-height: 1.05; padding-block-end: 2px; }
-#pad-actions #repeat-action:has(#repeat-command:not([hidden])) {
-    grid-template-rows: repeat(3, max-content);
-    align-content: center;
-    padding-block: 0;
+#pad-actions > button:has(> .key-hint) {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+    line-height: 1.05;
 }
 #repeat-command {
-    min-width: 0;
+    display: block;
     overflow: hidden;
     color: var(--muted);
     font: 0.6875rem/1.1 var(--mono);
