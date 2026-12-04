@@ -1156,7 +1156,6 @@ button > .key-hint {
 #map-action-footer { display: flex; flex: none; flex-wrap: wrap; gap: 0.25rem; }
 #map-action-footer > button { display: flex; flex: 1 1 5rem; min-width: 0; align-items: center; justify-content: center; gap: 0.5rem; padding: 0 0.25rem; }
 #map-action-footer .key-hint { margin: 0; }
-#map-action-footer > [data-key] { border-color: var(--accent-border); }
 #close-map-cell-actions { background: var(--panel); }
 #map-action-direction { padding: 0.375rem 0.5rem; color: var(--accent); font-size: 0.875rem; }
 #map-cell-actions.choosing-direction #map-action-footer > :not(#close-map-cell-actions) { display: none; }
