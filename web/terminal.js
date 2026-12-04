@@ -2347,7 +2347,7 @@ function handleWorkerMessage({ data }) {
             else if (mode === "command" && wasChoosing) activeView.viewport.focus({ preventScroll: true });
             if (!mapCellActions.hidden) {
                 mapActionButtons.scrollTop = 0;
-                const item = mapCellActions.querySelector("button:enabled:not([hidden]), .stair-heading[tabindex]");
+                const item = mapCellActions.querySelector("button:enabled:not([hidden]), .stair-empty");
                 item?.focus({ preventScroll: true });
             }
             if (mode === "command" && world && !graphicsRestored) {
@@ -2932,9 +2932,8 @@ function makeCombatButtons({ quickActions, roguelike }) {
     });
 }
 
-function stairRouteForKey(actions, key) {
-    if (!stairMenuTrigger && actions.some(action => !action.stairRoute && action.key === key)) return;
-    return actions.find(action => action.stairRoute && action.key === key);
+function inMapActionMenu(action) {
+    return !!action.stairRoute === !!stairMenuTrigger;
 }
 
 function renderMapActions(state) {
@@ -2943,38 +2942,30 @@ function renderMapActions(state) {
     const footer = [closeMapCellActions];
     if (here && !stairMenuTrigger && state?.quickActions && !state.quickActions.commanding)
         footer.push(...makeCombatButtons(state));
-    const routes = [];
-    for (const { code, label, key, keySequence, targets, detail, stairRoute } of [...actions].sort((a, b) => a.code - b.code)) {
-        if (stairMenuTrigger && !stairRoute) continue;
+    const menuActions = actions.filter(inMapActionMenu).sort((a, b) => a.code - b.code);
+    for (const { code, label, key, keySequence, targets, detail, stairRoute } of menuActions) {
         const direction = targets?.length === 1 ? mapDirections[targets[0].direction] : undefined;
         const button = makeInput("map-action", code, direction?.arrow ? `${label} ${direction.arrow}` : label);
         if (direction) button.setAttribute("aria-label", `${label}, ${direction.name}`);
-        if (keySequence || (key && (!stairRoute || stairRouteForKey(actions, key))))
-            setKeyHint(button, keySequence ?? keyFromCode(key));
+        if (keySequence || key) setKeyHint(button, keySequence ?? keyFromCode(key));
         if (detail) {
             const hint = document.createElement("small");
             hint.textContent = detail;
             button.append(hint);
             button.setAttribute("aria-description", detail);
         }
-        if (stairRoute) {
-            button.setAttribute("aria-label", `Walk to nearest ${label.toLowerCase()}`);
-            routes.push(button);
-        } else if (here && key === keyCode(restCommand[0])) footer.push(button);
+        if (stairRoute) button.setAttribute("aria-label", `Walk to the nearest ${label.toLowerCase()}`);
+        if (here && key === keyCode(restCommand[0])) footer.push(button);
         else buttons.push(button);
     }
-    if (routes.length || stairMenuTrigger) {
-        const heading = document.createElement("p");
-        heading.className = "stair-heading";
-        if (routes.length) {
-            heading.textContent = "Walk to nearest";
-        } else {
-            heading.textContent = onStairs ? "No other known staircases." : "No known staircases to walk to.";
-            heading.tabIndex = -1;
-        }
-        buttons.push(heading, ...routes);
+    if (stairMenuTrigger && !buttons.length) {
+        const message = document.createElement("p");
+        message.className = "stair-empty";
+        message.textContent = onStairs ? "No other known staircases." : "No known staircases to walk to.";
+        message.tabIndex = -1;
+        buttons.push(message);
     }
-    mapCellActions.setAttribute("aria-label", stairMenuTrigger ? "Walk to nearest staircase" : here ? "Actions" : "Cell actions");
+    mapCellActions.setAttribute("aria-label", stairMenuTrigger ? "Staircase routes" : here ? "Actions" : "Cell actions");
     mapActionButtons.replaceChildren(...buttons);
     mapActionFooter.replaceChildren(...footer);
     if (here && !stairMenuTrigger && actions.some((action) => action.targets)) centerPending = true;
@@ -4231,13 +4222,12 @@ document.addEventListener("keydown", (event) => {
     }
     if ((event.key === "Enter" || event.key === " ") &&
         event.target instanceof Element && event.target.closest("button, a, summary")) return;
-    if (!mapCellActions.hidden && !mapDirectionAction && ["<", ">"].includes(event.key)) {
-        const route = stairRouteForKey(context.mapCell.actions, keyCode(event.key));
-        if (route || stairMenuTrigger) {
-            event.preventDefault();
-            if (route && !event.repeat) sendMapAction(route);
-            return;
-        }
+    if (!mapCellActions.hidden && context.mapCell.here && !mapDirectionAction && ["<", ">"].includes(event.key)) {
+        event.preventDefault();
+        const key = keyCode(event.key);
+        const action = context.mapCell.actions.find(action => inMapActionMenu(action) && action.key === key);
+        if (action && !event.repeat) sendMapAction(action);
+        return;
     }
     const navigationMenu = !mapLists.hidden ? mapLists :
         !mapCellActions.hidden && context.mapCell?.here && !mapDirectionAction ? mapCellActions : undefined;
