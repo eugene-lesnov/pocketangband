@@ -5,7 +5,7 @@ project_dir=$(cd -- "$(dirname -- "$0")" && pwd)
 output_dir=${2:-"$project_dir/dist"}
 [[ $output_dir = /* ]] || output_dir="$PWD/$output_dir"
 source "$project_dir/engine/versions.sh"
-angband_web_patch_date=2026-12-04
+angband_web_patch_date=2026-12-05
 angband_explore_patch_date=2026-12-01
 
 pocketangband_version=${3:-dev}

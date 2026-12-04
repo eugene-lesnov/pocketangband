@@ -1638,6 +1638,15 @@ static struct monster *obvious_map_monster(struct loc grid)
     return mon && monster_is_obvious(mon) ? mon : NULL;
 }
 
+bool web_can_repeat_hit(struct command *cmd, int hit_dir)
+{
+    int dir;
+    if (cmd_get_arg_direction(cmd, "direction", &dir) != CMD_OK || dir != hit_dir ||
+            player->timed[TMD_CONFUSED] || player->timed[TMD_IMAGE]) return false;
+    struct loc grid = loc_sum(player->grid, ddgrid[dir]);
+    return square_in_bounds(cave, grid) && obvious_map_monster(grid);
+}
+
 bool web_can_equip_light(const struct object *obj)
 {
     return tval_is_light(obj) && obj_can_wear(obj) && (obj->timeout > 0 ||

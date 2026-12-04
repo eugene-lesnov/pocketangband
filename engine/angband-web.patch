@@ -1734,7 +1734,7 @@ diff --git a/src/ui-input.h b/src/ui-input.h
 index 956ef26..04de260 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
-@@ -24,6 +24,156 @@
+@@ -24,6 +24,157 @@
  #include "ui-event.h"
  #include "ui-term.h"
  
@@ -1777,7 +1777,8 @@ index 956ef26..04de260 100644
 +void web_set_aim_command(struct command *cmd);
 +void web_mark_nearest_fire(void);
 +const char *web_repeat_label(void);
-+void web_mark_walk_attack(void);
++void web_mark_walk_attack(int dir);
++bool web_can_repeat_hit(struct command *cmd, int hit_dir);
 +struct loc web_direction_grid(int x, int y);
 +void web_set_aim_options(bool selecting, struct loc location);
 +bool web_aim_at_cell(int x, int y, struct loc *location);
@@ -1891,7 +1892,7 @@ index 956ef26..04de260 100644
  /**
   * Holds a generic command.  If hook is not NULL, that function
   * will be called.  Otherwise, if cmd is not CMD_NULL, that command
-@@ -67,6 +217,10 @@ struct command_list
+@@ -67,6 +218,10 @@ struct command_list
  	int keymap;
  };
  
@@ -1902,7 +1903,7 @@ index 956ef26..04de260 100644
  #define SCAN_INSTANT ((uint32_t) -1)
  #define SCAN_OFF 0
  
-@@ -92,6 +246,7 @@ ui_event inkey_m(void);
+@@ -92,6 +247,7 @@ ui_event inkey_m(void);
  void display_message(game_event_type unused, game_event_data *data, void *user);
  void bell_message(game_event_type unused, game_event_data *data, void *user);
  void message_flush(game_event_type unused, game_event_data *data, void *user);
@@ -1910,7 +1911,7 @@ index 956ef26..04de260 100644
  void clear_from(int row);
  bool askfor_aux_keypress(char *buf, size_t buflen, size_t *curs, size_t *len,
  						 struct keypress keypress, bool firsttime);
-@@ -102,6 +257,7 @@ bool askfor_aux_ext(char *buf, size_t len,
+@@ -102,6 +258,7 @@ bool askfor_aux_ext(char *buf, size_t len,
  	bool (*keypress_h)(char *, size_t, size_t *, size_t *, struct keypress, bool),
  	int (*mouse_h)(char *, size_t, size_t *, size_t *, struct mouseclick, bool));
  bool get_character_name(char *buf, size_t buflen);
@@ -3229,7 +3230,7 @@ index d6e8db2..2ca1ccf 100644
  			monster_wake(mon, false, 100);
  		} else {
 +#ifdef __EMSCRIPTEN__
-+			web_mark_walk_attack();
++			web_mark_walk_attack(dir);
 +#endif
  			py_attack(player, grid);
  		}
@@ -3397,53 +3398,57 @@ index b2ac4fc..e09e75d 100644
  	{ CMD_WIZ_QUERY_SQUARE_FLAG, "query square flag", do_cmd_wiz_query_square_flag, false, false, 0 },
  	{ CMD_WIZ_QUIT_NO_SAVE, "quit without saving", do_cmd_wiz_quit_no_save, false, false, 0 },
  	{ CMD_WIZ_RECALL_MONSTER, "recall monster", do_cmd_wiz_recall_monster, false, false, 0 },
-@@ -261,6 +266,26 @@ static struct command last_command = {
+@@ -261,6 +266,28 @@ static struct command last_command = {
  static bool repeat_prev_allowed = false;
  static bool repeating = false;
  
 +#ifdef __EMSCRIPTEN__
-+static bool repeat_walk_attacked;
++static int repeat_hit_dir;
 +
 +const char *web_repeat_label(void)
 +{
 +	if (!repeat_prev_allowed) return NULL;
-+	const struct command *cmd = last_command_idx >= 0 ? &cmd_queue[last_command_idx] : &last_command;
++	struct command *cmd = last_command_idx >= 0 ? &cmd_queue[last_command_idx] : &last_command;
 +	if (cmd->code == CMD_GO_UP || cmd->code == CMD_GO_DOWN || cmd->code == CMD_EXPLORE ||
 +			cmd->code == CMD_NAVIGATE_UP || cmd->code == CMD_NAVIGATE_DOWN) return NULL;
 +	if (cmd->fire_at_nearest) return "fire at nearest";
-+	return cmd->code == CMD_WALK && repeat_walk_attacked ? "hit" : cmd_verb(cmd->code);
++	if (cmd->code == CMD_WALK && repeat_hit_dir)
++		return web_can_repeat_hit(cmd, repeat_hit_dir) ? "hit" : NULL;
++	return cmd_verb(cmd->code);
 +}
 +
-+void web_mark_walk_attack(void)
++void web_mark_walk_attack(int dir)
 +{
 +	int idx = prev_cmd_idx(cmd_tail);
 +	if (idx == last_command_idx && cmd_queue[idx].code == CMD_WALK)
-+		repeat_walk_attacked = true;
++		repeat_hit_dir = dir;
 +}
 +#endif
  
  struct command *cmdq_peek(void)
  {
-@@ -303,2 +328,8 @@ errr cmdq_push_copy(struct command *cmd)
+@@ -303,2 +330,10 @@ errr cmdq_push_copy(struct command *cmd)
  		 */
 +#ifdef __EMSCRIPTEN__
-+		const struct command *previous = last_command_idx >= 0 ?
++		struct command *previous = last_command_idx >= 0 ?
 +			&cmd_queue[last_command_idx] : &last_command;
++		if (previous->code == CMD_WALK && repeat_hit_dir && !web_can_repeat_hit(previous, repeat_hit_dir))
++			return 1;
 +		if (previous->fire_at_nearest && !target_set_closest(TARGET_KILL | TARGET_QUIET, NULL))
 +			return 1;
 +#endif
  		if (last_command_idx >= 0) {
-@@ -417,6 +448,9 @@ bool cmdq_pop(cmd_context c)
+@@ -417,6 +452,9 @@ bool cmdq_pop(cmd_context c)
  	/* Now process it */
  	if (!cmd->background_command) {
  		last_command_idx = prev_cmd_idx(cmd_tail);
 +#ifdef __EMSCRIPTEN__
-+		repeat_walk_attacked = false;
++		repeat_hit_dir = 0;
 +#endif
  	}
  	process_command(c, cmd);
  	return true;
-@@ -847,14 +881,21 @@ int cmd_get_string(struct command *cmd, const char *arg, const char **str,
+@@ -847,14 +885,21 @@ int cmd_get_string(struct command *cmd, const char *arg, const char **str,
  		return CMD_OK;
  
  	/* Introduce */
@@ -3466,7 +3471,7 @@ index b2ac4fc..e09e75d 100644
  		cmd_set_arg_string(cmd, arg, tmp);
  		if (cmd_get_arg_string(cmd, arg, str) == CMD_OK)
  			return CMD_OK;
-@@ -905,7 +946,14 @@ int cmd_get_direction(struct command *cmd, const char *arg, int *dir,
+@@ -905,7 +950,14 @@ int cmd_get_direction(struct command *cmd, const char *arg, int *dir,
  	}
  
  	/* We need to do extra work */
@@ -3482,7 +3487,7 @@ index b2ac4fc..e09e75d 100644
  		cmd_set_arg_direction(cmd, arg, *dir);
  		return CMD_OK;
  	}
-@@ -961,7 +1009,18 @@ int cmd_get_target(struct command *cmd, const char *arg, int *target)
+@@ -961,7 +1013,18 @@ int cmd_get_target(struct command *cmd, const char *arg, int *target)
  			return CMD_OK;
  	}
  
@@ -3502,7 +3507,7 @@ index b2ac4fc..e09e75d 100644
  		cmd_set_arg_target(cmd, arg, *target);
  		return CMD_OK;
  	}
-@@ -1088,7 +1147,18 @@ int cmd_get_quantity(struct command *cmd, const char *arg, int *amt, int max)
+@@ -1088,7 +1151,18 @@ int cmd_get_quantity(struct command *cmd, const char *arg, int *amt, int max)
  	if (cmd_get_arg_number(cmd, arg, amt) == CMD_OK)
  		return CMD_OK;
  
