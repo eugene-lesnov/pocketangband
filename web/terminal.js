@@ -855,7 +855,7 @@ function renderHudSummary(state, previousSpeed) {
 }
 
 function renderWorld(state, previousSpeed) {
-    if (!hud.hidden && !hud.inert) {
+    if (!hud.hidden) {
         renderHudSummary(state, previousSpeed);
     }
     renderResource(hp, hpValue, state.hp, state.maxHp, state.hpColor);

@@ -1658,8 +1658,7 @@ main.in-world:not(.choosing) .controls:not(:has(#keyboard:not([hidden]))) {
     justify-content: end;
 }
 main.choosing .view { min-height: 0; }
-.choosing #vitals { border: 0; border-radius: inherit; }
-.choosing :is(#hud-summary, #hud-level) { display: none; }
+.choosing #hud-summary:disabled { opacity: 1; }
 .choosing .controls {
     max-height: 60%;
     min-height: 0;
