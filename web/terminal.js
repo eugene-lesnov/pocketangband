@@ -120,12 +120,14 @@ const stopAction = document.querySelector("#stop-action");
 const exploreControls = document.querySelector("#explore-controls");
 const exploreAction = document.querySelector("#explore-action");
 const stairMenuToggle = document.querySelector("#stair-menu-toggle");
+const aimBar = document.querySelector("#aim-bar");
+const confirmAim = document.querySelector("#confirm-aim");
 const nearest = document.querySelector("#nearest");
 const targetActions = document.querySelector("#target-actions");
 const aimTargetSwitch = document.querySelector("#aim-target-switch");
 const rangeActionsPanel = document.querySelector("#range-actions-panel");
+const retarget = document.querySelector("#retarget");
 const rangeActionsFooter = document.querySelector("#range-actions-footer");
-const cancelTarget = document.querySelector("#cancel-target");
 let rangeActionsCollapsed = false;
 const previousTarget = document.querySelector("#previous-target");
 const nextTarget = document.querySelector("#next-target");
@@ -1259,7 +1261,6 @@ function updateControls() {
 }
 
 function layoutRangeActions(active, disabled) {
-    if (!active) rangeActionsCollapsed = false;
     setActions(rangeActionsPanel, active && !rangeActionsCollapsed, disabled);
     rangeActionsPanel.parentElement.classList.toggle("show-range-actions", active);
     heroActions.setAttribute("aria-controls", active ? rangeActionsPanel.id : mapCellActions.id);
@@ -1466,20 +1467,21 @@ function updateTargetControls(disabled, targetingWithPad) {
     const aiming = mode === "aim";
     const selecting = mode === "target";
     const attackTargeting = selecting && context.attack;
-    setActions(targetActions, targetingWithPad && selecting, disabled);
-    setActions(aimTargetSwitch, targetingWithPad && aiming, disabled || context.targetCount < 1);
-    setActions(confirmTarget, targetingWithPad && (selecting || !!context.current),
-        disabled || (selecting && !context.canSelect));
-    if (!confirmTarget.hidden) {
-        const [key, label] = getConfirmAction(false);
-        updateKeyButton(confirmTarget, label, key);
-    }
-    setActions(nearest, targetingWithPad && aiming, disabled || !context.nearest);
+    setActions(aimBar, targetingWithPad && aiming, disabled);
     if (aiming) {
+        aimTargetSwitch.disabled = !context.targetCount;
+        confirmAim.disabled = !context.current;
+        updateKeyButton(confirmAim, targetActionLabel());
         const label = `${context.verb === "Use" ? "Use on" : context.verb + " at"} nearest`;
+        nearest.disabled = !context.nearest;
         updateKeyButton(nearest, label);
         nearest.setAttribute("aria-label", `${label} target`);
     }
+    setActions(retarget, targetingWithPad && aiming, disabled);
+    setActions(targetActions, targetingWithPad && selecting, disabled);
+    setActions(confirmTarget, targetingWithPad && selecting, disabled || !context.canSelect);
+    if (selecting) updateKeyButton(confirmTarget, targetActionLabel());
+    rangeActionsFooter.hidden = !selecting;
     previousTarget.hidden = nextTarget.hidden = !selecting || context.freeAim || context.targetCount < 2;
     targetMode.hidden = attackTargeting;
     targetTypes.hidden = !attackTargeting;
@@ -1495,8 +1497,6 @@ function updateTargetControls(disabled, targetingWithPad) {
         targetMode.disabled = selecting && context.freeAim && !context.targetCount;
     }
     setActions(targetInspect, targetingWithPad && selecting, disabled || !context.canInspect);
-    setActions(cancelTarget, targetingWithPad, disabled);
-    if (!cancelTarget.hidden) updateKeyButton(cancelTarget, getCancelLabel(), "Escape");
 }
 
 function updatePromptControls(disabled, stopVisible) {
@@ -2223,6 +2223,7 @@ function handleWorkerMessage({ data }) {
                     (data.context.worldView || data.menu?.choice || promptModes.has(data.mode));
                 if (!stayingOnMap) centerPending = true;
                 keyboardOpen = data.mode === "key";
+                rangeActionsCollapsed = data.mode === "aim";
                 openPanel = panelTrigger = undefined;
             }
             if (changed) {
@@ -3084,10 +3085,10 @@ mapLists.replaceChildren(...visibleListCommands.map(([key, announcement, , label
 }));
 
 for (const button of document.querySelectorAll(
-    "#play-keys [data-key], #pad-actions [data-key], #range-actions-panel [data-key], #terminal-keys [data-key], " +
+    "#play-keys [data-key], #pad-actions [data-key], #aim-bar > [data-key], #range-actions-panel [data-key], #terminal-keys [data-key], " +
     "#birth-roll-actions [data-key], #name-fields [data-key], #text-fields [data-key], #reset-stats"
 )) {
-    if (!aimTargetSwitch.contains(button)) setKeyHint(button);
+    setKeyHint(button);
 }
 exploreAction.setAttribute("aria-description", `Shortcut: p. ${exploreAction.title}`);
 for (const button of directionButtons) {
