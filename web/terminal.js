@@ -482,7 +482,7 @@ function draw() {
         const target = aiming && context.target &&
             (view === views.map || containsCell(region, context.target)) ?
             context.target : undefined;
-        const inspectionCell = map ? context.monsterCell ?? context.listSelection?.cell : undefined;
+        const inspectionCell = map ? context.mapDetail?.cell ?? context.listSelection?.cell : undefined;
         const selected = inspectionCell ?? target ?? (map ? context.mapCell : undefined);
         const cursor = selected ? selected.y * source.width + selected.x : source.cursor;
         const path = aiming && view !== views.terminal ? context.aimPath : undefined;
@@ -1935,9 +1935,9 @@ function openListDetails(selection) {
 }
 
 function updateDetailsScreen() {
-    const { detail, list, listSelection, monsterCell, prompt, sortByExp } = context;
+    const { detail, list, listSelection, mapDetail, prompt, sortByExp } = context;
     const readingEntry = listSelection?.reading ? listSelection : undefined;
-    const reading = !!(readingEntry || monsterCell);
+    const reading = !!(readingEntry || mapDetail);
     const opening = reading && listDetailsScreen.hidden;
     detailsScreen.hidden = !!list || reading || detail === undefined;
     if (!detailsScreen.hidden) renderDescription(detailsScreen, detail);
@@ -1945,7 +1945,9 @@ function updateDetailsScreen() {
     visibleListScreen.hidden = !list || reading;
     monsterSort.hidden = visibleListScreen.hidden || sortByExp === undefined;
     inspectionPanel.hidden = visibleListScreen.hidden && listDetailsScreen.hidden;
-    if (!inspectionPanel.hidden) inspectionTitle.textContent = readingEntry?.title ?? prompt;
+    main.classList.toggle("inspecting-item", mapDetail ? mapDetail.monsterName === undefined : !!readingEntry?.item);
+    if (mapDetail) inspectionTitle.textContent = `${mapDetail.monsterName ?? prompt} · ${mapDetail.location}`;
+    else if (!inspectionPanel.hidden) inspectionTitle.textContent = readingEntry?.title ?? prompt;
     if (reading) {
         renderDescription(listDetailsScreen, readingEntry ? readingEntry.detail ?? "Loading…" : detail);
         if (opening) {
@@ -1957,7 +1959,7 @@ function updateDetailsScreen() {
     renderedList = list;
     const tiles = graphicsModes.get(context.graphicsMode);
     const colors = textColors(context.palette);
-    visibleListScreen.replaceChildren(...list.map(({ text, location, symbol, symbolAttr, color, cell }, index) => {
+    visibleListScreen.replaceChildren(...list.map(({ text, location, symbol, symbolAttr, color, cell, object }, index) => {
         if (location === undefined) {
             const heading = document.createElement("p");
             heading.className = "visible-list-heading";
@@ -1975,7 +1977,7 @@ function updateDetailsScreen() {
         detailsButton.className = "visible-list-details";
         detailsButton.textContent = "Details";
         detailsButton.setAttribute("aria-label", `Details: ${title}`);
-        const selection = { cell, title, index, mapButton: cell ? entry : undefined, detailsButton };
+        const selection = { cell, title, index, item: !!object, mapButton: cell ? entry : undefined, detailsButton };
         if (cell) {
             entry.type = "button";
             entry.setAttribute("aria-label", `Show on map: ${title}`);
@@ -2082,6 +2084,7 @@ function getViewTitle({ character, outcome }) {
         menu?.store?.name ?? menu?.title ?? activeSection?.label;
     if (menuTitle !== undefined && menuTitle !== null) return menuTitle;
     if (menu && !outcome) return "Choices";
+    if (mode === "details" && !inspectionPanel.hidden) return inspectionTitle.textContent;
     if (mode === "details" && context.prompt) return context.prompt;
     if (mode === "text" && context.inscription) {
         return context.inscription.scope === "item" ? "Inscribe" : "Auto-inscribe";
@@ -2167,7 +2170,7 @@ function handleWorkerMessage({ data }) {
             }
             clearPendingInput();
             const wasChoosing = isChoosing();
-            const returningToTarget = data.mode === "target" && !!context.monsterCell;
+            const returningToTarget = data.mode === "target" && !!context.mapDetail;
             const returningToStock = data.menu?.store && !data.menu.choice &&
                 (context.trade || isShopStockChoice(menu));
             if (data.context.trade) {

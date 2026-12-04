@@ -566,7 +566,7 @@ EM_JS(void, set_detail_text, (const wchar_t *text, const uint8_t *attrs, size_t 
     else if (target === "list") Module['listDetail'] = detail;
     else if (target === "trade") context.trade.description = detail;
     else if (target === "results") context.resultsList.description = detail;
-    else if (context?.monsterCell) context.detail = detail;
+    else if (context?.mapDetail) context.detail = detail;
     else Module['inputContext'] = { detail };
 });
 
@@ -1906,20 +1906,27 @@ bool web_map_cell(int x, int y, int gesture)
     return false;
 }
 
-EM_JS(void, set_map_monster_detail, (int x, int y, const char *title), {
-    Module['inputContext'] = { monsterCell: { x, y }, prompt: UTF8ToString(title).trim() };
+EM_JS(void, set_map_detail, (int x, int y, const char *location, const char *monster_name), {
+    Module['inputContext'] = { mapDetail: { cell: { x, y }, location: UTF8ToString(location),
+        monsterName: monster_name ? UTF8ToString(monster_name).trim() : undefined } };
 });
+
+static void describe_map_detail(struct loc grid, const char *monster_name)
+{
+    struct loc cell = overhead_cell(grid);
+    struct loc offset = loc_diff(grid, player->grid);
+    char location[32];
+    strnfmt(location, sizeof(location), "%d %c %d %c",
+        ABS(offset.y), offset.y <= 0 ? 'N' : 'S', ABS(offset.x), offset.x <= 0 ? 'W' : 'E');
+    set_map_detail(cell.x, cell.y, location, monster_name);
+}
 
 void web_show_monster_details(const struct monster *mon, const struct monster_lore *lore)
 {
-    struct loc cell = overhead_cell(mon->grid);
-    struct loc offset = loc_diff(mon->grid, player->grid);
-    char name[200], title[256];
+    char name[200];
     get_mon_name(name, sizeof(name), mon->race, 1);
-    strnfmt(title, sizeof(title), "%s%s · %d %c %d %c", name,
-        mon->m_timed[MON_TMD_SLEEP] > 0 ? " (asleep)" : "",
-        ABS(offset.y), offset.y <= 0 ? 'N' : 'S', ABS(offset.x), offset.x <= 0 ? 'W' : 'E');
-    set_map_monster_detail(cell.x, cell.y, title);
+    if (mon->m_timed[MON_TMD_SLEEP] > 0) my_strcat(name, " (asleep)", sizeof(name));
+    describe_map_detail(mon->grid, name);
     lore_show_interactive(mon->race, lore);
 }
 
@@ -1940,7 +1947,10 @@ bool web_act_on_map_cell(int x, int y, int action)
     if (action == MAP_DETAILS || action == MAP_INSPECT || action == MAP_FLOOR) {
         if (action == MAP_DETAILS) web_show_monster_details(mon, get_lore(mon->race));
         else if (action == MAP_FLOOR) web_inspect_floor(player, objects, count);
-        else display_object_recall_interactive(objects[0]);
+        else {
+            describe_map_detail(grid, NULL);
+            display_object_recall_interactive(objects[0]);
+        }
         web_map_cell(x, y, WEB_MAP_HOLD);
         return false;
     }
