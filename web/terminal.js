@@ -288,6 +288,7 @@ const specialKeys = new Map([
 const gameMenu = [
     ["=", "Options"], ["?", "Help"], ["~", "Knowledge"],
     ["Q", "Retire character and quit"],
+    ["Save", "Save"], ["SaveAndQuit", "Save and quit"],
 ];
 const useCommand = ["U", "Use an item", "X", "Use"];
 const repeatCommand = ["n", "Repeat previous command", "Ctrl+V"];
@@ -3162,7 +3163,7 @@ function renderActionsPanel() {
         commands.push(["Enter", "All Angband commands"]);
     }
     if (!commands) return;
-    function commandButton(entry) {
+    const rows = commands.map((entry) => {
         const key = commandKey(entry, world?.roguelike);
         const label = entry[1];
         const button = makeKey(key, label);
@@ -3172,14 +3173,12 @@ function renderActionsPanel() {
             button.setAttribute("aria-description", `Shortcut: ${shortcut}`);
         }
         return button;
-    }
-    const rows = commands.map(commandButton);
+    });
     if (openPanel === "menu") {
         tilesMenu.textContent = `Tiles: ${graphicsModes.get(currentGraphics).label}`;
         const commands = makeButton("Commands");
         commands.onclick = () => showPanel("commands", openMenu);
-        rows.unshift(commands, commandButton(["Save", "Save"]), commandButton(["SaveAndQuit", "Save and quit"]),
-            tilesMenu, themeMenu, padSideMenu);
+        rows.unshift(commands, tilesMenu, themeMenu, padSideMenu);
     }
     if (openPanel === "commands") {
         const grouped = [];
