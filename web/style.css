@@ -925,7 +925,7 @@ main:has(#inspection-panel:not([hidden])) > .view > .view-bar { display: none; }
     place-items: center;
     color: var(--accent);
 }
-:is(#picker-toggle, #hud-summary)::after {
+:is(#picker-toggle, #hud-summary, #hero-actions, #stair-menu-toggle)::after {
     content: "";
     width: 0.55rem;
     height: 0.55rem;
@@ -933,7 +933,7 @@ main:has(#inspection-panel:not([hidden])) > .view > .view-bar { display: none; }
     border-left: 2px solid currentColor;
     transform: translateY(0.125rem) rotate(45deg);
 }
-:is(#picker-toggle, #hud-summary)[aria-expanded="true"]::after { transform: translateY(-0.125rem) rotate(225deg); }
+:is(#picker-toggle, #hud-summary, #hero-actions, #stair-menu-toggle)[aria-expanded="true"]::after { transform: translateY(-0.125rem) rotate(225deg); }
 #picker .menu-rows button {
     padding-block: 0.25rem;
 }
@@ -1006,26 +1006,21 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     overflow-wrap: anywhere;
 }
 #pad-actions > button { padding-inline: 1px; }
-#pad-actions > #hero-actions { grid-row: 1; }
-#explore-controls, #pad-actions > #stop-action { grid-row: 2; }
-#explore-controls { display: grid; grid-template-columns: minmax(0, 1fr); }
-#explore-action { padding-inline: 1px; -webkit-touch-callout: none; user-select: none; }
-#stair-menu-toggle { display: none; }
-@media (min-width: 380px) {
-    #explore-controls { grid-template-columns: minmax(0, 1fr) 44px; }
-    #explore-action { padding-inline-end: 9px; border-inline-end: 0; border-radius: 0.375rem 0 0 0.375rem; font-size: 0.875rem; }
-    #stair-menu-toggle {
-        display: grid; position: relative; place-items: center; padding: 0; border-inline-start: 0;
-        border-radius: 0 0.375rem 0.375rem 0; color: var(--accent); font-size: 0.9375rem;
-    }
-    #stair-menu-toggle::before {
-        content: ""; position: absolute; inset-inline-start: 0; inset-block: 0; margin-block: auto;
-        height: 18px; border-inline-start: 1px solid var(--border); pointer-events: none;
-    }
+#hero-actions, #explore-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(44px, 40%);
 }
+#pad-actions > #hero-actions { grid-row: 1; align-items: center; padding-inline: 0; color: var(--accent); font-size: 0.75rem; }
+#hero-actions > span { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 4px; }
+#hero-actions::after { justify-self: center; }
+#explore-controls, #pad-actions > #stop-action { grid-row: 2; }
+#explore-controls { border: 1px solid var(--border); border-radius: 0.375rem; background: var(--button); }
+#explore-controls button { border: 0; padding-inline: 0; background: transparent; }
+#explore-action { border-radius: 0.3125rem 0 0 0.3125rem; -webkit-touch-callout: none; user-select: none; }
+#stair-menu-toggle { display: grid; place-items: center; border-radius: 0 0.3125rem 0.3125rem 0; color: var(--accent); }
+#explore-controls:has(button:enabled:active) { background: var(--pressed); }
 @media (380px <= width < 400px) {
     .game-controls-row { --pad-gap: 4px; }
-    #explore-action { font-size: 0.8125rem; }
 }
 #pad-actions > #repeat-action { grid-row: 3; }
 #monster-commands {
@@ -1075,8 +1070,10 @@ button > .key-hint {
     margin-top: 0;
 }
 #keyboard-utilities { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 2fr); }
-#hero-actions { display: flex; align-items: center; justify-content: center; gap: 4px; color: var(--accent); font-size: 0.75rem; }
-:is(#hero-actions, #explore-action, #stair-menu-toggle)[aria-expanded="true"] { border-color: var(--accent); background: var(--pressed); }
+#hero-actions[aria-expanded="true"], #explore-controls:has(#explore-action[aria-expanded="true"]) {
+    border-color: var(--accent);
+    background: var(--pressed);
+}
 :is(#map-cell-actions, #range-actions-panel) {
     position: absolute;
     inset-inline-end: 0;
@@ -1095,6 +1092,10 @@ button > .key-hint {
     box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 60%);
 }
 .left-handed :is(#map-cell-actions, #range-actions-panel) { inset-inline: 0 auto; }
+.game-controls-row:has(#explore-action[aria-expanded="true"]) > #map-cell-actions {
+    inset-block-end: calc(var(--pad-height) - var(--pad-row-height));
+    z-index: 6;
+}
 #range-actions-panel { width: min(var(--range-menu-width), 100%); }
 .in-world.range-menu-open > .view {
     --journal-track: auto;
