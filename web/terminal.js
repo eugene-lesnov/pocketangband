@@ -99,7 +99,6 @@ const quickActionKeys = document.querySelector("#quick-actions");
 const heroActions = document.querySelector("#hero-actions");
 const useAction = document.querySelector("#use-action");
 const monsterCommands = document.querySelector("#monster-commands");
-const combatAction = document.querySelector("#combat-action");
 const repeatAction = document.querySelector("#repeat-action");
 const repeatCommandName = document.querySelector("#repeat-command");
 const movementMode = document.querySelector("#movement-mode");
@@ -1345,7 +1344,6 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     const heroMenu = inspectingCell && context.mapCell.here && !commanding;
     setActions(quickActionKeys, showQuickActions, disabled || exploring);
     setActions(heroActions, showQuickActions, disabled || exploring || !context.worldView);
-    setActions(combatAction, heroMenu && !mapDirectionAction, disabled);
     setActions(repeatAction, showQuickActions, disabled || exploring || !repeatName);
     setActions(monsterCommands, showPlayActions && commanding, disabled);
     setActions(exploreAction, showPlayActions && !commanding, disabled);
@@ -2252,7 +2250,7 @@ function handleWorkerMessage({ data }) {
             } else if (mode === "text") {
                 renderTextEntry();
             }
-            if (context.mapCell?.actions) renderMapActions();
+            if (context.mapCell?.actions) renderMapActions(data.world);
             if (closingKnowledgeSearch) {
                 knowledgeSearch.value = "";
                 knowledgeLimits.clear();
@@ -2788,7 +2786,7 @@ main.addEventListener("click", (event) => {
         { type: button.dataset.input, code: Number(button.dataset.value) } :
         { type: "key", code: controlled ? key.charCodeAt(0) & 31 : keyCode(key) };
     if (input.type === "key" && mode === "command" &&
-            (playKeys.contains(button) || padActions.contains(button) || button === combatAction ||
+            (playKeys.contains(button) || padActions.contains(button) || mapActionFooter.contains(button) ||
                 actionsScreen.contains(button) || mapLists.contains(button))) {
         input.command = true;
     }
@@ -2858,10 +2856,25 @@ function makeInput(type, code, label) {
     return button;
 }
 
-function renderMapActions() {
+function makeCombatButtons({ quickActions, roguelike }) {
+    const commands = [];
+    if (quickActions.fire) commands.push(fireCommand);
+    if (quickActions.cast) commands.push(spellCommands.cast);
+    if (quickActions.throw) commands.push(throwCommand);
+    if (!commands.length) commands.push(spellCommands.look);
+    return commands.map((command) => {
+        const key = commandKey(command, roguelike);
+        const button = makeKey(key, command[3], command[1]);
+        setKeyHint(button);
+        return button;
+    });
+}
+
+function renderMapActions(state) {
     const { actions, here } = context.mapCell;
     const buttons = [];
-    const footer = [closeMapCellActions, combatAction];
+    const footer = [closeMapCellActions];
+    if (here && state?.quickActions && !state.quickActions.commanding) footer.push(...makeCombatButtons(state));
     for (const { code, label, key, keySequence, targets, detail } of [...actions].sort((a, b) => a.code - b.code)) {
         const direction = targets?.length === 1 ? mapDirections[targets[0].direction] : undefined;
         const button = makeInput("map-action", code, direction?.arrow ? `${label} ${direction.arrow}` : label);
@@ -3004,7 +3017,7 @@ mapLists.replaceChildren(...visibleListCommands.map(([key, announcement, , label
 
 for (const button of document.querySelectorAll(
     "#play-keys [data-key], #pad-actions [data-key], #range-actions-panel [data-key], #terminal-keys [data-key], " +
-    "#birth-roll-actions [data-key], #name-fields [data-key], #text-fields [data-key], #reset-stats, #combat-action"
+    "#birth-roll-actions [data-key], #name-fields [data-key], #text-fields [data-key], #reset-stats"
 )) {
     if (!aimTargetSwitch.contains(button)) setKeyHint(button);
 }
@@ -3029,12 +3042,6 @@ monsterCommands.replaceChildren(...monsterCommandsList.map(([key, label, , capti
 }));
 
 function renderQuickActions({ roguelike, quickActions }) {
-    let combat = spellCommands.look;
-    if (quickActions.cast) combat = spellCommands.cast;
-    else if (quickActions.fire) combat = fireCommand;
-    else if (quickActions.throw) combat = throwCommand;
-    updateKeyButton(combatAction, combat[3], commandKey(combat, roguelike));
-    combatAction.setAttribute("aria-label", combat[1]);
     const useKey = commandKey(useCommand, roguelike);
     updateKeyButton(useAction, useCommand[3], useKey);
     useAction.setAttribute("aria-keyshortcuts", useKey);
