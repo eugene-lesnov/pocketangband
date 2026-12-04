@@ -3207,7 +3207,7 @@ diff --git a/src/cmd-obj.c b/src/cmd-obj.c
  
  	if (spell_needs_aim(spell_index)) {
 diff --git a/src/cmd-cave.c b/src/cmd-cave.c
-index d6e8db2..52da146 100644
+index d6e8db2..2ca1ccf 100644
 --- a/src/cmd-cave.c
 +++ b/src/cmd-cave.c
 @@ -49,6 +49,9 @@
@@ -3281,6 +3281,24 @@ index d6e8db2..52da146 100644
  					player->upkeep->running = 0;
  					step = false;
  				}
+@@ -1447,7 +1465,7 @@ void do_cmd_navigate_down(struct command *cmd)
+ 
+ 	/* Screen for visible monsters */
+ 	if (player_has_monster_in_view(player)) {
+-		msg("Something is here.");
++		msg("Cannot walk to the down staircase while a monster is in view.");
+ 		return;
+ 	}
+ 
+@@ -1493,7 +1511,7 @@ void do_cmd_navigate_up(struct command *cmd)
+ 
+ 	/* Screen for visible monsters */
+ 	if (player_has_monster_in_view(player)) {
+-		msg("Something is here.");
++		msg("Cannot walk to the up staircase while a monster is in view.");
+ 		return;
+ 	}
+ 
 @@ -1599,13 +1617,13 @@ void do_cmd_explore(struct command *cmd)
  	else if (player->timed[TMD_BLIND] || no_light(player))
  		reason = "You cannot see!";
