@@ -1573,7 +1573,8 @@ enum web_map_action {
     MAP_EAT, MAP_REFILL, MAP_EQUIP_LIGHT, MAP_PICKUP, MAP_GO_UP, MAP_GO_DOWN,
     MAP_OPEN, MAP_CLOSE, MAP_DISARM, MAP_TUNNEL, MAP_OPEN_CHEST, MAP_DISARM_CHEST,
     MAP_STUDY, MAP_REST, MAP_JUMP, MAP_WALK, MAP_ATTACK, MAP_STEAL, MAP_FIRE, MAP_CAST,
-    MAP_THROW, MAP_DETAILS, MAP_INSPECT, MAP_FLOOR, MAP_USE, MAP_LOCK, MAP_ACTION_COUNT
+    MAP_THROW, MAP_DETAILS, MAP_INSPECT, MAP_FLOOR, MAP_USE, MAP_LOCK,
+    MAP_NAVIGATE_UP, MAP_NAVIGATE_DOWN, MAP_ACTION_COUNT
 };
 
 static const char *const map_action_labels[MAP_ACTION_COUNT] = {
@@ -1587,6 +1588,7 @@ static const char *const map_action_labels[MAP_ACTION_COUNT] = {
     [MAP_FIRE] = "Fire", [MAP_CAST] = "Cast", [MAP_THROW] = "Throw",
     [MAP_DETAILS] = "Details", [MAP_INSPECT] = "Inspect", [MAP_FLOOR] = "Floor",
     [MAP_USE] = "Use Item On", [MAP_LOCK] = "Lock",
+    [MAP_NAVIGATE_UP] = "Up staircase", [MAP_NAVIGATE_DOWN] = "Down staircase",
 };
 
 static const cmd_code map_action_commands[MAP_ACTION_COUNT] = {
@@ -1599,7 +1601,18 @@ static const cmd_code map_action_commands[MAP_ACTION_COUNT] = {
     [MAP_ATTACK] = CMD_ALTER, [MAP_STEAL] = CMD_STEAL, [MAP_FIRE] = CMD_FIRE, [MAP_CAST] = CMD_CAST,
     [MAP_THROW] = CMD_THROW,
     [MAP_USE] = CMD_USE, [MAP_LOCK] = CMD_DISARM,
+    [MAP_NAVIGATE_UP] = CMD_NAVIGATE_UP, [MAP_NAVIGATE_DOWN] = CMD_NAVIGATE_DOWN,
 };
+
+static int map_action_key(int action)
+{
+    if (action == MAP_NAVIGATE_UP) return '<';
+    if (action == MAP_NAVIGATE_DOWN) return '>';
+    if (action == MAP_REST) return 'R';
+    cmd_code command = map_action_commands[action];
+    int keymap = OPT(player, rogue_like_commands) ? KEYMAP_MODE_ROGUE : KEYMAP_MODE_ORIG;
+    return command != CMD_NULL ? cmd_lookup_key(command, keymap) : 0;
+}
 
 static bool map_cell_adjacent(struct loc grid)
 {
@@ -1619,6 +1632,21 @@ bool web_can_equip_light(const struct object *obj)
         (obj->known && of_has(obj->known->flags, OF_NO_FUEL)));
 }
 
+static unsigned known_stair_routes(struct chunk *known, struct loc here)
+{
+    unsigned routes = 0;
+    for (int y = 0; y < known->height; y++) {
+        for (int x = 0; x < known->width; x++) {
+            struct loc grid = loc(x, y);
+            if (loc_eq(grid, here) || !square_isstairs(known, grid)) continue;
+            if (square_isupstairs(known, grid)) routes |= 1U << MAP_NAVIGATE_UP;
+            if (square_isdownstairs(known, grid)) routes |= 1U << MAP_NAVIGATE_DOWN;
+            if (routes == ((1U << MAP_NAVIGATE_UP) | (1U << MAP_NAVIGATE_DOWN))) return routes;
+        }
+    }
+    return routes;
+}
+
 static unsigned player_map_actions(struct loc grid, int object_count)
 {
     struct chunk *known = player->cave;
@@ -1626,7 +1654,7 @@ static unsigned player_map_actions(struct loc grid, int object_count)
     const int pack_and_floor = USE_INVEN | USE_FLOOR;
     const int supplies = pack_and_floor | USE_QUIVER;
     int food_locations = player_is_shapechanged(player) ? USE_FLOOR : pack_and_floor;
-    unsigned actions = 1U << MAP_REST;
+    unsigned actions = (1U << MAP_REST) | known_stair_routes(known, grid);
 
     if (player->timed[TMD_FOOD] <= PY_FOOD_HUNGRY && has_action_item(tval_is_edible, food_locations))
         actions |= 1U << MAP_EAT;
@@ -1762,11 +1790,12 @@ EM_JS(void, set_map_route_available, (bool available), {
 });
 
 EM_JS(void, add_map_action, (int x, int y, int direction, int code, const char *label, int key,
-        const char *keySequence, const char *detail), {
+        const char *keySequence, const char *detail, bool stair_route), {
     const actions = Module['inputContext'].mapCell.actions;
     let action = actions.find((entry) => entry.code === code);
     if (!action) {
         action = { code, label: UTF8ToString(label), key };
+        if (stair_route) action.stairRoute = true;
         if (keySequence) action.keySequence = UTF8ToString(keySequence);
         if (detail) action.detail = UTF8ToString(detail);
         actions.push(action);
@@ -1779,15 +1808,13 @@ EM_JS(void, add_map_action, (int x, int y, int direction, int code, const char *
 
 static void describe_map_actions(int x, int y, int direction, unsigned enabled)
 {
-    int keymap = OPT(player, rogue_like_commands) ? KEYMAP_MODE_ROGUE : KEYMAP_MODE_ORIG;
     for (int code = 0; code < MAP_ACTION_COUNT; code++) {
         if (!(enabled & (1U << code))) continue;
-        cmd_code command = map_action_commands[code];
-        int key = code == MAP_REST ? 'R' : command != CMD_NULL ? cmd_lookup_key(command, keymap) : 0;
         const char *key_sequence = code == MAP_INSPECT ? "I -" : NULL;
         const char *detail = (code == MAP_EQUIP_LIGHT || code == MAP_REFILL) && player_has(player, PF_UNLIGHT) ?
             "Unlight increases spell failure on lit squares." : NULL;
-        add_map_action(x, y, direction, code, map_action_labels[code], key, key_sequence, detail);
+        add_map_action(x, y, direction, code, map_action_labels[code], map_action_key(code),
+            key_sequence, detail, code == MAP_NAVIGATE_UP || code == MAP_NAVIGATE_DOWN);
     }
 }
 
@@ -1847,10 +1874,11 @@ static bool queue_map_command(cmd_code command, struct loc grid)
         cmd_set_arg_direction(cmdq_peek(), "direction", motion_dir(player->grid, grid));
     } else if (command == CMD_PATHFIND) {
         cmd_set_arg_point(cmdq_peek(), "point", grid);
-        pace_map_route = true;
     } else if (command == CMD_FIRE || command == CMD_CAST || command == CMD_THROW || command == CMD_USE) {
         cmd_set_arg_point(cmdq_peek(), "map target", grid);
     }
+    if (command == CMD_PATHFIND || command == CMD_NAVIGATE_UP || command == CMD_NAVIGATE_DOWN)
+        pace_map_route = true;
     return true;
 }
 
@@ -1941,9 +1969,8 @@ bool web_act_on_map_cell(int x, int y, int action)
         web_map_cell(x, y, WEB_MAP_HOLD);
         return false;
     }
-    int keymap = OPT(player, rogue_like_commands) ? KEYMAP_MODE_ROGUE : KEYMAP_MODE_ORIG;
     cmd_code command = map_action_commands[action];
-    if (!key_confirm_command(cmd_lookup_key(command, keymap)) || !queue_map_command(command, grid))
+    if (!key_confirm_command(map_action_key(action)) || !queue_map_command(command, grid))
         return false;
     if (action == MAP_EQUIP_LIGHT) cmd_set_arg_choice(cmdq_peek(), "light source", 1);
     if ((action == MAP_OPEN_CHEST || action == MAP_DISARM_CHEST) && loc_eq(grid, player->grid))

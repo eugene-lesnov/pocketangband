@@ -446,7 +446,12 @@
                         </svg>
                         <span>Actions</span>
                     </button>
-                    <button id="explore-action" type="button" data-key="p" aria-label="Start exploring" hidden>Explore</button>
+                    <fieldset id="explore-controls" aria-label="Exploration" disabled hidden>
+                        <button id="explore-action" type="button" data-key="p" aria-label="Start exploring"
+                            aria-controls="map-cell-actions" aria-expanded="false">Explore</button>
+                        <button id="stair-menu-toggle" type="button" aria-label="Walk to nearest staircase"
+                            aria-controls="map-cell-actions" aria-expanded="false">▴</button>
+                    </fieldset>
                     <button id="stop-action" type="button" hidden>Stop</button>
                     <button id="repeat-action" type="button" data-key="n" aria-label="Repeat previous command" hidden>
                         <span>Repeat<small id="repeat-command" hidden></small></span>

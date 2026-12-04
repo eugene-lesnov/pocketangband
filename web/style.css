@@ -977,7 +977,7 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .key-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #stop-action { border-color: var(--accent); background: var(--pressed); }
 .game-controls-row:has(#direction-pad:not([hidden])) #pad-actions { grid-area: actions; }
-#pad-actions:not(:has(> button:not([hidden]))) { display: none; }
+#pad-actions:not(:has(> :not([hidden]))) { display: none; }
 .direction-pad, #play-keys, .game-controls-row:has(#direction-pad:not([hidden])) #pad-actions {
     grid-template-rows: repeat(3, var(--pad-row-height));
 }
@@ -1006,7 +1006,32 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 }
 #pad-actions > button { padding-inline: 1px; }
 #pad-actions > #hero-actions { grid-row: 1; }
-#pad-actions > :is(#explore-action, #stop-action) { grid-row: 2; }
+#explore-controls, #pad-actions > #stop-action { grid-row: 2; }
+#explore-controls { display: grid; grid-template-columns: minmax(0, 1fr); }
+#explore-action { padding-inline: 1px; -webkit-touch-callout: none; user-select: none; }
+#stair-menu-toggle { display: none; }
+.game-controls-row:has(#direction-pad:not([hidden])):has(#explore-controls:not([hidden]), #stop-action:not([hidden])) {
+    align-self: center;
+    max-width: 100%;
+    grid-template-columns: minmax(0, 112px) var(--pad-gap) max-content var(--pad-gap) minmax(0, 112px);
+}
+@media (min-width: 380px) {
+    #explore-controls { grid-template-columns: minmax(0, 1fr) 44px; }
+    #explore-action { padding-inline-end: 9px; border-inline-end: 0; border-radius: 0.375rem 0 0 0.375rem; font-size: 0.875rem; }
+    #stair-menu-toggle {
+        display: grid; position: relative; place-items: center; padding: 0; border-inline-start: 0;
+        border-radius: 0 0.375rem 0.375rem 0; color: var(--accent); font-size: 0.9375rem;
+    }
+    #stair-menu-toggle::before {
+        content: ""; position: absolute; inset-inline-start: 0; inset-block: 0; margin-block: auto;
+        height: 18px; border-inline-start: 1px solid var(--border); pointer-events: none;
+    }
+}
+@media (380px <= width < 400px) {
+    .game-controls-row:has(#explore-controls:not([hidden]), #stop-action:not([hidden])) {
+        --pad-gap: 4px; --pad-key-size: 48px; --pad-row-height: 48px;
+    }
+}
 #pad-actions > #repeat-action { grid-row: 3; }
 #monster-commands {
     display: grid;
@@ -1038,7 +1063,7 @@ button > .key-hint {
     margin-top: 0.125rem;
     white-space: nowrap;
 }
-#pad-actions > button:has(> .key-hint) {
+#pad-actions > button:has(> .key-hint), #explore-action:has(> .key-hint) {
     grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
     line-height: 1.05;
 }
@@ -1056,7 +1081,7 @@ button > .key-hint {
 }
 #keyboard-utilities { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 2fr); }
 #hero-actions { display: flex; align-items: center; justify-content: center; gap: 4px; color: var(--accent); font-size: 0.75rem; }
-#hero-actions[aria-expanded="true"] { border-color: var(--accent); background: var(--pressed); }
+:is(#hero-actions, #explore-action, #stair-menu-toggle)[aria-expanded="true"] { border-color: var(--accent); background: var(--pressed); }
 :is(#map-cell-actions, #range-actions-panel) {
     position: absolute;
     inset-inline-end: 0;
@@ -1132,6 +1157,7 @@ button > .key-hint {
     overflow-wrap: anywhere;
 }
 #map-action-buttons .key-hint { margin-top: 0; }
+#map-action-buttons .stair-heading { padding: 0.25rem 0.25rem 0; color: var(--muted); font-size: 0.75rem; }
 #map-action-footer { display: flex; flex: none; flex-wrap: wrap; gap: 0.25rem; }
 #map-action-footer > button { display: flex; flex: 1 1 5rem; min-width: 0; align-items: center; justify-content: center; gap: 0.5rem; padding: 0 0.25rem; }
 #map-action-footer .key-hint { margin: 0; }
@@ -1717,6 +1743,10 @@ main.picker-expanded .controls, .choosing .controls:has(#stat-method-character:n
 @media (max-width: 340px) {
     .game-controls-row { --pad-gap: 4px; }
     #quick-actions button { font-size: 0.75rem; }
+    #movement-mode button { position: relative; }
+    #movement-mode button::before { content: ""; position: absolute; inset-block: 0; width: 44px; }
+    #walk-mode::before { inset-inline-end: 0; }
+    #run-mode::before { inset-inline-start: 0; }
 }
 
 @container hud (max-width: 18rem) {
