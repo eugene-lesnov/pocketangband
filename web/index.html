@@ -19,7 +19,6 @@
             <progress id="download-progress" max="100" aria-label="Game download progress" hidden></progress>
             <button id="retry" type="button" hidden>Try again</button>
         </div>
-        <div id="stat-method-character" hidden></div>
         <section class="view" aria-labelledby="view-title">
             <div class="view-bar">
                 <h2 id="view-title">PocketAngband</h2>
@@ -133,34 +132,28 @@
             </div>
             <p id="menu-description" class="menu-description" aria-live="polite" hidden></p>
             <div id="birth-preview" hidden>
-                <article id="birth-card" aria-labelledby="birth-choice">
-                    <h2 id="birth-choice"></h2>
-                    <p id="birth-description"></p>
-                    <div id="birth-adjustments"></div>
-                    <div id="birth-vitals"></div>
-                    <section id="birth-abilities">
-                        <h3></h3>
-                        <p></p>
-                    </section>
-                    <section id="birth-skills">
-                        <h3>Skills</h3>
-                        <div></div>
-                    </section>
-                    <p id="birth-race-description" hidden></p>
-                </article>
+                <details id="birth-card" class="character-detail">
+                    <summary>
+                        <strong id="birth-choice"></strong>
+                        <span class="birth-details-label">Details</span>
+                        <span id="birth-description"></span>
+                    </summary>
+                    <div class="birth-card-body">
+                        <p id="birth-race-description" hidden></p>
+                        <div id="birth-adjustments"></div>
+                        <div id="birth-vitals"></div>
+                        <section id="birth-abilities">
+                            <h3></h3>
+                            <p></p>
+                        </section>
+                        <section id="birth-skills">
+                            <h3>Skills</h3>
+                            <div></div>
+                        </section>
+                    </div>
+                </details>
             </div>
             <section id="birth-stats" class="menu-screen" aria-labelledby="view-title" hidden>
-                <form id="birth-name-form">
-                    <fieldset id="birth-name-fields" disabled>
-                        <label for="birth-name-value">Character name</label>
-                        <div class="birth-name-row">
-                            <input id="birth-name-value" type="text" aria-describedby="birth-name-prompt"
-                                autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done">
-                            <button type="button" data-input="random-name" data-value="0">Random name</button>
-                        </div>
-                        <p id="birth-name-prompt">Leave blank to generate a random name.</p>
-                    </fieldset>
-                </form>
                 <div class="birth-stats-header">
                     <div>
                         <p id="birth-identity"></p>
@@ -168,27 +161,45 @@
                     </div>
                     <button id="reset-stats" type="button" data-key="r">Reset</button>
                 </div>
+                <form id="birth-name-form">
+                    <fieldset id="birth-name-fields" disabled>
+                        <div class="birth-name-heading">
+                            <label for="birth-name-value">Character name</label>
+                            <span id="birth-name-prompt">Random if left blank.</span>
+                        </div>
+                        <div class="birth-name-row">
+                            <input id="birth-name-value" type="text" aria-describedby="birth-name-prompt"
+                                autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done">
+                            <button type="button" data-input="random-name" data-value="0">Random name</button>
+                        </div>
+                    </fieldset>
+                </form>
+                <p id="birth-points-hint">Stats start at the recommended values for your class. Use − to free points.</p>
                 <fieldset id="birth-stat-rows" aria-label="Stats" disabled></fieldset>
                 <fieldset id="birth-roll-actions" class="key-row" aria-label="Dice roll" disabled hidden>
                     <button id="previous-roll" type="button" data-key="p">Previous roll</button>
                     <button type="button" data-key="r">Reroll</button>
                 </fieldset>
-                <section class="birth-history" aria-labelledby="birth-history-title">
-                    <div class="birth-history-heading">
-                        <h3 id="birth-history-title">Character history</h3>
+                <details id="birth-base-stats" class="character-detail">
+                    <summary>Base stats</summary>
+                    <div></div>
+                </details>
+                <details id="birth-history" class="character-detail">
+                    <summary>Character history</summary>
+                    <div class="birth-history-content">
+                        <p id="birth-history-preview" aria-live="polite"></p>
                         <button id="birth-history-edit" type="button" aria-controls="birth-history-editor"
                             aria-expanded="false" disabled>Edit history</button>
+                        <fieldset id="birth-history-editor" hidden disabled>
+                            <textarea id="birth-history-value" aria-label="Edit character history" rows="4"
+                                autocapitalize="sentences"></textarea>
+                            <div class="key-row">
+                                <button id="birth-history-cancel" type="button">Cancel</button>
+                                <button id="birth-history-done" type="button">Done</button>
+                            </div>
+                        </fieldset>
                     </div>
-                    <p id="birth-history-preview" aria-live="polite"></p>
-                    <fieldset id="birth-history-editor" hidden disabled>
-                        <textarea id="birth-history-value" aria-label="Edit character history" rows="4"
-                            autocapitalize="sentences"></textarea>
-                        <div class="key-row">
-                            <button id="birth-history-cancel" type="button">Cancel</button>
-                            <button id="birth-history-done" type="button">Done</button>
-                        </div>
-                    </fieldset>
-                </section>
+                </details>
             </section>
             <section id="character-screen" class="menu-screen" aria-labelledby="view-title" tabindex="-1" hidden>
                 <div class="character-identity">
@@ -215,6 +226,10 @@
                 <ul id="character-conditions" class="status-list" aria-label="Status"></ul>
                 <div id="character-summary"></div>
                 <section id="character-attributes" aria-label="Stats"></section>
+                <details id="birth-stat-breakdown" class="character-detail" hidden>
+                    <summary>Stat bonuses</summary>
+                    <div></div>
+                </details>
                 <details class="character-detail">
                     <summary>Combat &amp; skills</summary>
                     <div id="character-combat"></div>
@@ -331,7 +346,9 @@
                     <button id="picker-toggle" type="button" aria-controls="picker-list" aria-expanded="false" disabled hidden></button>
                 </header>
                 <fieldset id="actions-screen" class="menu-screen menu-rows" disabled hidden></fieldset>
-                <div id="picker-list" class="menu-screen" hidden></div>
+                <div id="picker-list" class="menu-screen" hidden>
+                    <div id="stat-method-character" hidden></div>
+                </div>
                 <div id="picker-list-shadow" class="scroll-shadow" aria-hidden="true" hidden></div>
                 <p id="picker-description" class="menu-description" aria-live="polite" hidden></p>
                 <div id="picker-description-shadow" class="scroll-shadow" aria-hidden="true" hidden></div>
