@@ -1618,7 +1618,7 @@ function showMessagePause(data) {
     } else {
         pausedMessage.textContent = terminalLine(0).replace(/\s*-more-\s*$/, "");
     }
-    if (data.world) renderMonsterHealth(data.world.monsterHealth);
+    if (data.world) renderWorld(data.world, world?.speed);
     messagePause.hidden = false;
     pausedMessage.scrollTop = 0;
     for (const element of pausedControls) element.inert = true;
