@@ -1601,6 +1601,12 @@ function terminalLine(row, end) {
         row * frame.width, row * frame.width + (end ?? frame.width))).trim() : "";
 }
 
+function refreshWorldDuringCommand(state) {
+    const previousSpeed = world?.speed;
+    world = { ...state, quickActions: world?.quickActions };
+    renderWorld(world, previousSpeed);
+}
+
 function showMessagePause(data) {
     discoveryArrow.hidden = true;
     if (effectsDialog.open) effectsDialog.close();
@@ -1617,7 +1623,7 @@ function showMessagePause(data) {
     } else {
         pausedMessage.textContent = terminalLine(0).replace(/\s*-more-\s*$/, "");
     }
-    if (data.world) renderWorld(data.world, world?.speed);
+    if (data.world) refreshWorldDuringCommand(data.world);
     messagePause.hidden = false;
     const lastRow = pausedMessage.lastElementChild;
     pausedMessage.scrollTop = lastRow ? pausedMessage.scrollTop +
@@ -2163,11 +2169,7 @@ function handleWorkerMessage({ data }) {
                         updateControls();
                     }, 150);
                 }
-                if (data.world) {
-                    const previousSpeed = world?.speed;
-                    world = { ...data.world, quickActions: world?.quickActions };
-                    renderWorld(world, previousSpeed);
-                }
+                if (data.world) refreshWorldDuringCommand(data.world);
                 updatePrompt();
             }
             break;
