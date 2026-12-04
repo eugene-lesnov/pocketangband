@@ -1339,7 +1339,7 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     const showPlayActions = mapCommandsAvailable && !showKeyboard;
     const inspectingCell = showPlayActions && !!context.mapCell?.actions;
     const travelling = exploring || walkingToStairs;
-    const focusStop = travelling && (document.activeElement === exploreAction ||
+    const focusStop = travelling && (exploreControls.contains(document.activeElement) ||
         mapCellActions.contains(document.activeElement));
     vitals.disabled = disabled || !(command || context.character);
     stopAction.hidden = !stopVisible;
@@ -1366,7 +1366,6 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     heroActions.setAttribute("aria-expanded", String(playerMenu && !stairMenu));
     exploreAction.setAttribute("aria-expanded", String(stairMenu));
     stairMenuToggle.setAttribute("aria-expanded", String(stairMenu));
-    stairMenuToggle.textContent = stairMenu ? "▾" : "▴";
     closeMapCellActions.hidden = playerMenu && !mapDirectionAction &&
         (!stairMenu || !!mapActionButtons.querySelector("button"));
     mapActionFooter.hidden = stairMenu && closeMapCellActions.hidden;
@@ -2798,6 +2797,9 @@ exploreAction.addEventListener("pointerup", (event) => {
     clearExploreHold();
     if (!exploreAction.contains(document.elementFromPoint(event.clientX, event.clientY))) buttonPress = undefined;
 });
+exploreAction.addEventListener("mousedown", (event) => {
+    if (stairMenuTrigger === exploreAction && !buttonPress) event.preventDefault();
+});
 exploreAction.addEventListener("lostpointercapture", () => {
     if (exploreHoldTimer !== undefined) {
         clearExploreHold();
@@ -2814,6 +2816,10 @@ main.addEventListener("click", (event) => {
     if (!button || button.matches(":disabled, [aria-disabled=true]") || (event.detail !== 0 &&
         (buttonPress?.button !== button || buttonPress.request !== request))) return;
 
+    if (button === exploreAction && stairMenuTrigger && !mapCellActions.hidden) {
+        dismissMapActions();
+        return;
+    }
     if (mode === "help" && button === confirmKey) {
         backFromHelp();
         return;
@@ -2981,8 +2987,7 @@ function chooseMapDirection(direction) {
 function dismissMapActions() {
     const code = mapDirectionAction?.code;
     const returnFocus = mapDirectionAction ? mapActionButtons.querySelector(`[data-value="${code}"]`) :
-        stairMenuTrigger ? (stairMenuTrigger.offsetWidth ? stairMenuTrigger : exploreAction) :
-        context.mapCell?.here ? heroActions : views.map.viewport;
+        stairMenuTrigger ?? (context.mapCell?.here ? heroActions : views.map.viewport);
     stairMenuTrigger = undefined;
     if (mapDirectionAction) mapDirectionAction = undefined;
     else context = { ...context, mapCell: undefined };
@@ -3097,7 +3102,7 @@ for (const button of document.querySelectorAll(
 )) {
     if (!aimTargetSwitch.contains(button)) setKeyHint(button);
 }
-exploreAction.setAttribute("aria-description", "Shortcut: p. Hold or press Arrow Up to choose a staircase.");
+exploreAction.setAttribute("aria-description", `Shortcut: p. ${exploreAction.title}`);
 for (const button of directionButtons) {
     const direction = mapDirections.findIndex((entry) => entry?.key === button.dataset.key);
     setKeyHint(button, String(direction));
@@ -3736,13 +3741,9 @@ mapKeyboardToggle.addEventListener("click", toggleKeyboard);
 
 function showPlayerActions(trigger) {
     if (mode !== "command" || request === undefined || !context.worldView || !world ||
-        !messagePause.hidden || exploreControls.disabled) return;
+        !messagePause.hidden || trigger.matches(":disabled")) return;
     const stairs = trigger !== heroActions;
     if (!mapCellActions.hidden && context.mapCell.here && stairs === !!stairMenuTrigger) {
-        if (trigger === exploreAction) {
-            mapCellActions.querySelector("button:enabled:not([hidden])")?.focus({ preventScroll: true });
-            return;
-        }
         mapDirectionAction = undefined;
         dismissMapActions();
         return;
@@ -3752,13 +3753,15 @@ function showPlayerActions(trigger) {
 }
 
 stairMenuToggle.addEventListener("click", () => showPlayerActions(stairMenuToggle));
-exploreAction.addEventListener("keydown", (event) => {
-    if (event.key === "ArrowUp" && !event.altKey && !event.ctrlKey && !event.metaKey) {
+for (const button of [heroActions, exploreAction, stairMenuToggle]) {
+    button.addEventListener("keydown", (event) => {
+        if (mode !== "command" || event.key !== "ArrowUp" || event.altKey || event.ctrlKey || event.metaKey ||
+            button.getAttribute("aria-expanded") === "true") return;
         event.preventDefault();
         event.stopPropagation();
-        if (!event.repeat) showPlayerActions(exploreAction);
-    }
-});
+        if (!event.repeat) showPlayerActions(button);
+    });
+}
 heroActions.addEventListener("click", () => {
     if (isTargeting()) {
         rangeActionsCollapsed = !rangeActionsCollapsed;
@@ -4232,13 +4235,14 @@ document.addEventListener("keydown", (event) => {
         }
     }
     const navigationMenu = !mapLists.hidden ? mapLists :
-        stairMenuTrigger && !mapCellActions.hidden ? mapCellActions : undefined;
+        !mapCellActions.hidden && context.mapCell?.here && !mapDirectionAction ? mapCellActions : undefined;
     if (navigationMenu && ["ArrowUp", "ArrowDown"].includes(event.key)) {
         event.preventDefault();
         const buttons = [...navigationMenu.querySelectorAll("button:enabled:not([hidden])")];
         const index = buttons.indexOf(document.activeElement);
-        const step = event.key === "ArrowDown" ? 1 : -1;
-        buttons[(index + step + buttons.length) % buttons.length]?.focus({ preventScroll: true });
+        const next = event.key === "ArrowDown" ? buttons[index + 1] ?? buttons[0] :
+            buttons[index - 1] ?? buttons.at(-1);
+        next?.focus();
         return;
     }
     if (mapDirectionAction && event.key !== "Tab") {

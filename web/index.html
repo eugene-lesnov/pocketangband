@@ -440,17 +440,20 @@
                 </fieldset>
                 <div id="pad-actions" role="group" aria-label="Direction pad actions">
                     <button id="hero-actions" type="button" aria-label="Actions" title="Actions" aria-controls="map-cell-actions" aria-expanded="false" hidden>
-                        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M3 8.5V3h5.5M21 15.5V21h-5.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
-                            <path d="M14.7 1.4 3.6 13.6q-.6.7.3.7h6.3L8.7 22q-.2.9.5.2L20.5 9.9q.6-.7-.3-.7h-6.4l1.5-7.5q.2-.9-.6-.3Z" fill="currentColor" transform="translate(12 12) scale(.81) translate(-12 -12)"/>
-                        </svg>
-                        <span>Actions</span>
+                        <span>
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M3 8.5V3h5.5M21 15.5V21h-5.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+                                <path d="M14.7 1.4 3.6 13.6q-.6.7.3.7h6.3L8.7 22q-.2.9.5.2L20.5 9.9q.6-.7-.3-.7h-6.4l1.5-7.5q.2-.9-.6-.3Z" fill="currentColor" transform="translate(12 12) scale(.81) translate(-12 -12)"/>
+                            </svg>
+                            Actions
+                        </span>
                     </button>
                     <fieldset id="explore-controls" aria-label="Exploration" disabled hidden>
                         <button id="explore-action" type="button" data-key="p" aria-label="Start exploring"
-                            aria-controls="map-cell-actions" aria-expanded="false">Explore</button>
+                            aria-controls="map-cell-actions" aria-expanded="false"
+                            title="Hold or press Arrow Up to choose a staircase.">Explore</button>
                         <button id="stair-menu-toggle" type="button" aria-label="Walk to nearest staircase"
-                            aria-controls="map-cell-actions" aria-expanded="false">▴</button>
+                            aria-controls="map-cell-actions" aria-expanded="false"></button>
                     </fieldset>
                     <button id="stop-action" type="button" hidden>Stop</button>
                     <button id="repeat-action" type="button" data-key="n" aria-label="Repeat previous command" hidden>
