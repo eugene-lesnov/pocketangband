@@ -1619,7 +1619,9 @@ function showMessagePause(data) {
     }
     if (data.world) renderWorld(data.world, world?.speed);
     messagePause.hidden = false;
-    pausedMessage.scrollTop = pausedMessage.scrollHeight;
+    const lastRow = pausedMessage.lastElementChild;
+    pausedMessage.scrollTop = lastRow ? pausedMessage.scrollTop +
+        lastRow.getBoundingClientRect().top - pausedMessage.getBoundingClientRect().top : 0;
     for (const element of pausedControls) element.inert = true;
     continueMessage.disabled = false;
     continueMessage.focus({ preventScroll: true });
