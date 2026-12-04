@@ -2196,6 +2196,9 @@ function handleWorkerMessage({ data }) {
             }
             clearPendingInput();
             const wasChoosing = isChoosing();
+            if (data.context.inventoryRow !== undefined && pageList.state?.burden) {
+                highlightMenuRow(pageList.rows, data.context.inventoryRow);
+            }
             const returningToTarget = data.mode === "target" && !!context.mapDetail;
             const returningToStock = data.menu?.store && !data.menu.choice &&
                 (context.trade || isShopStockChoice(menu));
@@ -2881,10 +2884,7 @@ main.addEventListener("click", (event) => {
     if (input.type === "menu-row" && selectingStock) {
         if (request === undefined) return;
         menuCursor = input.code;
-        for (const row of activeList.rows.querySelectorAll('[data-input="menu-row"]')) {
-            if (row === button) row.setAttribute("aria-current", "true");
-            else row.removeAttribute("aria-current");
-        }
+        highlightMenuRow(activeList.rows, menuCursor);
     }
     if (menu?.search && input.type === "menu-row") knowledgeScroll = pageList.scrollArea.scrollTop;
     if (input.type === "store-action") input.row = menuCursor;
@@ -3380,6 +3380,13 @@ function knowledgeResults(rows, query) {
 
 function menuScrollSize(scrollArea) {
     return { scrollArea, width: scrollArea.clientWidth, height: scrollArea.clientHeight };
+}
+
+function highlightMenuRow(rows, index) {
+    for (const row of rows.querySelectorAll('[data-input="menu-row"]')) {
+        if (row.dataset.value === String(index)) row.setAttribute("aria-current", "true");
+        else row.removeAttribute("aria-current");
+    }
 }
 
 function scrollMenuRowIntoView(row, scrollArea) {

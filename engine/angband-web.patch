@@ -1728,10 +1728,10 @@ index ec19a5b..601c20e 100644
  			switch (ke.key.code) {
 
 diff --git a/src/ui-input.h b/src/ui-input.h
-index 956ef26..0ca9066 100644
+index 956ef26..04de260 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
-@@ -24,6 +24,154 @@
+@@ -24,6 +24,155 @@
  #include "ui-event.h"
  #include "ui-term.h"
  
@@ -1855,6 +1855,7 @@ index 956ef26..0ca9066 100644
 +void web_set_option_notice(const char *message);
 +void web_set_menu_sections(int current, int available);
 +void web_set_inven_burden(const char *burden);
++void web_set_inventory_selection(int row);
 +void web_set_store(const char *name, bool home, bool inspect_only, bool item_actions);
 +int web_store_price_one(struct store *store, struct object *stock);
 +int web_store_quantity(struct store *store, struct object *item, bool from_stock, bool single);
@@ -1886,7 +1887,7 @@ index 956ef26..0ca9066 100644
  /**
   * Holds a generic command.  If hook is not NULL, that function
   * will be called.  Otherwise, if cmd is not CMD_NULL, that command
-@@ -67,6 +215,10 @@ struct command_list
+@@ -67,6 +216,10 @@ struct command_list
  	int keymap;
  };
  
@@ -1897,7 +1898,7 @@ index 956ef26..0ca9066 100644
  #define SCAN_INSTANT ((uint32_t) -1)
  #define SCAN_OFF 0
  
-@@ -92,6 +244,7 @@ ui_event inkey_m(void);
+@@ -92,6 +245,7 @@ ui_event inkey_m(void);
  void display_message(game_event_type unused, game_event_data *data, void *user);
  void bell_message(game_event_type unused, game_event_data *data, void *user);
  void message_flush(game_event_type unused, game_event_data *data, void *user);
@@ -1905,7 +1906,7 @@ index 956ef26..0ca9066 100644
  void clear_from(int row);
  bool askfor_aux_keypress(char *buf, size_t buflen, size_t *curs, size_t *len,
  						 struct keypress keypress, bool firsttime);
-@@ -102,6 +255,7 @@ bool askfor_aux_ext(char *buf, size_t len,
+@@ -102,6 +256,7 @@ bool askfor_aux_ext(char *buf, size_t len,
  	bool (*keypress_h)(char *, size_t, size_t *, size_t *, struct keypress, bool),
  	int (*mouse_h)(char *, size_t, size_t *, size_t *, struct mouseclick, bool));
  bool get_character_name(char *buf, size_t buflen);
@@ -3957,7 +3958,17 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  
  		items[num_obj].object = NULL;
  		num_obj++;
-@@ -1002,6 +1005,72 @@ static bool get_item_action(struct menu *menu, const ui_event *event, int oid)
+@@ -958,6 +961,9 @@ static bool get_item_action(struct menu *menu, const ui_event *event, int oid)
+ 		if (choice[oid].object && get_item_allow(choice[oid].object, cmd_lookup_key(item_cmd, mode),
+ 						   item_cmd, is_harmless))
+ 			selection = choice[oid].object;
++#ifdef __EMSCRIPTEN__
++		if (selection && (item_mode & SHOW_EMPTY)) web_set_inventory_selection(oid);
++#endif
+ 	}
+ 
+ 	if (event->type == EVT_KBRD) {
+@@ -1002,6 +1008,72 @@ static bool get_item_action(struct menu *menu, const ui_event *event, int oid)
  	return false;
  }
  
@@ -4030,7 +4041,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  /**
   * Show quiver missiles in full inventory
   */
-@@ -1159,6 +1228,11 @@ static struct object *item_menu(cmd_code cmd, int prompt_size, int mode)
+@@ -1159,6 +1231,11 @@ static struct object *item_menu(cmd_code cmd, int prompt_size, int mode)
  	m->context_hook = use_context_menu_list_switcher;
  	m->flags = (MN_PVT_TAGS | MN_INSCRIP_TAGS | MN_KEYMAP_ESC);
  	m->browse_hook = item_menu_browser;
@@ -4042,7 +4053,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  
  	/* Get inscriptions */
  	m->inscriptions = mem_zalloc(10 * sizeof(char));
-@@ -1222,6 +1296,14 @@ static struct object *item_menu(cmd_code cmd, int prompt_size, int mode)
+@@ -1222,6 +1299,14 @@ static struct object *item_menu(cmd_code cmd, int prompt_size, int mode)
  	mem_free(m);
  
  	/* Deal with menu switch */
@@ -4057,7 +4068,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  	if (evt.type == EVT_SWITCH && !newmenu) {
  		bool left = evt.key.code == ARROW_LEFT;
  
-@@ -1371,7 +1453,7 @@ bool textui_get_item(struct object **choice, const char *pmt, const char *str,
+@@ -1371,7 +1456,7 @@ bool textui_get_item(struct object **choice, const char *pmt, const char *str,
  		olist_mode |= OLIST_RECHARGE;
  
  	/* Paranoia XXX XXX XXX */
@@ -4066,7 +4077,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  
  	/* Full inventory */
  	i1 = 0;
-@@ -1457,6 +1539,14 @@ bool textui_get_item(struct object **choice, const char *pmt, const char *str,
+@@ -1457,6 +1542,14 @@ bool textui_get_item(struct object **choice, const char *pmt, const char *str,
  	throwing_num = scan_items(throwing_list, throwing_max, player,
  		USE_INVEN | USE_QUIVER | USE_FLOOR, obj_is_throwing);
  
@@ -4081,7 +4092,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  	/* Require at least one legal choice */
  	if (allow_inven || allow_equip || allow_quiver || allow_floor) {
  		/* Use throwing menu if at all possible */
-@@ -1654,7 +1744,7 @@ void display_object_recall_interactive(struct object *obj)
+@@ -1654,7 +1747,7 @@ void display_object_recall_interactive(struct object *obj)
  	char header_buf[120];
  	textblock *tb;
  

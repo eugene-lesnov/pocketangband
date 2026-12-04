@@ -917,6 +917,10 @@ void web_set_menu_sections(int current, int available)
         SHOW_THROWING);
 }
 
+EM_JS(void, web_set_inventory_selection, (int row), {
+    Module['inputContext'] = { ...Module['inputContext'], inventoryRow: row };
+});
+
 EM_JS(void, web_set_inven_burden, (const char *burden), {
     Module['inputMenu'].burden = UTF8ToString(burden).trimEnd();
 });
