@@ -2278,15 +2278,15 @@ static ui_event_type wait_for_input(void)
     if (mode == WEB_INPUT_DIRECTION && direction_command == CMD_RUN) mode = WEB_INPUT_RUN_DIRECTION;
     pace_map_route = false;
 
+    if (!playing) forced_turns = 0;
+    else if (mode == WEB_INPUT_COMMAND && forced_turns) report_forced_turns();
+
     bool checkpoint = playing && character_dungeon &&
         ((mode == WEB_INPUT_COMMAND &&
             (checkpoint_energy != player->total_energy || checkpoint_shape != player->shape ||
                 store_changed || checkpoint_failed)) ||
             (mode == WEB_INPUT_MENU && store_changed));
     if (checkpoint) save_checkpoint();
-
-    if (!playing) forced_turns = 0;
-    else if (mode == WEB_INPUT_COMMAND && forced_turns) report_forced_turns();
 
     bool new_messages = (playing || mode == WEB_INPUT_MORE) && web_has_pending_messages();
     if (mode != WEB_INPUT_MORE) web_mark_messages_displayed();
