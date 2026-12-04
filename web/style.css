@@ -1152,9 +1152,10 @@ button > .key-hint {
     overflow-wrap: anywhere;
 }
 #map-action-buttons .key-hint { margin-top: 0; }
-#map-action-buttons .stair-heading { padding: 0.25rem 0.25rem 0; color: var(--muted); font-size: 0.75rem; }
+#map-action-buttons .stair-empty { padding: 0.25rem 0.25rem 0; color: var(--muted); font-size: 0.75rem; }
 #map-action-footer { display: flex; flex: none; flex-wrap: wrap; gap: 0.25rem; }
 #map-action-footer > button { display: flex; flex: 1 1 5rem; min-width: 0; align-items: center; justify-content: center; gap: 0.5rem; padding: 0 0.25rem; }
+#map-action-footer > button[data-input="map-action"] { flex-basis: 100%; }
 #map-action-footer .key-hint { margin: 0; }
 #close-map-cell-actions { background: var(--panel); }
 #map-action-direction { padding: 0.375rem 0.5rem; color: var(--accent); font-size: 0.875rem; }
