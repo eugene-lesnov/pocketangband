@@ -1374,6 +1374,9 @@ main:has(#character-screen:not([hidden])) #terminal-keys > [hidden] { display: n
 .view:has(#name-screen:not([hidden])) { flex: none; }
 #name-screen, #text-screen { padding: 0.75rem 0.625rem; }
 main.text-entry { justify-content: end; }
+main.text-entry.choosing .view:not(:has(#message-pause:not([hidden]))),
+main.text-entry:has(#message-pause:not([hidden])) .view > :not(#message-pause),
+main.choosing:has(#message-pause:not([hidden])) > .controls { display: none; }
 main.text-entry:not(.starting) .view { flex: 0 1 auto; min-height: 0; max-height: 100%; }
 main.inscribing:not(.starting) .view { flex: 1 1 0; }
 main.inscribing #text-screen { overflow: hidden; padding-block-start: 0; }
