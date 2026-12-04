@@ -3438,7 +3438,7 @@ index b2ac4fc..e09e75d 100644
 +			return 1;
 +#endif
  		if (last_command_idx >= 0) {
-@@ -417,6 +452,9 @@ bool cmdq_pop(cmd_context c)
+@@ -417,6 +452,12 @@ bool cmdq_pop(cmd_context c)
  	/* Now process it */
  	if (!cmd->background_command) {
  		last_command_idx = prev_cmd_idx(cmd_tail);
@@ -3447,8 +3447,11 @@ index b2ac4fc..e09e75d 100644
 +#endif
  	}
  	process_command(c, cmd);
++#ifdef __EMSCRIPTEN__
++	if (cmd->code == CMD_SLEEP) cmd_disable_repeat();
++#endif
  	return true;
-@@ -847,14 +885,21 @@ int cmd_get_string(struct command *cmd, const char *arg, const char **str,
+@@ -847,14 +888,21 @@ int cmd_get_string(struct command *cmd, const char *arg, const char **str,
  		return CMD_OK;
  
  	/* Introduce */
@@ -3471,7 +3474,7 @@ index b2ac4fc..e09e75d 100644
  		cmd_set_arg_string(cmd, arg, tmp);
  		if (cmd_get_arg_string(cmd, arg, str) == CMD_OK)
  			return CMD_OK;
-@@ -905,7 +950,14 @@ int cmd_get_direction(struct command *cmd, const char *arg, int *dir,
+@@ -905,7 +953,14 @@ int cmd_get_direction(struct command *cmd, const char *arg, int *dir,
  	}
  
  	/* We need to do extra work */
@@ -3487,7 +3490,7 @@ index b2ac4fc..e09e75d 100644
  		cmd_set_arg_direction(cmd, arg, *dir);
  		return CMD_OK;
  	}
-@@ -961,7 +1013,18 @@ int cmd_get_target(struct command *cmd, const char *arg, int *target)
+@@ -961,7 +1016,18 @@ int cmd_get_target(struct command *cmd, const char *arg, int *target)
  			return CMD_OK;
  	}
  
@@ -3507,7 +3510,7 @@ index b2ac4fc..e09e75d 100644
  		cmd_set_arg_target(cmd, arg, *target);
  		return CMD_OK;
  	}
-@@ -1088,7 +1151,18 @@ int cmd_get_quantity(struct command *cmd, const char *arg, int *amt, int max)
+@@ -1088,7 +1154,18 @@ int cmd_get_quantity(struct command *cmd, const char *arg, int *amt, int max)
  	if (cmd_get_arg_number(cmd, arg, amt) == CMD_OK)
  		return CMD_OK;
  
