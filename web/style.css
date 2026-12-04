@@ -1159,13 +1159,14 @@ button > .key-hint {
 #keyboard-toggle { color: var(--accent); }
 #keyboard-toggle[aria-expanded="true"] { color: var(--page); background: var(--accent); }
 #terminal-keys > [hidden] { display: block !important; visibility: hidden; }
-#terminal-keys > :is(#edit-history, #birth-start-over, #character-dump)[hidden],
+#terminal-keys > :is(#edit-history, #birth-start-over, #birth-reroll, #character-dump)[hidden],
 #terminal-keys.birth-confirmation-controls > [hidden],
 #terminal-keys.options-controls > [hidden],
 main:has(#help-screen:not([hidden])) #terminal-keys > [hidden] {
     display: none !important;
 }
 #terminal-keys.birth-confirmation-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#terminal-keys:has(> #birth-reroll:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .game-controls-row:has(#direction-pad:not([hidden])) #terminal-keys {
     grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
 }

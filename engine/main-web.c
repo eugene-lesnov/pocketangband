@@ -656,6 +656,10 @@ EM_JS(void, web_set_history, (const char *text), {
     Module['inputContext'] = { detail: UTF8ToString(text) };
 });
 
+EM_JS(void, web_set_birth_review, (bool random_character), {
+    Module['inputContext'] = { rerollCharacter: !!random_character };
+});
+
 EM_JS(bool, skip_splash, (void), {
     return !!Module['skipSplash'];
 });
