@@ -1163,25 +1163,9 @@ EM_JS(void, send_quick_actions, (bool cast, bool fire, bool can_throw, bool comm
     Module['worldQuickActions'] = {
         cast: !!cast, fire: !!fire, throw: !!can_throw, commanding: !!commanding,
         canSteal: !!can_steal,
-        repeat: repeat ? UTF8ToString(repeat) : "", keymaps: [],
+        repeat: repeat ? UTF8ToString(repeat) : "",
     };
 });
-
-EM_JS(void, add_quick_keymap, (int code, int mods, const char *key, const char *action), {
-    const name = UTF8ToString(key);
-    Module['worldQuickActions'].keymaps.push({
-        id: "keymap:" + code + ":" + mods, code, mods, key: name,
-        label: "Keymap " + name + " → " + UTF8ToString(action),
-    });
-});
-
-static void publish_quick_keymap(struct keypress trigger, const struct keypress *actions)
-{
-    char key[80], sequence[512];
-    keypress_to_readable(key, sizeof(key), trigger);
-    keypress_to_text(sequence, sizeof(sequence), actions, true);
-    add_quick_keymap(trigger.code, trigger.mods, key, sequence);
-}
 
 static bool has_action_item(item_tester eligible, int locations)
 {
@@ -1231,7 +1215,6 @@ static void publish_quick_actions(void)
 {
     send_quick_actions(can_cast_at_target(), can_fire_at_target(), can_throw_at_target(),
         player->timed[TMD_COMMAND] != 0, player_has(player, PF_STEAL), web_repeat_label());
-    keymap_visit_custom(OPT(player, rogue_like_commands) ? KEYMAP_MODE_ROGUE : KEYMAP_MODE_ORIG, publish_quick_keymap);
 }
 
 enum { LOW_LIGHT_FUEL = 50 };
