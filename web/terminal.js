@@ -2938,7 +2938,7 @@ function stairRouteForKey(actions, key) {
 }
 
 function renderMapActions(state) {
-    const { actions, here } = context.mapCell;
+    const { actions, here, onStairs } = context.mapCell;
     const buttons = [];
     const footer = [closeMapCellActions];
     if (here && !stairMenuTrigger && state?.quickActions && !state.quickActions.commanding)
@@ -2966,8 +2966,12 @@ function renderMapActions(state) {
     if (routes.length || stairMenuTrigger) {
         const heading = document.createElement("p");
         heading.className = "stair-heading";
-        heading.textContent = routes.length ? "Walk to nearest" : "No known staircases to walk to.";
-        if (!routes.length) heading.tabIndex = -1;
+        if (routes.length) {
+            heading.textContent = "Walk to nearest";
+        } else {
+            heading.textContent = onStairs ? "No other known staircases." : "No known staircases to walk to.";
+            heading.tabIndex = -1;
+        }
         buttons.push(heading, ...routes);
     }
     mapCellActions.setAttribute("aria-label", stairMenuTrigger ? "Walk to nearest staircase" : here ? "Actions" : "Cell actions");

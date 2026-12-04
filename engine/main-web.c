@@ -1779,8 +1779,9 @@ static unsigned map_actions(struct loc grid, struct monster *mon, struct object 
     return actions;
 }
 
-EM_JS(void, set_map_cell, (int x, int y, const char *description, bool here, bool menu), {
+EM_JS(void, set_map_cell, (int x, int y, const char *description, bool here, bool menu, bool on_stairs), {
     const mapCell = { x, y, here: !!here, description: UTF8ToString(description) };
+    if (on_stairs) mapCell.onStairs = true;
     if (menu) mapCell.actions = [];
     Module['inputContext'] = { mapCell };
 });
@@ -1852,7 +1853,7 @@ static void describe_map_cell(int x, int y, struct loc grid, bool menu, unsigned
     char coordinates[32], description[224];
     coords_desc(coordinates, sizeof(coordinates), grid.y, grid.x);
     strnfmt(description, sizeof(description), "%s%s%s, %s.", phrase, article, name, coordinates);
-    set_map_cell(x, y, description, here, menu);
+    set_map_cell(x, y, description, here, menu, here && square_isstairs(player->cave, grid));
     if (!menu) return;
     unsigned untargeted = actions & ~nearby[DIR_TARGET].actions;
     describe_map_actions(x, y, 0, untargeted);
