@@ -1747,7 +1747,8 @@ function renderJournal() {
     latestMessage.classList.toggle("paired-preview", !!pinned && !reason && preview.length > 1);
     const pinnedRow = pinned && latestMessage.children[preview.indexOf(pinned)];
     showEarlierMessages(hidden);
-    while (latestMessage.childElementCount > 1 && latestMessage.scrollHeight > latestMessage.clientHeight) {
+    while (latestMessage.childElementCount > 1 &&
+        latestMessage.lastElementChild.getBoundingClientRect().bottom > latestMessage.getBoundingClientRect().bottom) {
         const first = latestMessage.firstElementChild;
         const overflow = first === pinnedRow ? first.nextElementSibling : first;
         overflow.remove();
