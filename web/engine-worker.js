@@ -9,7 +9,7 @@ let request = 0;
 let backgroundSavePending = false;
 let interruptPending = false;
 let runningRequest;
-let commandState = "";
+let commandState;
 let readMessageRecall;
 
 function wakeInput(action) {
@@ -237,7 +237,7 @@ async function play(afterRun) {
         requestInput(mode, region, playing, context, menu, retry) {
             interruptPending = false;
             runningRequest = undefined;
-            commandState = "";
+            commandState = undefined;
             if (!playing) backgroundSavePending = false;
             if (mode === "command" && backgroundSavePending && !retry) {
                 backgroundSavePending = false;
