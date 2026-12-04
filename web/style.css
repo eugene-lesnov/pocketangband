@@ -963,6 +963,7 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     grid-template-columns: repeat(3, var(--pad-key-size));
 }
 .direction-pad button { padding: 0; font: 1.25rem/1 var(--mono); }
+.direction-pad .key-hint { font-size: 0.75rem; }
 .direction-pad.run-direction button:enabled { border-color: var(--accent); }
 #center-dot {
     justify-self: center;
@@ -1033,11 +1034,10 @@ button:has(> .key-hint) {
     align-items: center;
     padding-block-end: 0.25rem;
 }
+button kbd { color: var(--accent); font: inherit; }
 button > .key-hint {
     display: block;
     margin-top: 0.125rem;
-    color: var(--accent);
-    font: 0.75rem/1 var(--mono);
     white-space: nowrap;
 }
 #pad-actions > button:has(> .key-hint) {
@@ -1484,7 +1484,6 @@ main.inscribing #text-title { font-size: 1rem; }
 .knowledge-stores summary { min-height: 44px; align-content: center; padding-inline: 0.625rem; cursor: pointer; }
 .knowledge-stores button { width: 100%; margin-block-start: 0.25rem; }
 .menu-rows h3 { margin: 0.5rem 0.4rem 0.125rem; color: var(--muted); font-size: 0.875rem; }
-.menu-rows kbd { color: var(--accent); font: 0.8125rem var(--mono); }
 .menu-rows small { display: block; color: var(--muted); }
 .menu-rows .price { color: var(--accent); text-align: end; }
 .menu-rows .price.unaffordable { color: var(--muted); }
@@ -1583,7 +1582,13 @@ main:not(.starting):has(:is(#birth-stats, #name-screen, #text-screen, #knowledge
 #birth-identity { color: var(--muted); font-size: 0.8125rem; }
 #birth-points { display: block; color: var(--accent); font-size: 0.875rem; }
 #birth-cost-hint { display: block; color: var(--muted); font-size: 0.75rem; }
-#reset-stats { flex: none; padding-inline: 0.625rem; }
+#reset-stats {
+    display: inline-block;
+    flex: none;
+    min-width: 7rem;
+    padding: 0 0.625rem;
+}
+#reset-stats > .key-hint { display: inline; margin-inline-start: 0.5rem; }
 #birth-stat-rows { padding: 0 0.5rem; }
 .birth-stat {
     display: grid;
