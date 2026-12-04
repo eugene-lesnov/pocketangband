@@ -3638,9 +3638,18 @@ index 182a73a..860a9d1 100644
 +#endif
  }
 diff --git a/src/ui-context.c b/src/ui-context.c
-index 372be5a..9bfc302 100644
+index 372be5a..aebaa31 100644
 --- a/src/ui-context.c
 +++ b/src/ui-context.c
+@@ -750,7 +750,7 @@ int context_menu_object(struct object *obj)
+ 									   MENU_VALUE_DROP_ALL, labels);
+ 			}
+ 		} else if (store_will_buy_tester(obj)) {
+-			ADD_LABEL("Sell", CMD_DROP, MN_ROW_VALID);
++			ADD_LABEL(OPT(player, birth_no_selling) ? "Give" : "Sell", CMD_DROP, MN_ROW_VALID);
+ 		}
+ 	} else {
+ 		menu_row_validity_t valid = (inven_carry_okay(obj)) ?
 @@ -795,6 +795,10 @@ int context_menu_object(struct object *obj)
  	region_erase_bordered(&r);
  
