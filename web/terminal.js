@@ -3267,16 +3267,28 @@ function renderBirthStats(stats, changed) {
             row.append(label, value);
             return row;
         }
-        const cost = document.createElement("small");
-        cost.textContent = stat.cost ? `Next: ${stat.cost} pt` : "Max base";
-        label.append(cost);
         const decrease = makeInput("sell-stat", index, "−");
         decrease.setAttribute("aria-label", `Decrease ${stat.label}`);
         decrease.disabled = !stat.canDecrease;
         const increase = makeInput("buy-stat", index, "+");
         increase.setAttribute("aria-label", `Increase ${stat.label}`);
         increase.disabled = !stat.canIncrease;
-        row.append(label, decrease, value, increase);
+        row.append(label, decrease, value);
+        let costHintId = "birth-cost-hint";
+        if (stat.cost !== 1) {
+            const cost = document.createElement("small");
+            cost.id = `birth-stat-cost-${index}`;
+            if (stat.cost > 0) {
+                cost.textContent = `${stat.cost} pts`;
+                row.append(cost);
+            } else {
+                cost.textContent = "Max base";
+                label.append(cost);
+            }
+            costHintId = cost.id;
+        }
+        increase.setAttribute("aria-describedby", costHintId);
+        row.append(increase);
         return row;
     }));
     if (changed) {

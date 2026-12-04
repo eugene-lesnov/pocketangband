@@ -1559,6 +1559,7 @@ main.inscribing #text-title { font-size: 1rem; }
     justify-content: space-between;
     gap: 0.5rem;
     padding: 0.5rem;
+    line-height: 1.15;
     background: var(--panel);
     border-bottom: 1px solid var(--border);
 }
@@ -1570,7 +1571,7 @@ main.inscribing #text-title { font-size: 1rem; }
 .birth-name-row button { flex: none; padding-inline: 0.625rem; }
 #birth-name-prompt { color: var(--muted); font-size: 0.8125rem; }
 #birth-points-hint { padding: 0.5rem 0.625rem 0; color: var(--muted); font-size: 0.875rem; }
-.rolled-stats #birth-points-hint { display: none; }
+.rolled-stats :is(#birth-cost-hint, #birth-points-hint) { display: none; }
 #birth-roll-actions { margin: 0.625rem 0.5rem 0; }
 main:not(.starting):has(:is(#birth-stats, #name-screen, #text-screen, #knowledge-search):not([hidden]),
     #character-screen:not([hidden]) #character-name-editor:not([hidden])) {
@@ -1580,12 +1581,13 @@ main:not(.starting):has(:is(#birth-stats, #name-screen, #text-screen, #knowledge
     min-height: 0;
 }
 #birth-identity { color: var(--muted); font-size: 0.8125rem; }
-#birth-points { color: var(--accent); font-size: 0.875rem; }
+#birth-points { display: block; color: var(--accent); font-size: 0.875rem; }
+#birth-cost-hint { display: block; color: var(--muted); font-size: 0.75rem; }
 #reset-stats { flex: none; padding-inline: 0.625rem; }
 #birth-stat-rows { padding: 0 0.5rem; }
 .birth-stat {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 44px 3.75rem 44px;
+    grid-template-columns: minmax(0, 1fr) 44px 3.25rem 2rem 44px;
     align-items: center;
     gap: 0.25rem;
     padding: 0.25rem;
@@ -1610,6 +1612,8 @@ main:not(.starting):has(:is(#birth-stats, #name-screen, #text-screen, #knowledge
 }
 #birth-history-done { border-color: var(--accent-border); }
 .birth-stat small { display: block; color: var(--muted); }
+.birth-stat > small { text-align: end; white-space: nowrap; }
+.birth-stat [data-input="buy-stat"] { grid-column: -2; }
 .birth-stat button { padding: 0; font-size: 1.125rem; }
 .birth-stat-value { text-align: center; font-variant-numeric: tabular-nums; }
 .options-menu .menu-rows button { font-size: 0.9375rem; }
