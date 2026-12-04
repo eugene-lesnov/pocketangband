@@ -70,6 +70,7 @@ static bool pace_map_route;
 static bool background_save;
 static bool store_changed;
 static bool checkpoint_failed;
+static const struct player_shape *checkpoint_shape;
 static uint32_t checkpoint_energy = UINT32_MAX;
 static bool action_messages_pending;
 static bool capture_explore_stop;
@@ -2195,6 +2196,7 @@ bool web_persist_profile(bool saved)
     bool ok = persist_profile(saved, player && player->is_dead, automatic, lore_saved, savefile);
     if (ok && player) {
         checkpoint_energy = player->total_energy;
+        checkpoint_shape = player->shape;
         store_changed = false;
         checkpoint_failed = false;
     } else if (automatic) {
@@ -2243,7 +2245,8 @@ static ui_event_type wait_for_input(void)
 
     bool checkpoint = playing && character_dungeon &&
         ((mode == WEB_INPUT_COMMAND &&
-            (checkpoint_energy != player->total_energy || store_changed || checkpoint_failed)) ||
+            (checkpoint_energy != player->total_energy || checkpoint_shape != player->shape ||
+                store_changed || checkpoint_failed)) ||
             (mode == WEB_INPUT_MENU && store_changed));
     if (checkpoint) save_checkpoint();
 
