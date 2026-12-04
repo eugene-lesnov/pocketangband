@@ -1734,7 +1734,7 @@ diff --git a/src/ui-input.h b/src/ui-input.h
 index 956ef26..04de260 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
-@@ -24,6 +24,157 @@
+@@ -24,6 +24,158 @@
  #include "ui-event.h"
  #include "ui-term.h"
  
@@ -1778,6 +1778,7 @@ index 956ef26..04de260 100644
 +void web_mark_nearest_fire(void);
 +const char *web_repeat_label(void);
 +void web_mark_walk_attack(int dir);
++void web_note_forced_turn(void);
 +bool web_can_repeat_hit(struct command *cmd, int hit_dir);
 +struct loc web_direction_grid(int x, int y);
 +void web_set_aim_options(bool selecting, struct loc location);
@@ -1892,7 +1893,7 @@ index 956ef26..04de260 100644
  /**
   * Holds a generic command.  If hook is not NULL, that function
   * will be called.  Otherwise, if cmd is not CMD_NULL, that command
-@@ -67,6 +218,10 @@ struct command_list
+@@ -67,6 +219,10 @@ struct command_list
  	int keymap;
  };
  
@@ -1903,7 +1904,7 @@ index 956ef26..04de260 100644
  #define SCAN_INSTANT ((uint32_t) -1)
  #define SCAN_OFF 0
  
-@@ -92,6 +247,7 @@ ui_event inkey_m(void);
+@@ -92,6 +248,7 @@ ui_event inkey_m(void);
  void display_message(game_event_type unused, game_event_data *data, void *user);
  void bell_message(game_event_type unused, game_event_data *data, void *user);
  void message_flush(game_event_type unused, game_event_data *data, void *user);
@@ -1911,7 +1912,7 @@ index 956ef26..04de260 100644
  void clear_from(int row);
  bool askfor_aux_keypress(char *buf, size_t buflen, size_t *curs, size_t *len,
  						 struct keypress keypress, bool firsttime);
-@@ -102,6 +258,7 @@ bool askfor_aux_ext(char *buf, size_t len,
+@@ -102,6 +259,7 @@ bool askfor_aux_ext(char *buf, size_t len,
  	bool (*keypress_h)(char *, size_t, size_t *, size_t *, struct keypress, bool),
  	int (*mouse_h)(char *, size_t, size_t *, size_t *, struct mouseclick, bool));
  bool get_character_name(char *buf, size_t buflen);
@@ -3438,7 +3439,7 @@ index b2ac4fc..e09e75d 100644
 +			return 1;
 +#endif
  		if (last_command_idx >= 0) {
-@@ -417,6 +452,12 @@ bool cmdq_pop(cmd_context c)
+@@ -417,6 +452,15 @@ bool cmdq_pop(cmd_context c)
  	/* Now process it */
  	if (!cmd->background_command) {
  		last_command_idx = prev_cmd_idx(cmd_tail);
@@ -3448,10 +3449,13 @@ index b2ac4fc..e09e75d 100644
  	}
  	process_command(c, cmd);
 +#ifdef __EMSCRIPTEN__
-+	if (cmd->code == CMD_SLEEP) cmd_disable_repeat();
++	if (cmd->code == CMD_SLEEP) {
++		cmd_disable_repeat();
++		web_note_forced_turn();
++	}
 +#endif
  	return true;
-@@ -847,14 +888,21 @@ int cmd_get_string(struct command *cmd, const char *arg, const char **str,
+@@ -847,14 +891,21 @@ int cmd_get_string(struct command *cmd, const char *arg, const char **str,
  		return CMD_OK;
  
  	/* Introduce */
@@ -3474,7 +3478,7 @@ index b2ac4fc..e09e75d 100644
  		cmd_set_arg_string(cmd, arg, tmp);
  		if (cmd_get_arg_string(cmd, arg, str) == CMD_OK)
  			return CMD_OK;
-@@ -905,7 +953,14 @@ int cmd_get_direction(struct command *cmd, const char *arg, int *dir,
+@@ -905,7 +956,14 @@ int cmd_get_direction(struct command *cmd, const char *arg, int *dir,
  	}
  
  	/* We need to do extra work */
@@ -3490,7 +3494,7 @@ index b2ac4fc..e09e75d 100644
  		cmd_set_arg_direction(cmd, arg, *dir);
  		return CMD_OK;
  	}
-@@ -961,7 +1016,18 @@ int cmd_get_target(struct command *cmd, const char *arg, int *target)
+@@ -961,7 +1019,18 @@ int cmd_get_target(struct command *cmd, const char *arg, int *target)
  			return CMD_OK;
  	}
  
@@ -3510,7 +3514,7 @@ index b2ac4fc..e09e75d 100644
  		cmd_set_arg_target(cmd, arg, *target);
  		return CMD_OK;
  	}
-@@ -1088,7 +1154,18 @@ int cmd_get_quantity(struct command *cmd, const char *arg, int *amt, int max)
+@@ -1088,7 +1157,18 @@ int cmd_get_quantity(struct command *cmd, const char *arg, int *amt, int max)
  	if (cmd_get_arg_number(cmd, arg, amt) == CMD_OK)
  		return CMD_OK;
  
