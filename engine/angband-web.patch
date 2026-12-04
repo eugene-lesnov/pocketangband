@@ -1731,7 +1731,7 @@ index ec19a5b..601c20e 100644
  			switch (ke.key.code) {
 
 diff --git a/src/ui-input.h b/src/ui-input.h
-index 956ef26..04de260 100644
+index 956ef26..cce3452 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
 @@ -24,6 +24,159 @@
@@ -1780,7 +1780,7 @@ index 956ef26..04de260 100644
 +const char *web_repeat_label(void);
 +void web_mark_walk_attack(int dir);
 +void web_note_forced_turn(void);
-+bool web_can_repeat_hit(struct command *cmd, int hit_dir);
++bool web_can_repeat_hit(struct command *cmd);
 +struct loc web_direction_grid(int x, int y);
 +void web_set_aim_options(bool selecting, struct loc location);
 +bool web_aim_at_cell(int x, int y, struct loc *location);
@@ -3214,7 +3214,7 @@ diff --git a/src/cmd-obj.c b/src/cmd-obj.c
  
  	if (spell_needs_aim(spell_index)) {
 diff --git a/src/cmd-cave.c b/src/cmd-cave.c
-index d6e8db2..0bba959 100644
+index d6e8db2..d8ae5a7 100644
 --- a/src/cmd-cave.c
 +++ b/src/cmd-cave.c
 @@ -49,6 +49,9 @@
@@ -3227,7 +3227,52 @@ index d6e8db2..0bba959 100644
  
  /**
   * Go up one level
-@@ -1080,6 +1083,9 @@ void move_player(int dir, bool disarm)
+@@ -947,7 +950,7 @@ void do_cmd_disarm(struct command *cmd)
+  * The "semantics" of this command must be chosen before the player
+  * is confused, and it must be verified against the new grid.
+  */
+-static void do_cmd_alter_aux(int dir)
++static void do_cmd_alter_aux(int dir, int *hit_dir)
+ {
+ 	struct loc grid;
+ 	bool more = false;
+@@ -966,6 +969,8 @@ static void do_cmd_alter_aux(int dir)
+ 		grid = loc_sum(player->grid, ddgrid[dir]);
+ 	}
+ 
++	if (hit_dir) *hit_dir = dir;
++
+ 	/* Check for closed chest */
+ 	o_chest_closed = chest_check(player, grid, CHEST_OPENABLE);
+ 	/* Check for trapped chest */
+@@ -975,6 +980,9 @@ static void do_cmd_alter_aux(int dir)
+ 	if (square(cave, grid)->mon > 0) {
+ 		/* Attack monster */
+ 		py_attack(player, grid);
++	} else if (hit_dir) {
++		disturb(player);
++		return;
+ 	} else if (square_isdiggable(cave, grid)) {
+ 		/* Tunnel through walls and rubble */
+ 		more = do_cmd_tunnel_aux(grid);
+@@ -1010,7 +1018,15 @@ void do_cmd_alter(struct command *cmd)
+ 	if (cmd_get_direction(cmd, "direction", &dir, false) != CMD_OK)
+ 		return;
+ 
+-	do_cmd_alter_aux(dir);
++#ifdef __EMSCRIPTEN__
++	int attack;
++	if (cmd_get_arg_choice(cmd, "attack only", &attack) == CMD_OK) {
++		cmd_set_repeat(0);
++		do_cmd_alter_aux(dir, &cmd->hit_dir);
++		return;
++	}
++#endif
++	do_cmd_alter_aux(dir, NULL);
+ }
+ 
+ static void do_cmd_steal_aux(int dir)
+@@ -1080,6 +1096,9 @@ void move_player(int dir, bool disarm)
  			/* Camouflaged monster wakes up and becomes aware */
  			monster_wake(mon, false, 100);
  		} else {
@@ -3237,7 +3282,7 @@ index d6e8db2..0bba959 100644
  			py_attack(player, grid);
  		}
  	} else if (player->upkeep->exploring && square_isknown(cave, grid) &&
-@@ -1094,7 +1100,7 @@ void move_player(int dir, bool disarm)
+@@ -1094,19 +1113,24 @@ void move_player(int dir, bool disarm)
  		if (square_ispassable(cave, grid))
  			player->upkeep->explore_short_delay = true;
  		else
@@ -3246,8 +3291,9 @@ index d6e8db2..0bba959 100644
  	} else if (((trap && disarm) || door) && square_isknown(cave, grid)) {
  		/* Auto-repeat if not already repeating */
  		if (cmd_get_nrepeats() == 0)
-@@ -1102,11 +1108,16 @@ void move_player(int dir, bool disarm)
- 		do_cmd_alter_aux(dir);
+ 			cmd_set_repeat(99);
+-		do_cmd_alter_aux(dir);
++		do_cmd_alter_aux(dir, NULL);
  	} else if (trap && player->upkeep->running && !trapsafe) {
  		/* Stop running before known traps */
 -		disturb(player);
@@ -3265,7 +3311,7 @@ index d6e8db2..0bba959 100644
  
  		/* Notice unknown obstacles, mention known obstacles */
  		if (!square_isknown(cave, grid)) {
-@@ -1168,7 +1179,7 @@ void move_player(int dir, bool disarm)
+@@ -1168,7 +1192,7 @@ void move_player(int dir, bool disarm)
  				&& old_dtrap && !new_dtrap) {
  			if (player->upkeep->exploring)
  				msg("You are at the edge of the trap detected area.");
@@ -3274,7 +3320,7 @@ index d6e8db2..0bba959 100644
  			/* No move made so no energy spent. */
  			player->upkeep->energy_use = 0;
  			return;
-@@ -1190,6 +1201,13 @@ void move_player(int dir, bool disarm)
+@@ -1190,6 +1214,13 @@ void move_player(int dir, bool disarm)
  			 */
  			if (player->upkeep->running && dam_taken) {
  				if (!get_check(feat->run_msg)) {
@@ -3288,7 +3334,7 @@ index d6e8db2..0bba959 100644
  					player->upkeep->running = 0;
  					step = false;
  				}
-@@ -1447,7 +1465,7 @@ void do_cmd_navigate_down(struct command *cmd)
+@@ -1447,7 +1478,7 @@ void do_cmd_navigate_down(struct command *cmd)
  
  	/* Screen for visible monsters */
  	if (player_has_monster_in_view(player)) {
@@ -3297,7 +3343,7 @@ index d6e8db2..0bba959 100644
  		return;
  	}
  
-@@ -1493,7 +1511,7 @@ void do_cmd_navigate_up(struct command *cmd)
+@@ -1493,7 +1524,7 @@ void do_cmd_navigate_up(struct command *cmd)
  
  	/* Screen for visible monsters */
  	if (player_has_monster_in_view(player)) {
@@ -3306,7 +3352,7 @@ index d6e8db2..0bba959 100644
  		return;
  	}
  
-@@ -1599,13 +1617,13 @@ void do_cmd_explore(struct command *cmd)
+@@ -1599,13 +1630,13 @@ void do_cmd_explore(struct command *cmd)
  	else if (player->timed[TMD_BLIND] || no_light(player))
  		reason = "You cannot see!";
  	if (reason) {
@@ -3322,7 +3368,7 @@ index d6e8db2..0bba959 100644
  		msg("You clear the web.");
  		square_destroy_trap(cave, player->grid);
  		upkeep->energy_use = z_info->move_energy;
-@@ -1622,7 +1640,7 @@ void do_cmd_explore(struct command *cmd)
+@@ -1622,7 +1653,7 @@ void do_cmd_explore(struct command *cmd)
  
  	dir = explore_direction(player, end_message, sizeof(end_message));
  	if (!dir) {
@@ -3331,7 +3377,7 @@ index d6e8db2..0bba959 100644
  		msg("%s", end_message);
  		return;
  	}
-@@ -1693,12 +1711,11 @@ void do_cmd_hold(struct command *cmd)
+@@ -1693,12 +1724,11 @@ void do_cmd_hold(struct command *cmd)
  			return;
  		}
  		disturb(player);
@@ -3349,7 +3395,7 @@ index d6e8db2..0bba959 100644
  
  		/* Turn will be taken exiting the shop */
  		player->upkeep->energy_use = 0;
-@@ -1760,6 +1777,9 @@ void do_cmd_rest(struct command *cmd)
+@@ -1760,6 +1790,9 @@ void do_cmd_rest(struct command *cmd)
   */
  void do_cmd_sleep(struct command *cmd)
  {
@@ -3359,7 +3405,7 @@ index d6e8db2..0bba959 100644
  	/* Take a turn */
  	player->upkeep->energy_use = z_info->move_energy;
  }
-@@ -1877,6 +1897,7 @@ void do_cmd_mon_command(struct command *cmd)
+@@ -1877,6 +1910,7 @@ void do_cmd_mon_command(struct command *cmd)
  	struct monster_lore *lore = NULL;
  	char m_name[80];
  
@@ -3367,7 +3413,7 @@ index d6e8db2..0bba959 100644
  	assert(mon);
  	lore = get_lore(mon->race);
  
-@@ -1900,7 +1921,7 @@ void do_cmd_mon_command(struct command *cmd)
+@@ -1900,7 +1934,7 @@ void do_cmd_mon_command(struct command *cmd)
  
  			/* Choose a target monster */
  			target_set_monster(NULL);
@@ -3377,17 +3423,22 @@ index d6e8db2..0bba959 100644
  			if (!t_mon) {
  				msg("No target monster selected!");
 diff --git a/src/cmd-core.h b/src/cmd-core.h
+index 0aec1e4..32d86be 100644
 --- a/src/cmd-core.h
 +++ b/src/cmd-core.h
-@@ -254,3 +254,6 @@ struct command {
+@@ -253,6 +253,10 @@ struct command {
+ 
  	/* Arguments */
  	struct cmd_arg arg[CMD_MAX_ARGS];
 +#ifdef __EMSCRIPTEN__
 +	bool fire_at_nearest;
++	int hit_dir;
 +#endif
  };
+ 
+ 
 diff --git a/src/cmd-core.c b/src/cmd-core.c
-index b2ac4fc..8eb3c96 100644
+index b2ac4fc..f824c66 100644
 --- a/src/cmd-core.c
 +++ b/src/cmd-core.c
 @@ -35,6 +35,9 @@
@@ -3410,13 +3461,11 @@ index b2ac4fc..8eb3c96 100644
  	{ CMD_WIZ_QUERY_SQUARE_FLAG, "query square flag", do_cmd_wiz_query_square_flag, false, false, 0 },
  	{ CMD_WIZ_QUIT_NO_SAVE, "quit without saving", do_cmd_wiz_quit_no_save, false, false, 0 },
  	{ CMD_WIZ_RECALL_MONSTER, "recall monster", do_cmd_wiz_recall_monster, false, false, 0 },
-@@ -261,6 +266,28 @@ static struct command last_command = {
+@@ -261,6 +266,27 @@ static struct command last_command = {
  static bool repeat_prev_allowed = false;
  static bool repeating = false;
  
 +#ifdef __EMSCRIPTEN__
-+static int repeat_hit_dir;
-+
 +const char *web_repeat_label(void)
 +{
 +	if (!repeat_prev_allowed) return NULL;
@@ -3424,22 +3473,23 @@ index b2ac4fc..8eb3c96 100644
 +	if (cmd->code == CMD_SLEEP || cmd->code == CMD_GO_UP || cmd->code == CMD_GO_DOWN || cmd->code == CMD_EXPLORE ||
 +			cmd->code == CMD_NAVIGATE_UP || cmd->code == CMD_NAVIGATE_DOWN) return NULL;
 +	if (cmd->fire_at_nearest) return "fire at nearest";
-+	if (cmd->code == CMD_WALK && repeat_hit_dir)
-+		return web_can_repeat_hit(cmd, repeat_hit_dir) ? "hit" : NULL;
++	if (cmd->hit_dir)
++		return web_can_repeat_hit(cmd) ? "hit" : NULL;
 +	return cmd_verb(cmd->code);
 +}
 +
 +void web_mark_walk_attack(int dir)
 +{
 +	int idx = prev_cmd_idx(cmd_tail);
-+	if (idx == last_command_idx && cmd_queue[idx].code == CMD_WALK)
-+		repeat_hit_dir = dir;
++	struct command *cmd = &cmd_queue[idx];
++	if (idx == last_command_idx && (cmd->code == CMD_WALK || cmd->code == CMD_JUMP))
++		cmd->hit_dir = dir;
 +}
 +#endif
  
  struct command *cmdq_peek(void)
  {
-@@ -301,6 +328,15 @@ errr cmdq_push_copy(struct command *cmd)
+@@ -301,6 +327,15 @@ errr cmdq_push_copy(struct command *cmd)
  		 * If we're repeating a command, we duplicate the previous
  		 * command in the next command "slot".
  		 */
@@ -3447,7 +3497,7 @@ index b2ac4fc..8eb3c96 100644
 +		struct command *previous = last_command_idx >= 0 ?
 +			&cmd_queue[last_command_idx] : &last_command;
 +		if (previous->code == CMD_SLEEP) return 1;
-+		if (previous->code == CMD_WALK && repeat_hit_dir && !web_can_repeat_hit(previous, repeat_hit_dir))
++		if (previous->hit_dir && !web_can_repeat_hit(previous))
 +			return 1;
 +		if (previous->fire_at_nearest && !target_set_closest(TARGET_KILL | TARGET_QUIET, NULL))
 +			return 1;
@@ -3455,7 +3505,7 @@ index b2ac4fc..8eb3c96 100644
  		if (last_command_idx >= 0) {
  			assert(last_command_idx < CMD_QUEUE_SIZE);
  			if (last_command_idx != cmd_head) {
-@@ -331,7 +367,7 @@ static void process_command(cmd_context ctx, struct command *cmd)
+@@ -331,13 +366,19 @@ static void process_command(cmd_context ctx, struct command *cmd)
  {
  	int oldrepeats = cmd->nrepeats;
  	/* Hack - command a monster */
@@ -3464,17 +3514,19 @@ index b2ac4fc..8eb3c96 100644
  		CMD_COMMAND_MONSTER : cmd->code);
  
  	/* Reset so that when selecting items, we look in the default location */
-@@ -417,6 +453,9 @@ bool cmdq_pop(cmd_context c)
- 	/* Now process it */
- 	if (!cmd->background_command) {
- 		last_command_idx = prev_cmd_idx(cmd_tail);
+ 	player->upkeep->command_wrk = 0;
+ 
+ 	if (idx == -1) return;
 +#ifdef __EMSCRIPTEN__
-+		repeat_hit_dir = 0;
++	if (cmd->hit_dir && !web_can_repeat_hit(cmd)) {
++		cmd_cancel_repeat();
++		return;
++	}
 +#endif
- 	}
- 	process_command(c, cmd);
- 	return true;
-@@ -847,14 +886,21 @@ int cmd_get_string(struct command *cmd, const char *arg, const char **str,
+ 
+ 	/* Command repetition */
+ 	if (game_cmds[idx].repeat_allowed) {
+@@ -847,14 +888,21 @@ int cmd_get_string(struct command *cmd, const char *arg, const char **str,
  		return CMD_OK;
  
  	/* Introduce */
@@ -3497,7 +3549,7 @@ index b2ac4fc..8eb3c96 100644
  		cmd_set_arg_string(cmd, arg, tmp);
  		if (cmd_get_arg_string(cmd, arg, str) == CMD_OK)
  			return CMD_OK;
-@@ -905,7 +951,14 @@ int cmd_get_direction(struct command *cmd, const char *arg, int *dir,
+@@ -905,7 +953,14 @@ int cmd_get_direction(struct command *cmd, const char *arg, int *dir,
  	}
  
  	/* We need to do extra work */
@@ -3513,7 +3565,7 @@ index b2ac4fc..8eb3c96 100644
  		cmd_set_arg_direction(cmd, arg, *dir);
  		return CMD_OK;
  	}
-@@ -961,7 +1014,18 @@ int cmd_get_target(struct command *cmd, const char *arg, int *target)
+@@ -961,7 +1016,18 @@ int cmd_get_target(struct command *cmd, const char *arg, int *target)
  			return CMD_OK;
  	}
  
@@ -3533,7 +3585,7 @@ index b2ac4fc..8eb3c96 100644
  		cmd_set_arg_target(cmd, arg, *target);
  		return CMD_OK;
  	}
-@@ -1088,7 +1152,18 @@ int cmd_get_quantity(struct command *cmd, const char *arg, int *amt, int max)
+@@ -1088,7 +1154,18 @@ int cmd_get_quantity(struct command *cmd, const char *arg, int *amt, int max)
  	if (cmd_get_arg_number(cmd, arg, amt) == CMD_OK)
  		return CMD_OK;
  
