@@ -425,6 +425,7 @@ let shifted = false;
 let controlKey = false;
 let pickerExpanded = false;
 let inspectingChoice = false;
+let inventoryView;
 const promptModes = new Set(["confirm", "key", "quantity", "option-number", "rest", "retire"]);
 let renderedList;
 let repeatName = "";
@@ -1164,7 +1165,11 @@ function isShopStockChoice(state) {
 
 function isChoosing() {
     return openPanel ? openPanel !== "character" :
-        (!!menu?.choice && !isShopStockChoice(menu)) || promptModes.has(mode) || inspectingChoice;
+        !!menu?.burden || (!!menu?.choice && !isShopStockChoice(menu)) || promptModes.has(mode) || inspectingChoice;
+}
+
+function isItemList() {
+    return !!menu?.burden || menu?.selectionTitle === "Use which item?";
 }
 
 function isTargeting() {
@@ -1783,6 +1788,7 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     const choosing = isChoosing();
     activeList = choosing ? pickerList : pageList;
     main.classList.toggle("choosing", choosing);
+    main.classList.toggle("item-list", choosing && isItemList());
     main.classList.toggle("picker-expanded", choosing && pickerExpanded);
     mainView.inert = hud.inert = choosing;
     const statMethod = !!menu?.birth && menu.choice;
@@ -2052,6 +2058,7 @@ function renderPicker() {
     const trade = context.trade;
     const tradeTitle = trade && `${trade.verb} ${trade.item}?${trade.usable ? "" : " (Can't use!)"}`;
     const title = panelTitles[openPanel] || tradeTitle || menu?.birth?.title || menu?.selectionTitle || menu?.title || menu?.prompt ||
+        menu?.sections?.find((section) => section.active)?.label ||
         context.prompt?.trim() || (mode === "quantity" ? terminalLine(0) : "") ||
         (menu ? "Choices" : screenTitles.get(mode));
     const resizable = !!menu || !!openPanel || inspectingChoice;
@@ -2142,6 +2149,7 @@ function stop(message, failed) {
     stopped = true;
     if (deleteSaveDialog.open) deleteSaveDialog.close();
     playingGame = inspectingChoice = false;
+    inventoryView = undefined;
     request = mode = undefined;
     if (messageDialog.open) messageDialog.close();
     world = menu = undefined;
@@ -2207,8 +2215,26 @@ function handleWorkerMessage({ data }) {
             }
             clearPendingInput();
             const wasChoosing = isChoosing();
-            if (data.context.inventoryRow !== undefined && pageList.state?.burden) {
-                highlightMenuRow(pageList.rows, data.context.inventoryRow);
+            const wasInventory = !!menu?.burden;
+            if (wasInventory) {
+                inventoryView = {
+                    section: menu.sections.find((section) => section.active)?.id,
+                    scroll: pickerList.scrollArea.scrollTop,
+                    row: data.context.inventoryRow ?? menuCursor,
+                };
+            }
+            if (data.mode === "command" || !data.playing) inventoryView = undefined;
+            const returningToInventory = !!data.menu?.burden && !wasInventory && inventoryView &&
+                data.menu.sections.some((section) => section.id === inventoryView.section);
+            if (returningToInventory) {
+                const section = data.menu.sections.find((section) => section.id === inventoryView.section);
+                const row = data.menu.rows.find((row) => row.index === inventoryView.row && row.enabled);
+                const input = !section.active ? { type: "menu-section", code: section.id } :
+                    row && data.menu.cursor !== row.index ? { type: "menu-preview", code: row.index } : undefined;
+                if (input) {
+                    worker.postMessage({ ...input, request: data.request, mouseAvailable: finePointer.matches });
+                    break;
+                }
             }
             const returningToTarget = data.mode === "target" && !!context.mapDetail;
             const returningToStock = data.menu?.store && !data.menu.choice &&
@@ -2240,7 +2266,7 @@ function handleWorkerMessage({ data }) {
             if (mode === "results-file") clearResultFile();
             if (changed) {
                 const stayingOnMap = activeView === views.map &&
-                    (data.context.worldView || data.menu?.choice || promptModes.has(data.mode));
+                    (data.context.worldView || data.menu?.choice || data.menu?.burden || promptModes.has(data.mode));
                 if (!stayingOnMap) centerPending = true;
                 keyboardOpen = data.mode === "key";
                 rangeActionsCollapsed = data.mode === "aim";
@@ -2360,6 +2386,12 @@ function handleWorkerMessage({ data }) {
                 activeView.viewport.focus({ preventScroll: true });
             if (mode === "command" && playFocus) playFocus.focus({ preventScroll: true });
             else if (mode === "command" && wasChoosing) activeView.viewport.focus({ preventScroll: true });
+            if (returningToInventory) {
+                const selected = pickerList.rows.querySelector('[aria-current="true"]');
+                (selected ?? pickerHeading).focus({ preventScroll: true });
+                pickerList.scrollArea.scrollTop = inventoryView.scroll;
+                lastMenuScrollSize = menuScrollSize(pickerList.scrollArea);
+            }
             if (!mapCellActions.hidden) {
                 mapActionButtons.scrollTop = 0;
                 const item = mapCellActions.querySelector("button:enabled:not([hidden]), .stair-empty");
@@ -3801,7 +3833,7 @@ function updatePickerOverflow() {
     const descriptionOverflow = description.scrollHeight - description.clientHeight;
     const moreRows = listOverflow - Math.max(0, list.scrollTop) > 1;
     const moreText = descriptionOverflow - Math.max(0, description.scrollTop) > 1;
-    const showToggle = statMethodCharacter.hidden && picker.classList.contains("resizable") &&
+    const showToggle = !isItemList() && statMethodCharacter.hidden && picker.classList.contains("resizable") &&
         (pickerExpanded || listOverflow > 1 || descriptionOverflow > 1);
     if (!showToggle && document.activeElement === pickerToggle) pickerHeading.focus({ preventScroll: true });
     pickerToggle.hidden = !showToggle;
