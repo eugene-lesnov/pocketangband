@@ -4650,7 +4650,7 @@ index b6235b1..e17d562 100644
  
  /**
   * Write a character dump
-@@ -1208,6 +1332,17 @@ bool dump_save(const char *path)
+@@ -1208,6 +1332,22 @@ bool dump_save(const char *path)
  
  
  
@@ -4661,7 +4661,12 @@ index b6235b1..e17d562 100644
 +	const char *path = "/tmp/pocketangband-character.txt";
 +	strnfmt(filename, sizeof(filename), "%s.txt",
 +		player->full_name[0] ? player->full_name : "Angband");
-+	web_download_file(dump_save(path) ? path : NULL, filename, "Character dump failed!");
++	bool saved = dump_save(path);
++	if (player->is_dead) {
++		web_show_generated_file("File dump", saved ? path : NULL, filename);
++	} else {
++		web_download_file(saved ? path : NULL, filename, "Character dump failed!");
++	}
 +}
 +#endif
 +
@@ -6820,12 +6825,11 @@ diff --git a/src/ui-death.c b/src/ui-death.c
 index 695b0ce..92b1e3c 100644
 --- a/src/ui-death.c
 +++ b/src/ui-death.c
-@@ -22,6 +22,11 @@
+@@ -22,6 +22,10 @@
  #include "init.h"
  #include "obj-desc.h"
  #include "obj-info.h"
 +#ifdef __EMSCRIPTEN__
-+#include "message.h"
 +#include "obj-util.h"
 +#include "score.h"
 +#endif
@@ -6840,7 +6844,7 @@ index 695b0ce..92b1e3c 100644
  /**
   * Write formatted string `fmt` on line `y`, centred between points x1 and x2.
   */
-@@ -156,11 +162,69 @@ static void display_winner(void)
+@@ -156,11 +162,63 @@ static void display_winner(void)
  }
  
  
@@ -6854,12 +6858,6 @@ index 695b0ce..92b1e3c 100644
 +	web_set_outcome(kind, player->full_name, player->race->name,
 +		player->class->name, player->lev, player->depth, player->exp,
 +		player->au, player->died_from, outcome_time);
-+}
-+
-+static void web_results_message(const char *text, uint16_t count, uint16_t type)
-+{
-+	const char *detail = count > 1 ? format("Repeated %d times", count) : NULL;
-+	web_add_results_entry(text, detail, false);
 +}
 +
 +static void web_results_item(const struct object *object, const char *slot)
@@ -6935,22 +6933,6 @@ index 695b0ce..92b1e3c 100644
 @@ -275,6 +347,7 @@ static void death_info(const char *title, int row)
  	}
  
- 	screen_load();
-+#endif
- }
- 
- /**
-@@ -282,9 +355,15 @@ static void death_info(const char *title, int row)
-  */
- static void death_messages(const char *title, int row)
- {
-+#ifdef __EMSCRIPTEN__
-+	web_set_results_list("Messages");
-+	messages_foreach(MESSAGE_NEWEST_FIRST, web_results_message);
-+	web_wait_for_back(WEB_INPUT_RESULTS_LIST);
-+#else
- 	screen_save();
- 	do_cmd_messages();
  	screen_load();
 +#endif
  }

@@ -2362,7 +2362,7 @@ EM_JS(int, take_input, (int *code, int *x, int *y, int row, int preview, int sec
 
 EM_JS(void, request_input, (const char *mode, int x, int y, int width, int height, int playing,
         const char *prompt, const char *title, const char *warning, const char *verb, int player_x, int player_y, int gold, int world_view,
-        bool new_messages, bool retry), {
+        bool new_messages, bool retry, bool postmortem), {
     const region = width ? { x, y, width, height } : undefined;
     const modeName = UTF8ToString(mode);
     const context = modeName === "target" ? { ...Module['targetOptions'] } :
@@ -2392,6 +2392,7 @@ EM_JS(void, request_input, (const char *mode, int x, int y, int width, int heigh
     }
     if (player_x >= 0 || modeName === "locate") context.player = { x: player_x, y: player_y };
     context.worldView = !!world_view;
+    context.postmortem = !!postmortem;
     Module['requestInput'](modeName, region, !!playing, context, menu, !!retry);
 });
 
@@ -2541,7 +2542,8 @@ static ui_event_type wait_for_input(void)
     request_input(input_modes[mode], x, y, width, height, playing, input_prompt,
         mode == WEB_INPUT_TEXT && text_entry ? text_entry->title : NULL, warning,
         mode == WEB_INPUT_AIM || mode == WEB_INPUT_TARGET ? verb : NULL, player_x, player_y,
-        player ? player->au : 0, world_view, new_messages, checkpoint && checkpoint_failed);
+        player ? player->au : 0, world_view, new_messages, checkpoint && checkpoint_failed,
+        player && character_generated && player->is_dead);
     int event;
     while ((event = wait_for_event(mode == WEB_INPUT_COMMAND, checkpoint && checkpoint_failed, EVT_WEB_SAVE)) < 0) {
         save_checkpoint();

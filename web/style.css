@@ -1333,6 +1333,7 @@ main:has(#option-digits:not([hidden])) #keyboard-toggle { display: none !importa
 #outcome-actions button:first-child { border-color: var(--accent-border); }
 #terminal-keys.results-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #terminal-keys.results-controls > [hidden] { display: none !important; }
+#terminal-keys.results-controls #confirm-key[data-key="Escape"] { border-color: var(--border); }
 #terminal-keys.results-controls:not(:has(#cancel-key:not([hidden]))) #confirm-key,
 #terminal-keys.results-controls:not(:has(#confirm-key:not([hidden]))) #cancel-key {
     grid-column: 1 / -1;

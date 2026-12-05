@@ -141,6 +141,8 @@ const targetInspect = document.querySelector("#target-inspect");
 const lookInspect = document.querySelector("#look-inspect");
 const inputPrompt = document.querySelector("#input-prompt");
 const messageDialog = document.querySelector("#message-dialog");
+const messageDialogTitle = document.querySelector("#message-dialog-title");
+const messageDialogClose = messageDialog.querySelector("form button");
 const nameScreen = document.querySelector("#name-screen");
 const nameFields = document.querySelector("#name-fields");
 const nameValue = document.querySelector("#name-value");
@@ -1175,6 +1177,7 @@ function isShopStockChoice(state) {
 }
 
 function isChoosing() {
+    if (context.postmortem && (menu || mode === "details")) return false;
     return openPanel ? openPanel !== "character" :
         !!menu?.burden || (!!menu?.choice && !isShopStockChoice(menu)) || promptModes.has(mode) || inspectingChoice;
 }
@@ -1258,7 +1261,7 @@ function updateControls() {
     const editableName = liveCharacter && context.nameMaxBytes !== undefined;
     const editingName = !characterNameEditor.hidden;
     const canOpenKeyboard = unavailableScreen.hidden && !isTextEntry(mode) && !modesWithoutKeyboard.has(mode) && !openPanel &&
-        !menu?.birth && !menu?.noKeyboard && !outcome && !resultChild;
+        !menu?.birth && !menu?.noKeyboard && !outcome && !resultChild && !context.postmortem;
     const showKeyboard = keyboardOpen && canOpenKeyboard && !exploring;
     const stopVisible = running || !stopAction.hidden;
     const targetingWithPad = isTargeting() && !isLooking() && !showKeyboard && !openPanel && !stopVisible;
@@ -1437,7 +1440,7 @@ function updateTerminalControls({ disabled, outcome, resultChild, stopVisible, s
     setActions(terminalKeys, showFooter, disabled);
     setActions(outcomeActions, outcome && !stopVisible, disabled);
     terminalKeys.classList.toggle("single-row-controls", (playingGame || saveSlots) && !showPad);
-    terminalKeys.classList.toggle("results-controls", mode === "victory" || resultChild || mode === "retire");
+    terminalKeys.classList.toggle("results-controls", context.postmortem || mode === "victory" || resultChild || mode === "retire");
 
     const aiming = mode === "aim";
     const looking = isLooking();
@@ -1446,7 +1449,7 @@ function updateTerminalControls({ disabled, outcome, resultChild, stopVisible, s
     const closesScreen = ["details", "character", "overview", "help"].includes(mode) || unavailable;
     const selectedRow = menu?.rows.find((row) => row.index === menuCursor && row.enabled);
     const [key, label] = getConfirmAction(closesScreen);
-    const directMenu = playingGame && mode === "menu" && !!menu;
+    const directMenu = (playingGame || context.postmortem) && mode === "menu" && !!menu;
     terminalKeys.classList.toggle("aim-controls", aiming);
     updateKeyButton(confirmKey, label, key);
     const noAimTarget = aiming && !context.current;
@@ -1924,7 +1927,7 @@ function updateScreenContents() {
 
     const fullScreen = textEntry || !detailsScreen.hidden || character || splash ||
         birthStats || victory || results || !helpScreen.hidden;
-    const inGamePanel = !!openPanel || character || mode === "history" || !!menu?.options ||
+    const inGamePanel = context.postmortem || !!openPanel || character || mode === "history" || !!menu?.options ||
         mode === "option-number" || outcome || victory || results || !!menu?.title || mode === "retire";
     return { fullScreen, inGamePanel, intro, character, outcome };
 }
@@ -2227,7 +2230,7 @@ function handleWorkerMessage({ data }) {
                 clearPendingInput();
                 closeMessagePause();
                 request = data.request;
-                openMessageRecall(data.request);
+                openMessageRecall(data.request, data.context.postmortem);
                 break;
             }
             if (data.mode === "more") {
@@ -4007,9 +4010,11 @@ messageSearch.addEventListener("keydown", (event) => {
         messages.focus({ preventScroll: true });
     }
 });
-function openMessageRecall(inputRequest) {
+function openMessageRecall(inputRequest, postmortem = false) {
     messageRecallInput = inputRequest;
     if (messageDialog.open) return;
+    messageDialogTitle.textContent = postmortem ? "Messages" : "Message recall";
+    messageDialogClose.firstChild.textContent = postmortem ? "Back" : "Close";
     setMessageSearchOpen(false);
     messageSearchToggle.disabled = true;
     messageSearchStatus.textContent = "Loading messages…";
