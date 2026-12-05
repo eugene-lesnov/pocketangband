@@ -1371,11 +1371,12 @@ EM_JS(void, send_frame, (int map, int width, int height, const wchar_t *chars,
     Module['sendFrame'](frame);
 });
 
-EM_JS(void, send_quick_actions, (bool cast, bool fire, bool can_throw, bool commanding,
-        bool can_steal, const char *repeat, const char *class_name), {
+EM_JS(void, send_quick_actions, (bool cast, bool fire, const char *cast_unavailable,
+        const char *fire_unavailable, bool commanding, bool can_steal, const char *repeat), {
     Module['worldQuickActions'] = {
-        cast: !!cast, fire: !!fire, throw: !!can_throw, commanding: !!commanding,
-        className: UTF8ToString(class_name),
+        cast: !!cast, fire: !!fire, commanding: !!commanding,
+        castUnavailable: cast_unavailable ? UTF8ToString(cast_unavailable) : "",
+        fireUnavailable: fire_unavailable ? UTF8ToString(fire_unavailable) : "",
         canSteal: !!can_steal,
         repeat: repeat ? UTF8ToString(repeat) : "",
     };
@@ -1427,9 +1428,20 @@ static bool can_throw_at_target(void)
 
 static void publish_quick_actions(void)
 {
-    send_quick_actions(can_cast_at_target(), can_fire_at_target(), can_throw_at_target(),
-        player->timed[TMD_COMMAND] != 0, player_has(player, PF_STEAL), web_repeat_label(),
-        player->class->name);
+    bool cast = has_action_item(obj_can_cast_from, USE_INVEN | USE_FLOOR);
+    bool fire = player_can_fire(player, false) &&
+        has_action_item(obj_can_fire, USE_INVEN | USE_QUIVER | USE_FLOOR);
+    const char *cast_unavailable = NULL;
+    const char *fire_unavailable = NULL;
+    if (player_is_shapechanged(player)) {
+        cast_unavailable = fire_unavailable = "Return to normal";
+    } else if (player->timed[TMD_BLIND] || no_light(player)) {
+        cast_unavailable = "You cannot see!";
+    } else if (player->timed[TMD_CONFUSED]) {
+        cast_unavailable = "You are too confused!";
+    }
+    send_quick_actions(cast, fire, cast_unavailable, fire_unavailable,
+        player->timed[TMD_COMMAND] != 0, player_has(player, PF_STEAL), web_repeat_label());
 }
 
 enum { LOW_LIGHT_FUEL = 50 };
@@ -1789,7 +1801,7 @@ enum web_map_action {
     MAP_OPEN, MAP_CLOSE, MAP_DISARM, MAP_TUNNEL, MAP_OPEN_CHEST, MAP_DISARM_CHEST,
     MAP_STUDY, MAP_REST, MAP_JUMP, MAP_WALK, MAP_ATTACK, MAP_STEAL, MAP_FIRE, MAP_CAST,
     MAP_THROW, MAP_DETAILS, MAP_INSPECT, MAP_FLOOR, MAP_USE, MAP_LOCK,
-    MAP_NAVIGATE_UP, MAP_NAVIGATE_DOWN, MAP_ACTION_COUNT
+    MAP_NAVIGATE_UP, MAP_NAVIGATE_DOWN, MAP_RETURN_TO_NORMAL, MAP_ACTION_COUNT
 };
 
 static const char *const map_action_labels[MAP_ACTION_COUNT] = {
@@ -1804,6 +1816,7 @@ static const char *const map_action_labels[MAP_ACTION_COUNT] = {
     [MAP_DETAILS] = "Details", [MAP_INSPECT] = "Inspect", [MAP_FLOOR] = "Floor",
     [MAP_USE] = "Use Item On", [MAP_LOCK] = "Lock",
     [MAP_NAVIGATE_UP] = "Up staircase", [MAP_NAVIGATE_DOWN] = "Down staircase",
+    [MAP_RETURN_TO_NORMAL] = "Return to normal",
 };
 
 static const cmd_code map_action_commands[MAP_ACTION_COUNT] = {
@@ -1881,12 +1894,14 @@ static unsigned player_map_actions(struct loc grid, int object_count)
     int food_locations = player_is_shapechanged(player) ? USE_FLOOR : pack_and_floor;
     unsigned actions = (1U << MAP_REST) | known_stair_routes(known, grid);
 
+    if (player_is_shapechanged(player)) actions |= 1U << MAP_RETURN_TO_NORMAL;
     if (player->timed[TMD_FOOD] <= PY_FOOD_HUNGRY && has_action_item(tval_is_edible, food_locations))
         actions |= 1U << MAP_EAT;
     if (light && !of_has(light->flags, OF_NO_FUEL) && light->timeout < LOW_LIGHT_FUEL &&
             player_can_refuel(player, false) && has_action_item(obj_can_refill, supplies))
         actions |= 1U << MAP_REFILL;
-    else if ((!light || (!of_has(light->flags, OF_NO_FUEL) && !light->timeout)) &&
+    else if (!player_has(player, PF_UNLIGHT) && player->state.cur_light <= 0 &&
+            (!light || (!of_has(light->flags, OF_NO_FUEL) && !light->timeout)) &&
             has_action_item(web_can_equip_light, supplies))
         actions |= 1U << MAP_EQUIP_LIGHT;
     if (object_count) {
@@ -2186,6 +2201,11 @@ bool web_act_on_map_cell(int x, int y, int action)
     int count = scan_distant_floor(objects, N_ELEMENTS(objects), player, grid);
     struct map_action_cell nearby[DIR_NE + 1] = { 0 };
     if (!(map_actions(grid, mon, objects, count, false, nearby) & (1U << action))) return false;
+    if (action == MAP_RETURN_TO_NORMAL) {
+        player_resume_normal_shape(player);
+        web_map_cell(x, y, WEB_MAP_HOLD);
+        return false;
+    }
     if (action == MAP_REST) {
         if (!key_confirm_command('R')) return false;
         textui_cmd_rest();

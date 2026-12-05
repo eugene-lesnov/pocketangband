@@ -1144,6 +1144,8 @@ button > .key-hint {
 #map-action-footer > button { display: flex; flex: 1 1 calc(50% - 0.125rem); min-width: 0; align-items: center; justify-content: center; gap: 0.5rem; padding: 0 0.25rem; }
 #map-action-footer > :is(.primary-action, #close-map-cell-actions) { flex-basis: 100%; }
 #map-action-footer .key-hint { margin: 0; }
+#map-action-footer > button:has(small) { flex-wrap: wrap; gap: 0.125rem 0.5rem; padding: 0.375rem 0.5rem; }
+#map-action-footer small { flex-basis: 100%; font-size: 0.75rem; }
 #close-map-cell-actions { background: var(--panel); }
 #map-action-direction { padding: 0.375rem 0.5rem; color: var(--accent); font-size: 0.875rem; }
 #map-cell-actions.choosing-direction #map-action-footer > :not(#close-map-cell-actions) { display: none; }
