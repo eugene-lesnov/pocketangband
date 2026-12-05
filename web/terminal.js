@@ -302,6 +302,17 @@ const monsterCommandsList = [["d", "Drop an item", null, "Drop"], ["m", "Cast a 
     ["r", "Release the monster", null, "Release"]];
 const fireCommand = ["f", "Fire your missile weapon", "t", "Fire"];
 const throwCommand = ["v", "Throw an item", null, "Throw"];
+const combatActionPriorities = {
+    Warrior: ["fire", "throw"],
+    Mage: ["cast", "fire", "throw"],
+    Druid: ["cast", "fire", "throw"],
+    Priest: ["cast", "fire", "throw"],
+    Necromancer: ["cast", "fire", "throw"],
+    Paladin: ["cast", "fire", "throw"],
+    Rogue: ["fire", "cast", "throw"],
+    Ranger: ["fire", "cast", "throw"],
+    Blackguard: ["cast", "fire", "throw"],
+};
 const restCommand = ["R", "Rest for a while"];
 const runCommand = [".", "Start running", ","];
 const stealCommand = ["s", "Steal from a monster"];
@@ -2985,14 +2996,15 @@ function makeInput(type, code, label) {
 }
 
 function makeCombatButtons({ quickActions, roguelike }) {
-    const commands = [];
-    if (quickActions.fire) commands.push(fireCommand);
-    if (quickActions.cast) commands.push(spellCommands.cast);
-    if (quickActions.throw) commands.push(throwCommand);
+    const priority = combatActionPriorities[quickActions.className] ?? combatActionPriorities.Rogue;
+    const available = { fire: fireCommand, cast: spellCommands.cast, throw: throwCommand };
+    const commands = priority.filter((action) => quickActions[action]).map((action) => available[action]);
+    const primary = commands[0];
     if (!commands.length) commands.push(spellCommands.look);
     return commands.map((command) => {
         const key = commandKey(command, roguelike);
         const button = makeKey(key, command[3], command[1]);
+        if (command === primary) button.classList.add("primary-action");
         setKeyHint(button);
         return button;
     });
@@ -3023,6 +3035,7 @@ function renderMapActions(state) {
     const { actions, here } = context.mapCell;
     const buttons = [];
     const footer = [closeMapCellActions];
+    let restButton;
     if (here && !stairMenuTrigger && state?.quickActions && !state.quickActions.commanding)
         footer.push(...makeCombatButtons(state));
     const menuActions = stairMenuTrigger ? [] : actions.filter(inMapActionMenu).sort((a, b) => a.code - b.code);
@@ -3037,8 +3050,15 @@ function renderMapActions(state) {
             button.append(hint);
             button.setAttribute("aria-description", detail);
         }
-        if (here && key === keyCode(restCommand[0])) footer.push(button);
+        if (here && key === keyCode(restCommand[0])) restButton = button;
         else buttons.push(button);
+    }
+    if (restButton) footer.splice(1, 0, restButton);
+    const primary = footer.find((button) => button.classList.contains("primary-action")) ?? restButton;
+    if (primary) {
+        primary.classList.add("primary-action");
+        footer.splice(footer.indexOf(primary), 1);
+        footer.push(primary);
     }
     if (stairMenuTrigger) buttons.push(makeStairRouteButton("<"), makeStairRouteButton(">"));
     mapCellActions.setAttribute("aria-label", stairMenuTrigger ? "Staircase routes" : here ? "Actions" : "Cell actions");

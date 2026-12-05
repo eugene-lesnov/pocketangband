@@ -1372,9 +1372,10 @@ EM_JS(void, send_frame, (int map, int width, int height, const wchar_t *chars,
 });
 
 EM_JS(void, send_quick_actions, (bool cast, bool fire, bool can_throw, bool commanding,
-        bool can_steal, const char *repeat), {
+        bool can_steal, const char *repeat, const char *class_name), {
     Module['worldQuickActions'] = {
         cast: !!cast, fire: !!fire, throw: !!can_throw, commanding: !!commanding,
+        className: UTF8ToString(class_name),
         canSteal: !!can_steal,
         repeat: repeat ? UTF8ToString(repeat) : "",
     };
@@ -1427,7 +1428,8 @@ static bool can_throw_at_target(void)
 static void publish_quick_actions(void)
 {
     send_quick_actions(can_cast_at_target(), can_fire_at_target(), can_throw_at_target(),
-        player->timed[TMD_COMMAND] != 0, player_has(player, PF_STEAL), web_repeat_label());
+        player->timed[TMD_COMMAND] != 0, player_has(player, PF_STEAL), web_repeat_label(),
+        player->class->name);
 }
 
 enum { LOW_LIGHT_FUEL = 50 };
