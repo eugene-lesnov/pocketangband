@@ -504,9 +504,9 @@ EM_JS(void, web_set_direction_center, (bool available), {
 });
 
 EM_JS(void, web_set_target_options, (bool free_aim, int count, bool can_select,
-        bool can_inspect, bool attack), {
+        bool can_inspect, bool attack, bool looking), {
     Module['targetOptions'] = { freeAim: !!free_aim, targetCount: count,
-        canSelect: !!can_select, canInspect: !!can_inspect, attack: !!attack };
+        canSelect: !!can_select, canInspect: !!can_inspect, attack: !!attack, looking: !!looking };
 });
 
 EM_JS(void, web_set_monster_sort, (bool by_exp), {

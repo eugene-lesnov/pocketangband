@@ -137,6 +137,7 @@ const targetMonster = document.querySelector("#target-monster");
 const targetLocation = document.querySelector("#target-location");
 const confirmTarget = document.querySelector("#confirm-target");
 const targetInspect = document.querySelector("#target-inspect");
+const lookInspect = document.querySelector("#look-inspect");
 const inputPrompt = document.querySelector("#input-prompt");
 const messageDialog = document.querySelector("#message-dialog");
 const nameScreen = document.querySelector("#name-screen");
@@ -1177,6 +1178,10 @@ function isTargeting() {
     return mode === "aim" || mode === "target";
 }
 
+function isLooking() {
+    return mode === "target" && context.looking;
+}
+
 function isDirectionPrompt() {
     return mode === "direction" || mode === "run-direction" || mode === "locate";
 }
@@ -1247,7 +1252,7 @@ function updateControls() {
         !menu?.birth && !menu?.noKeyboard && !outcome && !resultChild;
     const showKeyboard = keyboardOpen && canOpenKeyboard && !exploring;
     const stopVisible = running || !stopAction.hidden;
-    const targetingWithPad = isTargeting() && !showKeyboard && !openPanel && !stopVisible;
+    const targetingWithPad = isTargeting() && !isLooking() && !showKeyboard && !openPanel && !stopVisible;
 
     characterName.hidden = editableName || !context.character?.name;
     characterNameEdit.hidden = !editableName || editingName;
@@ -1312,6 +1317,7 @@ function updateDirectionPad(disabled, choosing, stopVisible, showKeyboard) {
         (usingPad || (playingGame && main.classList.contains("in-world")));
     setActions(directionPad, showPad, disabled || !usingPad || stopVisible);
     directionPad.classList.toggle("run-direction", mode === "run-direction");
+    directionPad.classList.toggle("look-controls", !!isLooking());
     const commanding = command && world?.quickActions?.commanding;
     directionPad.classList.toggle("running-mode", command && runMode && !commanding);
     directionPad.setAttribute("aria-label", commanding ? "Move the commanded monster" : command && runMode ? "Direction pad: Run" :
@@ -1406,7 +1412,7 @@ function getConfirmAction(closesScreen) {
 }
 
 function getCancelLabel() {
-    if (mode === "locate") return "Back";
+    if (mode === "locate" || isLooking()) return "Back";
     if (mode === "confirm") return context.castWarning ? "Cancel" : "No";
     if (openPanel) return "Back";
     if (isTargeting() || isDirectionPrompt() ||
@@ -1425,6 +1431,9 @@ function updateTerminalControls({ disabled, outcome, resultChild, stopVisible, s
     terminalKeys.classList.toggle("results-controls", mode === "victory" || resultChild || mode === "retire");
 
     const aiming = mode === "aim";
+    const looking = isLooking();
+    terminalKeys.classList.toggle("look-controls", !!looking);
+    setActions(lookInspect, looking && context.canInspect && !openPanel, disabled);
     const closesScreen = ["details", "character", "overview", "help"].includes(mode) || unavailable;
     const selectedRow = menu?.rows.find((row) => row.index === menuCursor && row.enabled);
     const [key, label] = getConfirmAction(closesScreen);
@@ -1434,7 +1443,7 @@ function updateTerminalControls({ disabled, outcome, resultChild, stopVisible, s
     const noAimTarget = aiming && !context.current;
     confirmKey.hidden = !unavailable && (!!openPanel || !!menu?.options ||
         (resultChild && !context.resultsList?.action) || isDirectionPrompt() || mode === "key" || (menu?.choice && !menu.birth) ||
-        directMenu || targetingWithPad || noAimTarget || (saveSlots && !menu?.rows.length));
+        directMenu || targetingWithPad || looking || noAimTarget || (saveSlots && !menu?.rows.length));
     confirmKey.disabled = !unavailable && (mode === "direction" || noAimTarget || context.trade?.amount === 0 ||
         context.quantity?.valid === false ||
         (mode === "target" && !context.canSelect) || (!!menu && !selectedRow));
@@ -1517,6 +1526,7 @@ function updateKeyboardControls(disabled, canOpenKeyboard, showKeyboard, stopVis
     setActions(keyboard, showKeyboard && !stopVisible, disabled);
     setActions(keyboardUtilities, mode === "command" && showKeyboard && !stopVisible, disabled);
     keyboardToggle.hidden = !canOpenKeyboard ||
+        (isLooking() && !showKeyboard) ||
         (mode === "aim" && !showKeyboard && (context.worldView || views.target.crop));
     mapKeyboardToggle.disabled = disabled || !canOpenKeyboard || stopVisible || (mode !== "command" && !isTargeting());
     for (const toggle of [keyboardToggle, mapKeyboardToggle]) {
@@ -1690,7 +1700,7 @@ function updatePrompt() {
     if (mode === "save-slots") text = menu?.rows.length ? "Choose a save or start a new game." : "";
     if (mode === "target") {
         text = terminalLine(0);
-        if (!context.attack) {
+        if (!context.attack && !isLooking()) {
             const label = context.freeAim ? "Location" : "Places";
             text = text ? `${label}\n${text}` : label;
         }
@@ -1858,7 +1868,7 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     viewTitle.textContent = getViewTitle({ character, outcome });
     zoom.hidden = activeView.viewport.hidden || inspectingMap || !!overview;
     for (const control of [openMenu, openMapLists, mapKeyboardToggle]) {
-        control.hidden = zoom.hidden;
+        control.hidden = zoom.hidden || (isLooking() && control !== mapKeyboardToggle);
     }
     if (previous !== activeView) {
         if (activeView === views.target && !returningToTarget) {
@@ -2131,6 +2141,7 @@ function getViewTitle({ character, outcome }) {
     const panelTitle = panelTitles[openPanel];
     if (panelTitle !== undefined) return panelTitle;
     if (mode === "save-slots") return "Save slots";
+    if (isLooking()) return "Look";
 
     const activeSection = menu?.sections?.find((section) => section.active);
     const menuTitle = menu?.birth?.title ?? menu?.options ?? menu?.selectionTitle ??
@@ -2302,7 +2313,8 @@ function handleWorkerMessage({ data }) {
                 views.terminal.fitKey = undefined;
                 views.target.fit = data.mode === "locate";
                 views.target.fitKey = undefined;
-                views.target.viewport.setAttribute("aria-label", data.mode === "locate" ? "Map sector" : "Targeting map");
+                views.target.viewport.setAttribute("aria-label", data.mode === "locate" ? "Map sector" :
+                    data.context.looking ? "Look" : "Targeting map");
             }
             mode = data.mode;
             if (changed && keyboardOpen) {
@@ -2351,7 +2363,7 @@ function handleWorkerMessage({ data }) {
             }
             updateControls();
             if (restoreSaveFocus) focusSelectedSave();
-            if (returningToTarget) targetInspect.focus({ preventScroll: true });
+            if (returningToTarget) (isLooking() ? lookInspect : targetInspect).focus({ preventScroll: true });
             if (isTextEntry(mode) && matchMedia("(pointer: fine)").matches) {
                 const field = mode === "name" ? nameValue : activeTextField();
                 field.focus({ preventScroll: true });

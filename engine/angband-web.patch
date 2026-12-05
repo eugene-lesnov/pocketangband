@@ -1792,7 +1792,7 @@ index 956ef26..1d964b4 100644
 +bool web_read_text(char *buf, size_t size);
 +void web_set_direction_center(bool available);
 +void web_set_target_options(bool free_aim, int count, bool can_select,
-+	bool can_inspect, bool attack);
++	bool can_inspect, bool attack, bool looking);
 +void web_show_monster_details(const struct monster *mon, const struct monster_lore *lore);
 +enum { WEB_MAP_TERM = 6 };
 +enum web_map_gesture { WEB_MAP_TAP, WEB_MAP_HOLD, WEB_MAP_REPEAT, WEB_MAP_INSPECT,
@@ -2688,7 +2688,18 @@ diff --git a/src/ui-target.c b/src/ui-target.c
  
  				/*
  				 * Now that the user's done with the display
-@@ -1341,8 +1386,25 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1271,6 +1316,10 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+ 	bool done = false;
++#ifdef __EMSCRIPTEN__
++	bool show_interesting = !(mode & TARGET_LOOK);
++#else
+ 	bool show_interesting = true;
++#endif
+ 	bool help = false;
+ 	keycode_t ignore_key = cmd_lookup_key(CMD_IGNORE,
+ 		(OPT(player, rogue_like_commands)) ?
+ 		KEYMAP_MODE_ROGUE : KEYMAP_MODE_ORIG);
+@@ -1341,8 +1390,25 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  					player->grid.y, player->grid.x);
  
  		/* Describe and Prompt */
@@ -2704,7 +2715,7 @@ diff --git a/src/ui-target.c b/src/ui-target.c
 +			!player->timed[TMD_IMAGE] && ((mon && monster_is_obvious(mon)) ||
 +				pile_has_known(square_object(cave, grid)));
 +		web_set_target_options(use_free_mode, point_set_size(targets),
-+			can_select, can_inspect, attack);
++			can_select, can_inspect, attack, (mode & TARGET_LOOK) != 0);
 +#endif
  		ui_event press = target_set_interactive_aux(y, x,
  				mode | (use_free_mode ? TARGET_LOOK : 0));
@@ -2714,7 +2725,7 @@ diff --git a/src/ui-target.c b/src/ui-target.c
  
  		/* Remove the path */
  		if (path_drawn) load_path(path_n, path_g, path_char, path_attr);
-@@ -1391,11 +1453,16 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1391,11 +1457,16 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  			}
  			done = true;
  
@@ -2732,7 +2743,7 @@ diff --git a/src/ui-target.c b/src/ui-target.c
  			/* If they clicked on an edge of the map, drag the cursor further
  			   to trigger a panel scroll */
  			if (press.mouse.y <= 1) {
-@@ -1407,6 +1474,7 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1407,6 +1478,7 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  			} else if (press.mouse.x >= Term->wid - 2) {
  				x++;
  			}
@@ -2740,6 +2751,16 @@ diff --git a/src/ui-target.c b/src/ui-target.c
  
  			/* Restrict cursor to inbounds */
  			x = MAX(0, MIN(x, cave->width - 1));
+@@ -1418,6 +1490,9 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+ 			 */
+ 			adjust_panel_help(y, x, help, player, mode, &targets,
+ 				&show_interesting, &target_index);
++#ifdef __EMSCRIPTEN__
++			if (mode & TARGET_LOOK) show_interesting = false;
++#endif
+ 
+ 		} else if (event_is_key(press, ESCAPE) || event_is_key(press, 'q')) {
+ 			/* Cancel */
 diff --git a/src/ui-display.c b/src/ui-display.c
 --- a/src/ui-display.c
 +++ b/src/ui-display.c

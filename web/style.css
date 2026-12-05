@@ -1186,7 +1186,7 @@ button > .key-hint {
 #keyboard-toggle { color: var(--accent); }
 #keyboard-toggle[aria-expanded="true"] { color: var(--page); background: var(--accent); }
 #terminal-keys > [hidden] { display: block !important; visibility: hidden; }
-#terminal-keys > :is(#edit-history, #birth-start-over, #birth-reroll, #character-dump)[hidden],
+#terminal-keys > :is(#look-inspect, #edit-history, #birth-start-over, #birth-reroll, #character-dump)[hidden],
 #terminal-keys.birth-confirmation-controls > [hidden],
 #terminal-keys.options-controls > [hidden],
 main:has(#help-screen:not([hidden])) #terminal-keys > [hidden] {
@@ -1200,6 +1200,10 @@ main:has(#help-screen:not([hidden])) #terminal-keys > [hidden] {
 .game-controls-row:has(#direction-pad:not([hidden])) #terminal-keys.aim-controls {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.game-controls-row:has(#direction-pad:not([hidden])) #terminal-keys.look-controls {
+    grid-template-columns: minmax(0, 1fr);
+}
+.look-controls .key-hint { display: none; }
 .game-controls-row:has(#direction-pad:not([hidden])) #terminal-keys > button {
     min-width: 0;
     padding-inline: 0.125rem;
