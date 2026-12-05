@@ -401,6 +401,7 @@ let runningFromPad = false;
 let exploring = false;
 let walkingToStairs = false;
 let stairMenuTrigger;
+let playerActionsTrigger;
 let commandState = "";
 let playingGame = false;
 let saving = false;
@@ -1654,7 +1655,8 @@ continueMessage.addEventListener("click", () => acknowledgeMessage(keyCode("Ente
 
 function updatePrompt() {
     if (!messagePause.hidden) return;
-    let text = context.mapCell?.description || context.prompt || (menu?.options ? undefined : menu?.prompt);
+    const cellDescription = playerActionsTrigger ? "" : context.mapCell?.description;
+    let text = cellDescription || context.prompt || (menu?.options ? undefined : menu?.prompt);
     if (mapDirectionAction) text = `${mapDirectionAction.label} · Choose a direction.`;
     if (mode === "aim") {
         if (request === undefined) text = "";
@@ -2261,7 +2263,7 @@ function handleWorkerMessage({ data }) {
             playingGame = data.playing;
             request = data.request;
             context = data.context;
-            if (!context.mapCell?.here) stairMenuTrigger = undefined;
+            if (!context.mapCell?.here) stairMenuTrigger = playerActionsTrigger = undefined;
             if (mode === "overview") context.overviewFrame = views.terminal.frame;
             if (mode === "save-slots" || data.menu?.birth?.title === "Choose race") {
                 birthNameSource = undefined;
@@ -2530,7 +2532,7 @@ function sendInput(input) {
     exploring = mode === "command" && input.type === "key" && input.code === keyCode("p");
     walkingToStairs = input.type === "map-action" &&
         !!context.mapCell?.actions?.some(action => action.code === input.code && action.stairRoute);
-    stairMenuTrigger = undefined;
+    stairMenuTrigger = playerActionsTrigger = undefined;
     discoveryArrow.hidden = true;
     if (exploring) exploreCamera.reset();
     running = runningFromPad || exploring || walkingToStairs ||
@@ -2543,7 +2545,8 @@ function sendInput(input) {
         draw();
     }
     worker.postMessage({ ...input, request, mouseAvailable: finePointer.matches });
-    if (input.type !== "set-tiles") {
+    const openingPlayerActions = input.type === "map-cell" && input.openMenu && input.x === world?.x && input.y === world?.y;
+    if (input.type !== "set-tiles" && !openingPlayerActions) {
         context.actionMessages = undefined;
         context.exploreStop = undefined;
     }
@@ -2988,9 +2991,11 @@ function dismissMapActions() {
     const code = mapDirectionAction?.code;
     const returnFocus = mapDirectionAction ? mapActionButtons.querySelector(`[data-value="${code}"]`) :
         stairMenuTrigger ?? (context.mapCell?.here ? heroActions : views.map.viewport);
-    stairMenuTrigger = undefined;
     if (mapDirectionAction) mapDirectionAction = undefined;
-    else context = { ...context, mapCell: undefined };
+    else {
+        stairMenuTrigger = playerActionsTrigger = undefined;
+        context = { ...context, mapCell: undefined };
+    }
     updateControls();
     updatePrompt();
     draw();
@@ -3755,8 +3760,10 @@ function showPlayerActions(trigger) {
         dismissMapActions();
         return;
     }
-    if (sendInput({ type: "map-cell", x: world.x, y: world.y, openMenu: true }))
+    if (sendInput({ type: "map-cell", x: world.x, y: world.y, openMenu: true })) {
         stairMenuTrigger = stairs ? trigger : undefined;
+        playerActionsTrigger = trigger;
+    }
 }
 
 stairMenuToggle.addEventListener("click", () => showPlayerActions(stairMenuToggle));

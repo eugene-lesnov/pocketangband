@@ -2351,7 +2351,9 @@ static errr queue_input(void)
         EVT_WEB_CHARACTER, EVT_WEB_NEW_GAME, EVT_WEB_QUICK_ACTION, EVT_BUTTON);
 
     if (type == EVT_NONE) return 1;
-    if (type != EVT_WEB_TILES) {
+    bool opening_player_actions = type == EVT_WEB_MAP_CELL && player &&
+        code == WEB_MAP_HOLD && loc_eq(web_map_grid(x, y), player->grid);
+    if (type != EVT_WEB_TILES && !opening_player_actions) {
         if (input_mode == WEB_INPUT_MORE) web_mark_messages_displayed();
         web_clear_displayed_messages();
     }
