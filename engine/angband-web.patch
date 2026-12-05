@@ -2306,8 +2306,8 @@ diff --git a/src/ui-store.c b/src/ui-store.c
 +	if (home) return 0;
 +
 +	int cost = web_store_price_one(store, obj);
-+	const char *unit = tval_can_have_charges(obj) && obj->number > 1 ? " for 1" : " each";
-+	strnfmt(price, price_size, "%d au%s", cost, unit);
++	const char *unit = tval_can_have_charges(obj) ? " for 1" : " each";
++	strnfmt(price, price_size, "%d au%s", cost, obj->number > 1 ? unit : "");
 +	return MAX(0, cost - player->au);
 +}
 +
