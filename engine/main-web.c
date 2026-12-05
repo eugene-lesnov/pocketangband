@@ -2514,7 +2514,7 @@ static ui_event_type wait_for_input(void)
     bool world_view = playing && web_has_overhead_map() &&
         (mode == WEB_INPUT_COMMAND || mode == WEB_INPUT_AIM || mode == WEB_INPUT_MORE ||
             mode == WEB_INPUT_RUN_DIRECTION || warning);
-    if (mode == WEB_INPUT_CHARACTER ||
+    if ((mode == WEB_INPUT_CHARACTER && character_dungeon) ||
             (playing && (mode == WEB_INPUT_COMMAND || mode == WEB_INPUT_MENU || world_view ||
                 (aiming && map_visible) || new_messages)))
         publish_world(mode == WEB_INPUT_COMMAND);

@@ -345,6 +345,26 @@ index 317a820..a0f9798 100644
  			msg("Cancelled.");
  		}
  	}
+@@ -717,6 +754,19 @@ static bool start_game(bool new_game)
+ 	}
+ 
++#ifdef __EMSCRIPTEN__
++	if (exists && player->is_dead && !new_game) {
++		update_player_object_knowledge(player);
++		calc_bonuses(player, &player->state, false, false);
++		calc_bonuses(player, &player->known_state, true, false);
++		event_signal(EVENT_LEAVE_INIT);
++		event_signal(EVENT_ENTER_GAME);
++		death_screen(true);
++		web_finish_run(play_again);
++		quit(NULL);
++	}
++#endif
++
+ 	/* No living character loaded */
+ 	if (player->is_dead || new_game) {
+ 		character_generated = false;
+ 		textui_do_birth();
 @@ -761,6 +798,34 @@ static void cleanup_savefile_selection_strings(char **entries, int count)
  	mem_free(entries);
  }
@@ -616,7 +636,8 @@ index 317a820..a0f9798 100644
  	if (player->is_dead) {
  		death_knowledge(player);
 +#ifndef __EMSCRIPTEN__
- 		death_screen();
+-		death_screen();
++		death_screen(false);
 +#endif
  
  		/* Save dead player */
@@ -634,7 +655,7 @@ index 317a820..a0f9798 100644
  			}
  		}
 +#ifdef __EMSCRIPTEN__
-+		death_screen();
++		death_screen(false);
 +#endif
  	} else {
  		/* Save the game */
@@ -3066,6 +3087,15 @@ diff --git a/src/obj-pile.c b/src/obj-pile.c
  
  	/* Bounds check */
  	num = MIN(num, obj->number);
+@@ -1299,7 +1299,7 @@ int scan_floor(struct object **items, int max_size, struct player *p,
+ 	int num = 0;
+ 
+ 	/* Sanity */
+-	if (!square_in_bounds(cave, p->grid)) return 0;
++	if (!cave || !square_in_bounds(cave, p->grid)) return 0;
+ 
+ 	/* Scan all objects in the grid */
+ 	for (obj = square_object(cave, p->grid); obj; obj = obj->next) {
 diff --git a/src/obj-gear.c b/src/obj-gear.c
 index fb85519..1ee7434 100644
 --- a/src/obj-gear.c
@@ -4480,6 +4510,15 @@ diff --git a/src/ui-player.c b/src/ui-player.c
 index b6235b1..e17d562 100644
 --- a/src/ui-player.c
 +++ b/src/ui-player.c
+@@ -777,7 +777,7 @@ static struct panel *get_panel_skills(void) {
+ 	int skill;
+ 	uint8_t attr;
+ 	const char *desc;
+-	int depth = cave ? cave->depth : 0;
++	int depth = cave ? cave->depth : player->depth;
+ 
+ #define BOUND(x, min, max)		MIN(max, MAX(min, x))
+ 
 @@ -916,6 +916,130 @@ void display_player(int mode)
  	}
  }
@@ -6917,7 +6956,7 @@ index 695b0ce..92b1e3c 100644
  }
  
  /**
-@@ -292,9 +371,27 @@ static void death_messages(const char *title, int row)
+@@ -292,9 +371,28 @@ static void death_messages(const char *title, int row)
   */
  static void death_scores(const char *title, int row)
  {
@@ -6931,7 +6970,8 @@ index 695b0ce..92b1e3c 100644
 +		const struct high_score *score = &scores[i];
 +		bool highlight = !found && streq(score->who, current.who) &&
 +			streq(score->pts, current.pts) && streq(score->how, current.how) &&
-+			streq(score->turns, current.turns) && streq(score->day, current.day) &&
++			streq(score->turns, current.turns) &&
++			(!outcome_time || streq(score->day, current.day)) &&
 +			streq(score->p_r, current.p_r) && streq(score->p_c, current.p_c);
 +		found |= highlight;
 +		web_add_score_entry(score, i, highlight);
@@ -7021,13 +7061,17 @@ index 695b0ce..92b1e3c 100644
  /**
   * Handle character death
   */
-@@ -377,6 +509,17 @@ void death_screen(void)
+@@ -374,9 +506,20 @@
+-void death_screen(void)
++void death_screen(bool saved)
+ {
+ 	struct menu *death_menu;
  	bool done = false;
  	const region area = { 51, 2, 0, N_ELEMENTS(death_actions) };
  
 +#ifdef __EMSCRIPTEN__
-+	outcome_time = time(NULL);
-+	if (player->total_winner) {
++	outcome_time = saved ? 0 : time(NULL);
++	if (player->total_winner && !saved) {
 +		enum web_input_mode previous = web_set_input_mode(WEB_INPUT_VICTORY);
 +		web_exit_summary();
 +		event_signal(EVENT_INPUT_FLUSH);
@@ -7073,6 +7117,16 @@ index 695b0ce..92b1e3c 100644
  		}
  	}
  
+diff --git a/src/ui-death.h b/src/ui-death.h
+--- a/src/ui-death.h
++++ b/src/ui-death.h
+@@ -20,5 +20,5 @@
+ #define UI_DEATH_H
+ 
+-extern void death_screen(void);
++extern void death_screen(bool saved);
+ 
+ #endif /* !UI_DEATH_H */
 diff --git a/src/ui-player.h b/src/ui-player.h
 --- a/src/ui-player.h
 +++ b/src/ui-player.h
@@ -8381,6 +8435,33 @@ diff --git a/src/load.c b/src/load.c
  
  	/* Read lazy movement delay */
  	rd_byte(&b);
+@@ -791,7 +795,9 @@ int rd_player(void)
++#ifndef __EMSCRIPTEN__
+ 	/* Reset cause of death */
+ 	if (player->chp >= 0)
+ 		my_strcpy(player->died_from, "(alive and well)",
+ 				  sizeof(player->died_from));
++#endif
+ 
+ 	/* More info */
+ 	rd_byte(&tmp8u);
+diff --git a/src/savefile.c b/src/savefile.c
+--- a/src/savefile.c
++++ b/src/savefile.c
+@@ -643,6 +643,13 @@ bool savefile_load(const char *path, bool cheat_death)
+ 	ok = try_load(f, loaders);
+ 	file_close(f);
+ 
++#ifdef __EMSCRIPTEN__
++	if (ok && !player->is_dead && player->chp >= 0) {
++		my_strcpy(player->died_from, "(alive and well)",
++			sizeof(player->died_from));
++	}
++#endif
++
+ 	if (player->is_dead && cheat_death) {
+ 			player->is_dead = false;
+ 			player->chp = player->mhp;
 diff --git a/src/option.h b/src/option.h
 --- a/src/option.h
 +++ b/src/option.h

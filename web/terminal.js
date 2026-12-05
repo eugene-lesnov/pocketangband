@@ -38,6 +38,7 @@ const feelingDanger = document.querySelector("#feeling-danger");
 const feelingTreasure = document.querySelector("#feeling-treasure");
 const gridLightValue = document.querySelector("#grid-light-value");
 const gridTerrain = document.querySelector("#grid-terrain");
+const characterTerrain = document.querySelector("#hud-terrain");
 const hp = document.querySelector("#hp");
 const hpValue = document.querySelector("#hp-value");
 const sp = document.querySelector("#sp");
@@ -944,9 +945,12 @@ function renderOutcome({ kind, name, race, className, level, depth, exp, gold, c
         { label: "Experience", value: resultNumber.format(exp) },
         { label: "Gold", value: resultNumber.format(gold) },
     ]));
-    const date = new Date(timestamp * 1000);
-    outcomeDate.dateTime = date.toISOString();
-    outcomeDate.textContent = resultDate.format(date);
+    outcomeDate.hidden = !timestamp;
+    if (timestamp) {
+        const date = new Date(timestamp * 1000);
+        outcomeDate.dateTime = date.toISOString();
+        outcomeDate.textContent = resultDate.format(date);
+    }
 }
 
 function renderResultsList({ title, sections, description }) {
@@ -1069,7 +1073,7 @@ function renderBirthAttributes(rows) {
 function renderCharacter() {
     const sheet = context.character;
     const reviewing = mode === "birth-review";
-    if (!sheet || (!reviewing && !world)) return;
+    if (!sheet) return;
     characterName.textContent = sheet.name;
     characterNameEdit.firstElementChild.textContent = sheet.name || "Change name";
     characterNameEdit.setAttribute("aria-label", sheet.name ? `Change name for ${sheet.name}` : "Change name");
@@ -1104,12 +1108,17 @@ function renderCharacter() {
     characterSummary.hidden = reviewing;
     if (!reviewing) {
         characterSummary.replaceChildren(characterRows(summary));
+    }
+    characterTerrain.hidden = !world;
+    if (!reviewing && world) {
         const { terrain, terrainColor, light } = world.mapStatus;
         gridTerrain.textContent = terrain;
         gridTerrain.style.color = gameTextColor(terrainColor);
         gridLightValue.textContent = light;
         gridLightValue.classList.toggle("dark", light <= 0);
         renderStatusList(characterConditions, world.conditions);
+    } else {
+        renderStatusList(characterConditions, []);
     }
 
     characterCombat.replaceChildren();
