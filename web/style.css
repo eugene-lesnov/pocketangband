@@ -1688,7 +1688,7 @@ main.choosing .view { min-height: 0; }
     overscroll-behavior: contain;
 }
 .choosing .controls > :not(#picker) { flex: none; }
-.choosing.item-list .controls { height: 60%; }
+.choosing.item-list .controls { height: 50%; }
 .item-list #picker-list { flex: 1; }
 .choosing .controls:has(#keyboard:not([hidden]), #picker:not(.resizable)) {
     max-height: calc(100% - 3rem);
