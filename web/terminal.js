@@ -2223,7 +2223,7 @@ function handleWorkerMessage({ data }) {
                 const slot = data.menu.useItems;
                 const remembered = preferences.useCategories[slot];
                 const selected = data.menu.sections.find(section => section.active);
-                const restore = data.menu.sections.find(section => section.id === remembered && section.enabled);
+                const restore = data.menu.sections.find(section => section.id === remembered);
                 if (data.menu.initialUseCategory && restore && !restore.active) {
                     worker.postMessage({ type: "menu-section", code: restore.id, request: data.request });
                     break;
@@ -3540,12 +3540,13 @@ function renderMenu(state, description = state?.description ?? "") {
     menuSummary.hidden = !menuSummary.textContent;
     menuSections.replaceChildren(...(state.sections ?? []).map((section) => {
         const button = makeInput("menu-section", section.id, section.label);
-        button.disabled = section.active || section.enabled === false;
+        button.disabled = (section.active && state.useItems === undefined) || section.enabled === false;
         button.setAttribute("aria-pressed", String(section.active));
         return button;
     }));
     menuEmpty.hidden = rows.length > 0;
-    menuEmpty.textContent = saveSlots ? "No saved games." : query ? "No matches." : "No items.";
+    menuEmpty.textContent = saveSlots ? "No saved games." : query ? "No matches." :
+        state.useItems !== undefined ? "No items in this category." : "No items.";
     const focused = document.activeElement?.closest("button[data-input]");
     const focusedCode = focused && (menuRows.contains(focused) || outcomeActions.contains(focused)) ?
         focused.dataset.value : undefined;

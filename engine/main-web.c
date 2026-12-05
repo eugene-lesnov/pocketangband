@@ -47,6 +47,7 @@
 #include "ui-output.h"
 #include "ui-player.h"
 #include "ui-prefs.h"
+#include "ui-target.h"
 #include "z-file.h"
 #include "z-type.h"
 #include <emscripten.h>
@@ -947,7 +948,6 @@ enum use_item_category {
 struct use_item_menu {
     struct object **items;
     int category;
-    unsigned available;
     bool initial;
 };
 
@@ -1002,12 +1002,12 @@ static void display_use_item(struct menu *menu, int oid, bool cursor, int row, i
     c_put_str(cursor ? COLOUR_L_BLUE : COLOUR_WHITE, name, row, col);
 }
 
-EM_JS(void, set_use_item_sections, (int current, unsigned available, const char *path, bool initial), {
+EM_JS(void, set_use_item_sections, (int current, const char *path, bool initial), {
     const menu = Module['inputMenu'];
     menu.useItems = UTF8ToString(path).split("/").pop();
     menu.initialUseCategory = !!initial;
     menu.sections = ["All", "Potions", "Scrolls", "Rods", "Wands", "Staves", "Activate", "Food"]
-        .map((label, id) => ({ id, label, active: id === current, enabled: !!(available & (1 << id)) }));
+        .map((label, id) => ({ id, label, active: id === current }));
 });
 
 static void render_use_items(struct menu *menu)
@@ -1015,7 +1015,7 @@ static void render_use_items(struct menu *menu)
     struct use_item_menu *data = menu_priv(menu);
     web_set_menu(menu, menu->cursor, NULL);
     web_set_menu_selection_title("Use which item?");
-    set_use_item_sections(data->category, data->available, savefile, data->initial);
+    set_use_item_sections(data->category, savefile, data->initial);
     data->initial = false;
     for (int i = 0; i < menu->count; i++) {
         const struct object *obj = data->items[i];
@@ -1050,8 +1050,7 @@ bool web_choose_use_item(struct object **choice, item_tester tester, int mode)
         return false;
     }
     struct object **visible = mem_zalloc(count * sizeof(*visible));
-    struct use_item_menu data = { .items = visible, .available = 1U << USE_ALL_ITEMS, .initial = true };
-    for (int i = 0; i < count; i++) data.available |= 1U << use_item_category(objects[i]);
+    struct use_item_menu data = { .items = visible, .initial = true };
     menu_iter iterator = { use_item_tag, use_item_validity, display_use_item, NULL, NULL };
     struct menu menu;
     menu_init(&menu, MN_SKIN_OBJECT, &iterator);
@@ -1091,7 +1090,17 @@ bool web_choose_use_item(struct object **choice, item_tester tester, int mode)
         if (menu.cursor == shown) menu.cursor = 0;
         menu.top = 0;
         menu_layout(&menu, &SCREEN_REGION);
-        ui_event event = menu_select(&menu, 0, true);
+        ui_event event;
+        while (true) {
+            event = menu_select(&menu, EVT_KBRD, true);
+            if (event.type != EVT_KBRD || strchr(menu.switch_keys, event.key.code)) break;
+            int direction = target_dir_allow(event.key, false, true);
+            if (direction == 4 || direction == 6) {
+                event.type = EVT_SWITCH;
+                event.key.code = direction == 4 ? ARROW_LEFT : ARROW_RIGHT;
+                break;
+            }
+        }
         if (event.type == EVT_SELECT && menu.cursor >= 0 && menu.cursor < shown &&
                 use_item_validity(&menu, menu.cursor) == MN_ROW_VALID) {
             struct object *obj = visible[menu.cursor];
@@ -1108,11 +1117,9 @@ bool web_choose_use_item(struct object **choice, item_tester tester, int mode)
         int next = event.key.code;
         if (next == ARROW_LEFT || next == ARROW_RIGHT) {
             int step = next == ARROW_LEFT ? -1 : 1;
-            next = data.category;
-            do { next = (next + step + USE_CATEGORY_COUNT) % USE_CATEGORY_COUNT; }
-            while (!(data.available & (1U << next)));
+            next = (data.category + step + USE_CATEGORY_COUNT) % USE_CATEGORY_COUNT;
         }
-        if (next >= 0 && next < USE_CATEGORY_COUNT && (data.available & (1U << next))) data.category = next;
+        if (next >= 0 && next < USE_CATEGORY_COUNT) data.category = next;
     }
     mem_free(visible);
     mem_free(objects);
