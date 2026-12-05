@@ -1734,7 +1734,7 @@ diff --git a/src/ui-input.h b/src/ui-input.h
 index 956ef26..1d964b4 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
-@@ -24,6 +24,160 @@
+@@ -24,6 +24,161 @@
  #include "ui-event.h"
  #include "ui-term.h"
  
@@ -1861,6 +1861,7 @@ index 956ef26..1d964b4 100644
 +bool web_sync_profile(void);
 +void web_set_option_notice(const char *message);
 +void web_set_menu_sections(int current, int available);
++bool web_choose_use_item(struct object **choice, bool (*tester)(const struct object *), int mode);
 +void web_set_inven_burden(const char *burden);
 +void web_set_inventory_selection(int row);
 +void web_set_store(const char *name, bool home, bool inspect_only, bool item_actions);
@@ -1895,7 +1896,7 @@ index 956ef26..1d964b4 100644
  /**
   * Holds a generic command.  If hook is not NULL, that function
   * will be called.  Otherwise, if cmd is not CMD_NULL, that command
-@@ -67,6 +221,10 @@ struct command_list
+@@ -67,6 +222,10 @@ struct command_list
  	int keymap;
  };
  
@@ -1906,7 +1907,7 @@ index 956ef26..1d964b4 100644
  #define SCAN_INSTANT ((uint32_t) -1)
  #define SCAN_OFF 0
  
-@@ -92,6 +250,7 @@ ui_event inkey_m(void);
+@@ -92,6 +251,7 @@ ui_event inkey_m(void);
  void display_message(game_event_type unused, game_event_data *data, void *user);
  void bell_message(game_event_type unused, game_event_data *data, void *user);
  void message_flush(game_event_type unused, game_event_data *data, void *user);
@@ -1914,7 +1915,7 @@ index 956ef26..1d964b4 100644
  void clear_from(int row);
  bool askfor_aux_keypress(char *buf, size_t buflen, size_t *curs, size_t *len,
  						 struct keypress keypress, bool firsttime);
-@@ -102,6 +261,7 @@ bool askfor_aux_ext(char *buf, size_t len,
+@@ -102,6 +262,7 @@ bool askfor_aux_ext(char *buf, size_t len,
  	bool (*keypress_h)(char *, size_t, size_t *, size_t *, struct keypress, bool),
  	int (*mouse_h)(char *, size_t, size_t *, size_t *, struct mouseclick, bool));
  bool get_character_name(char *buf, size_t buflen);
@@ -4194,7 +4195,18 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  	if (evt.type == EVT_SWITCH && !newmenu) {
  		bool left = evt.key.code == ARROW_LEFT;
  
-@@ -1371,7 +1456,7 @@ bool textui_get_item(struct object **choice, const char *pmt, const char *str,
+@@ -1323,6 +1408,10 @@
+ bool textui_get_item(struct object **choice, const char *pmt, const char *str,
+ 					 cmd_code cmd, item_tester tester, int mode)
+ {
++#ifdef __EMSCRIPTEN__
++	if (cmd == CMD_USE && web_choose_use_item(choice, tester, mode))
++		return *choice != NULL;
++#endif
+ 	bool use_inven = ((mode & USE_INVEN) ? true : false);
+ 	bool use_equip = ((mode & USE_EQUIP) ? true : false);
+ 	bool use_quiver = ((mode & USE_QUIVER) ? true : false);
+@@ -1371,7 +1460,7 @@ bool textui_get_item(struct object **choice, const char *pmt, const char *str,
  		olist_mode |= OLIST_RECHARGE;
  
  	/* Paranoia XXX XXX XXX */
@@ -4203,7 +4215,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  
  	/* Full inventory */
  	i1 = 0;
-@@ -1457,6 +1542,14 @@ bool textui_get_item(struct object **choice, const char *pmt, const char *str,
+@@ -1457,6 +1546,14 @@ bool textui_get_item(struct object **choice, const char *pmt, const char *str,
  	throwing_num = scan_items(throwing_list, throwing_max, player,
  		USE_INVEN | USE_QUIVER | USE_FLOOR, obj_is_throwing);
  
@@ -4218,7 +4230,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  	/* Require at least one legal choice */
  	if (allow_inven || allow_equip || allow_quiver || allow_floor) {
  		/* Use throwing menu if at all possible */
-@@ -1654,7 +1747,7 @@ void display_object_recall_interactive(struct object *obj)
+@@ -1654,7 +1751,7 @@ void display_object_recall_interactive(struct object *obj)
  	char header_buf[120];
  	textblock *tb;
  

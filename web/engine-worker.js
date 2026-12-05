@@ -133,7 +133,7 @@ self.addEventListener("message", ({ data }) => {
         if ((data.type === "menu-row" || data.type === "menu-preview") &&
             !rows.some((row) => row.index === data.code && row.enabled)) return;
         if (data.type === "menu-section" &&
-            !sections?.some((section) => section.id === data.code && !section.active)) return;
+            !sections?.some((section) => section.id === data.code && !section.active && section.enabled !== false)) return;
         if (data.type === "store-action" &&
             (!actions.some((action) => action.key === data.code) ||
                 (data.code !== "s".charCodeAt(0) && !rows.some((row) => row.index === data.row && row.enabled)))) return;

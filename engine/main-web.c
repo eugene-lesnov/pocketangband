@@ -939,6 +939,186 @@ void web_set_menu_sections(int current, int available)
         SHOW_THROWING);
 }
 
+enum use_item_category {
+    USE_ALL_ITEMS, USE_POTIONS, USE_SCROLLS, USE_RODS, USE_WANDS, USE_STAVES,
+    USE_ACTIVATIONS, USE_FOOD, USE_CATEGORY_COUNT
+};
+
+struct use_item_menu {
+    struct object **items;
+    int category;
+    unsigned available;
+    bool initial;
+};
+
+static int use_item_category(const struct object *obj)
+{
+    if (tval_is_potion(obj)) return USE_POTIONS;
+    if (tval_is_scroll(obj)) return USE_SCROLLS;
+    if (tval_is_rod(obj)) return USE_RODS;
+    if (tval_is_wand(obj)) return USE_WANDS;
+    if (tval_is_staff(obj)) return USE_STAVES;
+    if (tval_is_edible(obj)) return USE_FOOD;
+    if (obj_is_activatable(obj) && !obj_can_refill(obj)) return USE_ACTIVATIONS;
+    return USE_ALL_ITEMS;
+}
+
+static const char *use_item_unavailable(const struct object *obj)
+{
+    if (tval_is_rod(obj) && !obj_can_zap(obj)) return "Still charging";
+    if ((tval_is_wand(obj) || tval_is_staff(obj)) && !obj_has_charges(obj)) return "No charges";
+    if (use_item_category(obj) == USE_ACTIVATIONS) {
+        if (!object_is_equipped(player->body, obj)) return "Equip to activate";
+        if (!obj_can_activate(obj)) return "Still charging";
+    }
+    if (tval_is_scroll(obj) && !player_can_read(player, false)) return "Cannot read now";
+    return NULL;
+}
+
+static char use_item_tag(struct menu *menu, int oid)
+{
+    const struct use_item_menu *data = menu_priv(menu);
+    const struct object *obj = data->items[oid];
+    for (int i = 0; i < z_info->pack_size; i++) {
+        if (player->upkeep->inven[i] == obj) return all_letters_nohjkl[i];
+    }
+    for (int i = 0; i < MIN(z_info->quiver_size, 10); i++) {
+        if (player->upkeep->quiver[i] == obj) return '0' + i;
+    }
+    return 0;
+}
+
+static int use_item_validity(struct menu *menu, int oid)
+{
+    const struct use_item_menu *data = menu_priv(menu);
+    return use_item_unavailable(data->items[oid]) ? MN_ROW_INVALID : MN_ROW_VALID;
+}
+
+static void display_use_item(struct menu *menu, int oid, bool cursor, int row, int col, int width)
+{
+    const struct use_item_menu *data = menu_priv(menu);
+    char name[160];
+    object_desc(name, sizeof(name), data->items[oid], ODESC_PREFIX | ODESC_FULL, player);
+    c_put_str(cursor ? COLOUR_L_BLUE : COLOUR_WHITE, name, row, col);
+}
+
+EM_JS(void, set_use_item_sections, (int current, unsigned available, const char *path, bool initial), {
+    const menu = Module['inputMenu'];
+    menu.useItems = UTF8ToString(path).split("/").pop();
+    menu.initialUseCategory = !!initial;
+    menu.sections = ["All", "Potions", "Scrolls", "Rods", "Wands", "Staves", "Activate", "Food"]
+        .map((label, id) => ({ id, label, active: id === current, enabled: !!(available & (1 << id)) }));
+});
+
+static void render_use_items(struct menu *menu)
+{
+    struct use_item_menu *data = menu_priv(menu);
+    web_set_menu(menu, menu->cursor, NULL);
+    web_set_menu_selection_title("Use which item?");
+    set_use_item_sections(data->category, data->available, savefile, data->initial);
+    data->initial = false;
+    for (int i = 0; i < menu->count; i++) {
+        const struct object *obj = data->items[i];
+        const char *unavailable = use_item_unavailable(obj);
+        char name[160], detail[160] = "";
+        object_desc(name, sizeof(name), obj, ODESC_PREFIX | ODESC_FULL, player);
+        if (object_is_equipped(player->body, obj)) my_strcpy(detail, "Equipped", sizeof(detail));
+        else if (!object_is_carried(player, obj)) my_strcpy(detail, "On the floor", sizeof(detail));
+        if (unavailable) {
+            my_strcat(detail, detail[0] ? " · " : "", sizeof(detail));
+            my_strcat(detail, unavailable, sizeof(detail));
+        } else if (obj_can_fail(obj)) {
+            char failure[32];
+            if (object_effect_is_known(obj))
+                strnfmt(failure, sizeof(failure), "%d%% fail", (9 + get_use_device_chance(obj)) / 10);
+            else my_strcpy(failure, "? fail", sizeof(failure));
+            my_strcat(detail, detail[0] ? " · " : "", sizeof(detail));
+            my_strcat(detail, failure, sizeof(detail));
+        }
+        web_add_menu_row(i, name, detail, NULL, use_item_tag(menu, i), !unavailable);
+        web_set_menu_row_color(obj->kind->base->attr, false);
+    }
+}
+
+bool web_choose_use_item(struct object **choice, item_tester tester, int mode)
+{
+    int maximum = z_info->pack_size + player->body.count + z_info->quiver_size + z_info->floor_size;
+    struct object **objects = mem_zalloc(maximum * sizeof(*objects));
+    int count = scan_items(objects, maximum, player, mode, tester);
+    if (!count) {
+        mem_free(objects);
+        return false;
+    }
+    struct object **visible = mem_zalloc(count * sizeof(*visible));
+    struct use_item_menu data = { .items = visible, .available = 1U << USE_ALL_ITEMS, .initial = true };
+    for (int i = 0; i < count; i++) data.available |= 1U << use_item_category(objects[i]);
+    menu_iter iterator = { use_item_tag, use_item_validity, display_use_item, NULL, NULL };
+    struct menu menu;
+    menu_init(&menu, MN_SKIN_OBJECT, &iterator);
+    menu.flags = MN_PVT_TAGS | MN_INSCRIP_TAGS | MN_KEYMAP_ESC;
+    menu.switch_keys = "/|-";
+    menu.web_render = render_use_items;
+    menu.web_choice = true;
+    menu.web_no_keyboard = true;
+    char inscriptions[10] = { 0 };
+    menu.inscriptions = inscriptions;
+    int keymap = OPT(player, rogue_like_commands) ? KEYMAP_MODE_ROGUE : KEYMAP_MODE_ORIG;
+    int command_key = cmd_lookup_key(CMD_USE, keymap);
+    bool handled = true;
+    *choice = NULL;
+    flush_messages_for_transition();
+    while (true) {
+        int shown = 0;
+        for (int i = 0; i < count; i++) {
+            if (!data.category || use_item_category(objects[i]) == data.category) visible[shown++] = objects[i];
+        }
+        menu_setpriv(&menu, shown, &data);
+        memset(inscriptions, 0, sizeof(inscriptions));
+        for (int digit = 0; digit < 10; digit++) {
+            char tag[8], command_tag[8];
+            strnfmt(tag, sizeof(tag), "@%d", digit);
+            strnfmt(command_tag, sizeof(command_tag), "@%c%d", command_key, digit);
+            for (int i = 0; i < shown; i++) {
+                char key = use_item_tag(&menu, i);
+                if (key == '0' + digit) { inscriptions[digit] = key; break; }
+                if (!inscriptions[digit] && key &&
+                        (check_for_inscrip(visible[i], tag) || check_for_inscrip(visible[i], command_tag)))
+                    inscriptions[digit] = key;
+            }
+        }
+        menu.cursor = 0;
+        while (menu.cursor < shown && use_item_validity(&menu, menu.cursor) != MN_ROW_VALID) menu.cursor++;
+        if (menu.cursor == shown) menu.cursor = 0;
+        menu.top = 0;
+        menu_layout(&menu, &SCREEN_REGION);
+        ui_event event = menu_select(&menu, 0, true);
+        if (event.type == EVT_SELECT && menu.cursor >= 0 && menu.cursor < shown &&
+                use_item_validity(&menu, menu.cursor) == MN_ROW_VALID) {
+            struct object *obj = visible[menu.cursor];
+            if (get_item_allow(obj, command_key, CMD_USE, false)) *choice = obj;
+            break;
+        }
+        if (event.type == EVT_KBRD && strchr(menu.switch_keys, event.key.code)) {
+            player->upkeep->command_wrk = event.key.code == '/' ? USE_EQUIP :
+                event.key.code == '|' ? USE_QUIVER : USE_FLOOR;
+            handled = false;
+            break;
+        }
+        if (event.type != EVT_SWITCH) break;
+        int next = event.key.code;
+        if (next == ARROW_LEFT || next == ARROW_RIGHT) {
+            int step = next == ARROW_LEFT ? -1 : 1;
+            next = data.category;
+            do { next = (next + step + USE_CATEGORY_COUNT) % USE_CATEGORY_COUNT; }
+            while (!(data.available & (1U << next)));
+        }
+        if (next >= 0 && next < USE_CATEGORY_COUNT && (data.available & (1U << next))) data.category = next;
+    }
+    mem_free(visible);
+    mem_free(objects);
+    return handled;
+}
+
 EM_JS(void, web_set_inventory_selection, (int row), {
     Module['inputContext'] = { ...Module['inputContext'], inventoryRow: row };
 });

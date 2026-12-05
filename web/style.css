@@ -1482,6 +1482,7 @@ main.inscribing #text-title { font-size: 1rem; }
 #option-save-status { min-height: 1lh; padding-inline: 0.35rem; color: var(--hp-color); font-size: 0.8125rem; }
 #option-save-status:empty { position: absolute; min-height: 0; padding: 0; }
 .menu-sections button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.use-items-menu .menu-sections { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .menu-rows { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.25rem; }
 .menu-rows button {
     flex: none;

@@ -442,7 +442,7 @@ const finePointer = matchMedia("(any-pointer: fine)");
 let preferencesWriteFailed = false;
 
 function loadPreferences() {
-    const defaults = { leftHanded: false, fastAim: false, tapToMove: true, tiles: 0, lastSave: "" };
+    const defaults = { leftHanded: false, fastAim: false, tapToMove: true, tiles: 0, lastSave: "", useCategories: {} };
     try {
         const saved = JSON.parse(localStorage.getItem(preferencesKey));
         if (!saved || typeof saved !== "object" || Array.isArray(saved)) return defaults;
@@ -450,6 +450,7 @@ function loadPreferences() {
             if (typeof saved[key] !== typeof fallback) saved[key] = fallback;
         }
         if (!graphicsModes.has(saved.tiles)) saved.tiles = defaults.tiles;
+        if (!saved.useCategories || Array.isArray(saved.useCategories)) saved.useCategories = {};
         return saved;
     } catch {
         return defaults;
@@ -2218,6 +2219,20 @@ function handleWorkerMessage({ data }) {
                 break;
             }
             const pauseTrigger = closeMessagePause();
+            if (data.menu?.useItems !== undefined) {
+                const slot = data.menu.useItems;
+                const remembered = preferences.useCategories[slot];
+                const selected = data.menu.sections.find(section => section.active);
+                const restore = data.menu.sections.find(section => section.id === remembered && section.enabled);
+                if (data.menu.initialUseCategory && restore && !restore.active) {
+                    worker.postMessage({ type: "menu-section", code: restore.id, request: data.request });
+                    break;
+                }
+                if (!data.menu.initialUseCategory && selected.id !== remembered) {
+                    preferences.useCategories = { ...preferences.useCategories, [slot]: selected.id };
+                    savePreferences();
+                }
+            }
             const restoreSaveFocus = deletingSave && data.mode === "save-slots";
             const playFocus = pendingPlayFocus();
             if (data.mode === "command" && data.world?.mapStatus?.discoveries?.cells.size) {
@@ -2500,6 +2515,8 @@ function handleWorkerMessage({ data }) {
             break;
         case "save-deleted":
             deleteSaveStatus.textContent = `Deleted ${data.slot}.`;
+            delete preferences.useCategories[data.slot];
+            savePreferences();
             break;
         case "save-delete-error":
             if (data.request !== undefined) {
@@ -3486,6 +3503,7 @@ function renderMenu(state, description = state?.description ?? "") {
     const saveMessage = state?.defaultsSaved ? "Saved as defaults." : "";
     if (optionSaveStatus.textContent !== saveMessage) optionSaveStatus.textContent = saveMessage;
     menuScreen.classList.toggle("birth-menu", Boolean(state?.birth));
+    menuScreen.classList.toggle("use-items-menu", state?.useItems !== undefined);
     const outcome = !!context.outcome;
     const saveSlots = mode === "save-slots";
     menuActions.classList.toggle("birth-actions", Boolean(state?.birth));
@@ -3522,7 +3540,7 @@ function renderMenu(state, description = state?.description ?? "") {
     menuSummary.hidden = !menuSummary.textContent;
     menuSections.replaceChildren(...(state.sections ?? []).map((section) => {
         const button = makeInput("menu-section", section.id, section.label);
-        button.disabled = section.active;
+        button.disabled = section.active || section.enabled === false;
         button.setAttribute("aria-pressed", String(section.active));
         return button;
     }));
