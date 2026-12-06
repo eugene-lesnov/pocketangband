@@ -3861,7 +3861,8 @@ function renderMenu(state, description = state?.description ?? "") {
         }
         const description = document.createElement("span");
         description.textContent = label;
-        if (row.color) description.style.color = gameTextColor(row.color);
+        if (row.unaffordable) description.style.color = "var(--muted)";
+        else if (row.color) description.style.color = gameTextColor(row.color);
         if (row.spellInfo !== undefined) button.classList.add("spell-choice");
         if (row.detail) {
             const detail = document.createElement("small");
