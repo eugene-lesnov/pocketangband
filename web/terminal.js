@@ -698,10 +698,11 @@ function updateViewZoom(view) {
     }
     const fitted = canFit && view.fit;
     const canOpenOverview = view === views.map && mode === "command" && !keyboardOpen;
+    const zoomDisabled = isChoosing() || !inspectionPanel.hidden || mode === "overview";
     viewport.classList.toggle("fit-map", Boolean(fitted));
     viewport.style.setProperty("--zoom", fitted ? 1 : levels[index]);
-    zoomOut.disabled = fitted || (!canFit && index === 0 && !canOpenOverview);
-    zoomIn.disabled = !fitted && index === levels.length - 1;
+    zoomOut.disabled = zoomDisabled || fitted || (!canFit && index === 0 && !canOpenOverview);
+    zoomIn.disabled = zoomDisabled || (!fitted && index === levels.length - 1);
 }
 
 function recenterView() {
@@ -1974,7 +1975,8 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     knowledgeSearchToggle.setAttribute("aria-expanded", String(!knowledgeSearch.hidden));
     knowledgeSearchToggle.setAttribute("aria-label", knowledgeSearch.hidden ? "Search Knowledge" : "Close search");
     if (choosing) {
-        zoom.hidden = true;
+        zoom.hidden = activeView.viewport.hidden;
+        zoomIn.disabled = zoomOut.disabled = true;
         unavailableScreen.hidden = true;
         controls.setAttribute("role", statMethod ? "region" : "dialog");
         if (statMethod) controls.removeAttribute("aria-modal");
@@ -2009,6 +2011,7 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     const showWorld = !inspectingMap && activeView !== views.terminal && !activeView.viewport.hidden;
     main.classList.toggle("in-play", playingGame);
     main.classList.toggle("in-world", showWorld);
+    main.classList.toggle("inspecting-map", inspectingMap);
     main.classList.toggle("in-game-panel", inGamePanel);
     main.classList.toggle("intro", intro);
     mainView.classList.toggle("shop-view", !!menu?.store && !menu.store.home && !menu.store.inspectOnly);
@@ -2018,10 +2021,9 @@ function updateView(state = world, region = views.target.crop, returningToTarget
         monsterHealth.hidden = true;
     }
     viewTitle.textContent = getViewTitle({ character, outcome });
-    zoom.hidden = activeView.viewport.hidden || inspectingMap || !!overview;
+    zoom.hidden = activeView.viewport.hidden;
     for (const control of [openMenu, openMapLists, mapKeyboardToggle]) {
-        control.hidden = zoom.hidden || (usesDpad() ? isLooking() && control !== mapKeyboardToggle :
-            control === openMapLists && (isTargeting() || isDirectionPrompt()));
+        control.hidden = zoom.hidden;
     }
     if (previous !== activeView) {
         if (activeView === views.target && !returningToTarget) {
