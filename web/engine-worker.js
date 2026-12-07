@@ -3,6 +3,7 @@ import { graphicsModes } from "./tiles.js";
 
 const profileDirectory = "/__POCKETANGBAND_PROFILE__-profile";
 let preferredSaveSlot = new URL(self.location.href).searchParams.get("slot") || "";
+let controlMode = "swipe";
 const input = [];
 let waiting;
 let request = 0;
@@ -24,6 +25,10 @@ function deleteSaveError(message, request) {
 }
 
 self.addEventListener("message", ({ data }) => {
+    if (data.type === "control-mode") {
+        if (data.mode === "dpad" || data.mode === "swipe") controlMode = data.mode;
+        return;
+    }
     if (data.type === "message-recall") {
         if (readMessageRecall) readMessageRecall(data.recall);
         else self.postMessage({ type: "message-recall", recall: data.recall });
@@ -79,6 +84,9 @@ self.addEventListener("message", ({ data }) => {
     } else if (data.type === "run-direction") {
         if (waiting?.mode !== "command" || data.request !== waiting.request ||
             !Number.isInteger(data.code) || data.code < 1 || data.code > 9 || data.code === 5) return;
+    } else if (data.type === "aim-direction") {
+        if (waiting?.mode !== "aim" || data.request !== waiting.request ||
+            !Number.isInteger(data.code) || data.code < 1 || data.code > 9 || data.code === 5) return;
     } else if (data.type === "submit-name") {
         const renaming = waiting?.mode === "character" && waiting.playing && waiting.context.nameMaxBytes !== undefined;
         if (!(renaming || ["name", "birth-stats", "birth-roll"].includes(waiting?.mode)) ||
@@ -95,7 +103,6 @@ self.addEventListener("message", ({ data }) => {
     } else if (["aim-cell", "target-cell", "map-cell", "map-action"].includes(data.type)) {
         if (!waiting || data.request !== waiting.request) return;
         if (data.type === "aim-cell" && !["aim", "direction", "run-direction"].includes(waiting.mode)) return;
-        if (data.type === "aim-cell") data.code = data.fast === true ? 1 : 0;
         if (data.type === "target-cell" && waiting.mode !== "target") return;
         if (data.type === "map-cell" || data.type === "map-action") {
             if (waiting.mode !== "command" || !waiting.context.worldView) return;
@@ -207,6 +214,7 @@ async function play(afterRun) {
     const game = await createAngband({
         skipSplash: !!afterRun,
         preferredSaveSlot,
+        usesDpad: () => controlMode === "dpad",
         sendFrame(frame) {
             const buffers = [frame.codepoints.buffer, frame.attributes.buffer, frame.palette.buffer];
             if (frame.terrainAttributes) {

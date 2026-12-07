@@ -89,9 +89,17 @@
                     <div id="map-surface">
                         <pre id="map" aria-hidden="true"></pre>
                         <canvas id="map-tiles" class="tile-grid" aria-hidden="true" hidden></canvas>
+                        <div id="map-swipe-cell" aria-hidden="true" hidden></div>
                     </div>
                 </div>
             </div>
+            <div id="map-swipe" role="status" aria-live="polite" hidden>
+                <div id="map-swipe-direction" aria-hidden="true" hidden></div>
+                <div id="map-swipe-origin" aria-hidden="true"></div>
+                <div id="map-swipe-ray" aria-hidden="true" hidden></div>
+                <span id="map-swipe-label"></span>
+            </div>
+            <button id="look-center" type="button" aria-label="Center on player" hidden>Center</button>
             <button id="discovery-arrow" type="button" aria-label="Show Explore discovery" aria-controls="map-screen" hidden>
                 <span aria-hidden="true">
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
@@ -288,6 +296,8 @@
                 <a id="download-result" download target="_blank" rel="noopener" hidden>Download file</a>
             </section>
             <p id="input-prompt" role="status" hidden></p>
+            <button id="command-prompt" type="button" aria-label="Message recall" aria-haspopup="dialog"
+                aria-controls="message-dialog" hidden></button>
             <button id="journal" type="button" aria-label="Message recall" aria-describedby="earlier-messages latest-message"
                 aria-haspopup="dialog" aria-controls="message-dialog" hidden>
                 <span class="journal-preview">
@@ -346,6 +356,8 @@
                     <h2 id="picker-heading" tabindex="-1"></h2>
                     <button id="picker-toggle" type="button" aria-controls="picker-list" aria-expanded="false" disabled hidden></button>
                 </header>
+                <p id="picker-prompt" class="menu-description" hidden></p>
+                <p id="picker-warning" class="command-warning" role="status" hidden></p>
                 <fieldset id="actions-screen" class="menu-screen menu-rows" disabled hidden></fieldset>
                 <div id="picker-list" class="menu-screen" hidden>
                     <div id="stat-method-character" hidden></div>
@@ -376,8 +388,24 @@
                 <button id="nearest" type="button" data-key="'">Nearest</button>
                 <button type="button" data-key="Escape">Cancel</button>
             </fieldset>
+            <fieldset id="target-controls" aria-label="Targeting" disabled hidden>
+                <div id="target-heading"><span id="target-title"></span><span id="target-prepared"></span></div>
+                <p id="target-warning" class="command-warning" role="status" hidden></p>
+                <div id="target-selection">
+                    <button id="previous-target" type="button" data-key="-" aria-label="Previous target">‹</button>
+                    <p id="target-description" role="status"></p>
+                    <button id="next-target" type="button" data-key="+" aria-label="Next target">›</button>
+                </div>
+                <div id="target-pad"></div>
+                <div id="target-footer">
+                    <button id="cancel-target" type="button">Cancel</button>
+                    <button id="target-inspect" type="button" data-key="r" hidden>Details</button>
+                    <button id="confirm-target" class="confirm-action" type="button" disabled>Select target</button>
+                </div>
+            </fieldset>
             <div class="game-controls-row">
                 <fieldset id="map-cell-actions" aria-label="Cell actions" disabled hidden>
+                    <p id="map-action-description" role="status" hidden></p>
                     <div id="map-action-buttons"></div>
                     <p id="map-action-direction" role="status" hidden></p>
                     <div id="map-action-footer">
@@ -392,13 +420,13 @@
                             <button id="target-monster" type="button" data-key="m" aria-label="Monster, choose a targetable monster" aria-pressed="false">Monster</button>
                             <button id="target-location" type="button" data-key="o" aria-label="Location, choose any grid" aria-pressed="false">Location</button>
                         </div>
-                        <button id="previous-target" type="button" data-key="-" aria-label="Previous place">‹ Place</button>
-                        <button id="next-target" type="button" data-key="+" aria-label="Next place">Place ›</button>
+                        <button id="previous-place" type="button" data-key="-" aria-label="Previous place">‹ Place</button>
+                        <button id="next-place" type="button" data-key="+" aria-label="Next place">Place ›</button>
                     </fieldset>
-                    <button id="confirm-target" type="button" data-key="t" hidden>Select target</button>
+                    <button id="select-target" type="button" data-key="t" hidden>Select target</button>
                     <div id="range-actions-footer">
-                        <button id="target-inspect" type="button" data-key="r" hidden>Details</button>
-                        <button id="cancel-target" type="button" data-key="Escape">Cancel</button>
+                        <button id="range-inspect" type="button" data-key="r" hidden>Details</button>
+                        <button id="range-cancel" type="button" data-key="Escape">Cancel</button>
                     </div>
                 </fieldset>
                 <div class="game-controls-buttons">
@@ -408,7 +436,7 @@
                             <button id="pack-action" type="button" data-key="i" aria-keyshortcuts="i" aria-label="Display inventory listing">Pack</button>
                         </fieldset>
                         <fieldset id="monster-commands" aria-label="Command monster" disabled hidden></fieldset>
-                        <div id="movement-mode" role="group" aria-label="Direction pad movement">
+                        <div id="movement-mode" role="group" aria-label="Movement mode">
                             <button id="walk-mode" type="button" aria-pressed="true">Walk</button>
                             <button id="run-mode" type="button" aria-pressed="false">Run</button>
                         </div>
@@ -444,7 +472,7 @@
                     <button type="button" data-key="ArrowDown" aria-label="Down">↓</button>
                     <button type="button" data-key="3" aria-label="Down right">↘</button>
                 </fieldset>
-                <div id="pad-actions" role="group" aria-label="Direction pad actions">
+                <div id="pad-actions" role="group" aria-label="Game actions">
                     <button id="hero-actions" type="button" aria-label="Actions" title="Actions" aria-controls="map-cell-actions" aria-expanded="false" hidden>
                         <span>
                             <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
@@ -454,6 +482,8 @@
                             Actions
                         </span>
                     </button>
+                    <button id="look-action" type="button" data-key="l" aria-label="Look around" hidden>Look</button>
+                    <button id="stand-still-action" type="button" data-input="quick-action" data-value="53" hidden>Stand still</button>
                     <fieldset id="explore-controls" aria-label="Exploration" disabled hidden>
                         <button id="explore-action" type="button" data-key="p" aria-label="Start exploring"
                             aria-controls="map-cell-actions" aria-expanded="false"

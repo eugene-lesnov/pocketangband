@@ -390,7 +390,7 @@ dt { color: var(--muted); }
 .view-bar { grid-area: bar; }
 .view > :is(.screen, .menu-screen) { grid-area: content; }
 .in-world .view {
-    grid-template: "content" minmax(var(--map-min-height, 0px), 1fr) "map-health" auto "map-tools" auto "." 4px "prompt" auto
+    grid-template: "content" minmax(var(--map-min-height, 0px), 1fr) "map-health" auto "map-tools" var(--map-tools-height, minmax(calc(var(--map-button-size) + 0.5rem), auto)) "." 4px "prompt" auto
         "journal" var(--journal-track, var(--journal-height)) "save" auto "details" fit-content(45%) / minmax(0, 1fr);
     overflow: clip;
     border-color: transparent;
@@ -398,23 +398,25 @@ dt { color: var(--muted); }
 }
 .in-world .view > .screen { grid-row: content-start / map-tools-end; }
 
-#open-menu, #open-map-lists {
+.dpad-controls { --map-tools-height: auto; }
+.dpad-controls #open-menu, #open-map-lists {
     position: absolute;
     grid-area: content;
     inset-block-end: 0.25rem;
     z-index: 1;
 }
-#open-menu { inset-inline-end: 0.25rem; }
+.dpad-controls #open-menu { inset-inline-end: 0.25rem; }
+#open-menu { flex: none; pointer-events: auto; }
 #map-keyboard-toggle { pointer-events: auto; }
 #open-map-lists { inset-inline-start: 0.25rem; display: grid; place-items: center; }
-.in-world :is(#open-menu, #open-map-lists, #monster-health) {
+.in-world.dpad-controls #open-menu, .in-world :is(#open-map-lists, #monster-health) {
     position: relative;
     grid-area: map-tools;
     inset: auto;
     align-self: end;
     margin: 0 0.25rem 0.25rem;
 }
-.in-world #open-menu { justify-self: end; }
+.in-world.dpad-controls #open-menu { justify-self: end; }
 .in-world #open-map-lists { justify-self: start; }
 #open-menu, #map-keyboard-toggle, #open-map-lists, .in-world #zoom button {
     width: var(--map-button-size);
@@ -477,9 +479,9 @@ dt { color: var(--muted); }
 #monster-health.unknown #monster-health-bar > span { height: 2px; background: var(--muted); }
 
 #zoom { display: flex; }
-.in-world .view-bar {
+.in-world > .view > .view-bar {
     position: absolute;
-    grid-area: content;
+    grid-area: content-start / 1 / map-tools-end / -1;
     inset-block-end: 0.25rem;
     inset-inline-end: 0.25rem;
     z-index: 2;
@@ -488,6 +490,7 @@ dt { color: var(--muted); }
     padding: 0;
     pointer-events: none;
 }
+.in-world.dpad-controls > .view > .view-bar { grid-area: content; }
 .in-world #view-title {
     position: absolute;
     width: 1px;
@@ -500,8 +503,12 @@ dt { color: var(--muted); }
     pointer-events: auto;
 }
 @media (max-height: 640px), (max-width: 380px) {
-    .in-world :is(.view-bar, #zoom) { flex-direction: row; }
+    .in-world > .view > .view-bar, .in-world #zoom { flex-direction: row; }
     .in-world > .view > .view-bar {
+        grid-area: map-tools;
+        inset-inline-end: 0.25rem;
+    }
+    .in-world.dpad-controls > .view > .view-bar {
         grid-area: map-tools;
         inset-inline-end: calc(var(--map-button-size) + 0.5rem);
     }
@@ -625,6 +632,62 @@ dt { color: var(--muted); }
 :where(#map-screen, #target-screen) { outline: 1px solid var(--border); outline-offset: -1px; }
 #map-screen:has(canvas:not([hidden])), #target-screen:has(canvas:not([hidden])) { background: #111d28; }
 #map-screen { touch-action: pan-x pan-y; }
+#map-screen.swipe-movement { touch-action: none; }
+#map-swipe {
+    position: fixed;
+    z-index: 4;
+    border-radius: 0.4375rem;
+    color: var(--accent);
+    pointer-events: none;
+    overflow: hidden;
+}
+#map-swipe-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+#map-swipe.cancelled { color: var(--muted); }
+#map-swipe-origin {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    border: 1px solid color-mix(in srgb, currentColor 42%, transparent);
+    border-radius: 50%;
+    font: 1rem/1 var(--mono);
+    transform: translate(-50%, -50%);
+}
+#map-swipe.cancelled #map-swipe-origin { border-color: currentColor; }
+#map-swipe.cancelled #map-swipe-origin::after { content: "×"; }
+#map-swipe-ray, #map-swipe-direction {
+    position: absolute;
+    height: 2px;
+    border-radius: 1px;
+    background: currentColor;
+    opacity: 0.65;
+    transform-origin: 0 50%;
+}
+#map-swipe-direction {
+    background: linear-gradient(to right, currentColor, transparent);
+    opacity: 0.9;
+}
+#map-swipe-ray::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    top: 50%;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    transform: translate(50%, -50%);
+}
+#map-swipe.run-mode #map-swipe-ray::after { outline: 1px solid currentColor; outline-offset: 3px; }
+#map-swipe-cell {
+    position: absolute;
+    left: calc(var(--swipe-column) * var(--cell-width));
+    top: calc(var(--swipe-row) * var(--cell-height));
+    width: var(--cell-width);
+    height: var(--cell-height);
+    border: 2px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 21%, transparent);
+    pointer-events: none;
+}
 #map-screen::-webkit-scrollbar, #target-screen::-webkit-scrollbar { display: none; }
 .map-grid {
     width: max-content;
@@ -760,7 +823,6 @@ dt { color: var(--muted); }
     text-align: start;
     font: var(--journal-font-size)/1.25 system-ui, sans-serif;
 }
-#journal.prompt { color: var(--accent); }
 .journal-preview {
     display: flex;
     align-items: start;
@@ -785,7 +847,6 @@ dt { color: var(--muted); }
 }
 #latest-message.paired-preview .journal-text { -webkit-line-clamp: 1; }
 .journal-repeat { flex: none; margin-inline-start: 0.5rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-#journal.prompt #latest-message { overflow: auto; overscroll-behavior: contain; }
 .shop-view {
     --journal-track: var(--journal-height);
 }
@@ -810,10 +871,14 @@ dt { color: var(--muted); }
     background: var(--panel);
     box-shadow: inset 0 0 0 1px var(--border);
 }
-.in-world .view:has(> #journal.notice:not([hidden])) { --journal-track: auto; }
-.in-world #journal.notice { height: auto; min-height: var(--journal-height); }
-.in-world #journal.notice #latest-message { max-height: none; }
+#journal.prompt { color: var(--accent); }
+#journal.prompt #latest-message { overflow: auto; overscroll-behavior: contain; }
+.in-world.dpad-controls .view:has(> #journal.notice:not([hidden])) { --journal-track: auto; }
+.in-world.dpad-controls #journal.notice { height: auto; min-height: var(--journal-height); }
+.in-world.dpad-controls #journal.notice #latest-message { max-height: none; }
 .in-world #journal.notice .journal-entry.notice .journal-text { display: block; }
+.in-world #journal.notice .journal-entry.warning .journal-text { display: block; color: var(--accent); font-weight: 600; }
+.journal-entry.summary .journal-text { color: var(--muted); }
 .in-world #journal:has(#latest-message:empty):not(:active) {
     background-color: transparent;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 35%, transparent);
@@ -869,6 +934,30 @@ main:not(.in-world) :is(.view:has(#journal:not([hidden])), .shop-view) #message-
     gap: 0.25rem;
 }
 .controls[inert] { opacity: 0.65; }
+#command-prompt {
+    grid-area: journal;
+    height: var(--journal-height);
+    min-height: 0;
+    margin: 0;
+    padding: 0.25rem 0.625rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--panel);
+    color: var(--accent);
+    font: 0.875rem/1.35 system-ui, sans-serif;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    overflow-y: auto;
+    text-align: start;
+}
+.command-warning { margin: 0; padding: 0.625rem; color: var(--accent); font-size: 0.875rem; line-height: 1.45; white-space: pre-line; }
+#picker-prompt { margin: 0; padding: 0.625rem; font-size: 0.875rem; line-height: 1.45; }
+#picker .command-warning { border-top: 1px solid var(--border); }
+#target-warning { padding-inline: 0; }
+#actions-screen .control-mode-option { display: block; text-align: start; }
+.control-mode-option small { display: block; margin-top: 0.25rem; color: var(--muted); font-weight: normal; }
+#actions-screen .control-mode-option[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--pressed); }
+.controls-help { margin: 0; padding: 0.25rem 0.625rem; font-size: 0.875rem; line-height: 1.45; }
 .controls:has(#inspection-panel:not([hidden])) { max-height: 50%; }
 .controls:has(#inspection-panel:not([hidden])) .game-controls-row { flex: none; }
 #inspection-panel {
@@ -895,6 +984,7 @@ main:has(#inspection-panel:not([hidden])) > .view > .view-bar { display: none; }
 #picker-heading {
     min-width: 0;
     padding: 0.625rem;
+    color: var(--accent);
     white-space: pre-line;
     overflow-wrap: anywhere;
 }
@@ -902,7 +992,6 @@ main:has(#inspection-panel:not([hidden])) > .view > .view-bar { display: none; }
     display: grid;
     align-content: center;
     min-height: 44px;
-    color: var(--accent);
 }
 .scroll-shadow {
     position: relative;
@@ -947,11 +1036,12 @@ main:has(#inspection-panel:not([hidden])) > .view > .view-bar { display: none; }
 .game-controls-row:has(#direction-pad:not([hidden])) {
     align-self: center;
     max-width: 100%;
+    grid-template-columns: minmax(0, 112px) var(--pad-gap) minmax(0, 112px) var(--pad-gap) max-content;
+    grid-template-areas: "controls . actions . pad";
+}
+.dpad-controls .game-controls-row:has(#direction-pad:not([hidden])) {
     grid-template-columns: minmax(0, 112px) var(--pad-gap) max-content var(--pad-gap) minmax(0, 112px);
     grid-template-areas: "controls . pad . actions";
-}
-.left-handed .game-controls-row:has(#direction-pad:not([hidden])) {
-    grid-template-areas: "actions . pad . controls";
 }
 .game-controls-row:not(:has(fieldset:not([hidden]), #pad-actions > button:not([hidden]))) { display: none; }
 .game-controls-buttons { display: grid; gap: 0.25rem; min-width: 0; }
@@ -989,17 +1079,27 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     gap: 0;
 }
 #quick-actions button {
-    display: flex;
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
     align-items: center;
-    justify-content: space-between;
-    gap: 0.25rem;
+    justify-items: center;
+    gap: 0;
     padding: 0 0.5rem;
     background: var(--panel);
+    text-align: center;
+}
+.dpad-controls #quick-actions button {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.25rem;
     text-align: start;
 }
 #use-action { border-radius: 0.375rem 0.375rem 0 0; }
 #pack-action { border-top: 0; border-radius: 0 0 0.375rem 0.375rem; }
 #pad-actions, #play-keys { grid-template-columns: minmax(0, 1fr); }
+.game-controls-row:has(#direction-pad:not([hidden])) #pad-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.game-controls-row:has(#direction-pad:not([hidden])) :is(#hero-actions, #explore-controls, #stop-action) { grid-column: 1 / -1; }
+.dpad-controls .game-controls-row:has(#direction-pad:not([hidden])) #pad-actions { grid-template-columns: minmax(0, 1fr); }
 #pad-actions { position: relative; z-index: 5; }
 :is(#pad-actions, #quick-actions) button {
     min-width: 0;
@@ -1022,7 +1122,38 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 @media (380px <= width < 400px) {
     .game-controls-row { --pad-gap: 4px; }
 }
-#pad-actions > #repeat-action { grid-row: 3; }
+#pad-actions > #repeat-action { grid-area: 3 / 2; }
+.dpad-controls #pad-actions > #repeat-action { grid-area: 3 / 1; }
+#pad-actions > #look-action { grid-area: 3 / 1; }
+.compact-controls .game-controls-row {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) repeat(6, minmax(calc(82px / 3), 1fr));
+    grid-template-rows: repeat(2, 48px);
+    gap: 0.25rem;
+    align-items: stretch;
+}
+.compact-controls :is(.game-controls-buttons, #play-keys, #quick-actions, #pad-actions) { display: contents; }
+.compact-controls #quick-actions button {
+    justify-content: center;
+    padding-inline: 0.25rem;
+    border: 1px solid var(--border);
+    border-radius: 0.375rem;
+    background: var(--button);
+}
+.compact-controls #use-action { grid-area: 1 / 1 / 2 / 4; }
+.compact-controls #pack-action { grid-area: 1 / 4 / 2 / 7; }
+.compact-controls #pad-actions > #hero-actions { grid-area: 1 / 10 / 2 / 13; }
+.compact-controls #movement-mode { grid-area: 2 / 7 / 3 / 10; }
+.compact-controls #pad-actions > #look-action { grid-area: 2 / 1 / 3 / 4; }
+.compact-controls #stand-still-action { grid-area: 2 / 4 / 3 / 7; }
+.compact-controls #pad-actions > #repeat-action { grid-area: 1 / 7 / 2 / 10; }
+.compact-controls #explore-controls { grid-area: 2 / 10 / 3 / 13; grid-template-columns: minmax(44px, 1fr) 44px; }
+.compact-controls #pad-actions > #stop-action { grid-area: 1 / 1 / 3 / 13; }
+.compact-controls:not(.travelling-controls) .game-controls-row:has(#movement-mode:not([hidden])) #stop-action { grid-row-end: 2; }
+.compact-controls:not(.travelling-controls) .game-controls-row:has(#stop-action:not([hidden])) #movement-mode { grid-area: 2 / 1 / 3 / 13; }
+.compact-controls.travelling-controls #pad-actions > #stop-action { grid-area: 2 / 10 / 3 / 13; }
+.compact-controls :is(#pad-actions, #quick-actions) button { font-size: 0.8125rem; overflow-wrap: normal; }
+.compact-controls #pad-actions > #stand-still-action { padding-inline: 0; }
+.compact-controls .game-controls-row > #map-cell-actions { inset-block-end: 100%; }
 #monster-commands {
     display: grid;
     grid-row: 1 / -1;
@@ -1052,7 +1183,10 @@ button > .key-hint {
     display: block;
     margin-top: 0.125rem;
     white-space: nowrap;
+    font-size: 0.6875rem;
+    line-height: 1.1;
 }
+.dpad-controls :is(#play-keys, #pad-actions, #range-actions-panel, #aim-bar, #terminal-keys, #map-cell-actions) .key-hint { font-size: inherit; line-height: inherit; }
 #pad-actions > button:has(> .key-hint), #explore-action:has(> .key-hint) {
     grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
     line-height: 1.05;
@@ -1091,7 +1225,6 @@ button > .key-hint {
     background: var(--panel);
     box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 60%);
 }
-.left-handed :is(#map-cell-actions, #range-actions-panel) { inset-inline: 0 auto; }
 .game-controls-row:has(#explore-action[aria-expanded="true"]) > #map-cell-actions {
     inset-block-end: calc(var(--pad-height) - var(--pad-row-height));
 }
@@ -1108,10 +1241,9 @@ button > .key-hint {
     padding: 0.1875rem 0.25rem;
 }
 #range-actions-panel .key-hint { margin: 0; }
-#range-actions-panel #confirm-target { background: var(--pressed); }
+#range-actions-panel #select-target { background: var(--pressed); }
 #range-actions-footer { display: flex; gap: 0.25rem; }
 #range-actions-footer > button { flex: 1 1 0; min-width: 0; }
-.left-handed #range-actions-footer { flex-direction: row-reverse; }
 .show-range-actions #terminal-keys { display: flex; }
 .show-range-actions #terminal-keys > button:not([hidden]) { flex: 1; }
 .show-range-actions #terminal-keys:not(:has(> button:not([hidden]))) { display: none; }
@@ -1133,7 +1265,7 @@ button > .key-hint {
     overflow-wrap: anywhere;
 }
 #map-action-buttons .key-hint { margin-top: 0; }
-#map-action-buttons .stair-route {
+.dpad-controls #map-action-buttons .stair-route {
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     gap: 0.125rem;
@@ -1141,12 +1273,17 @@ button > .key-hint {
 }
 #map-action-buttons .stair-route:disabled { opacity: 1; color: var(--muted); }
 #map-action-footer { display: flex; flex: none; flex-wrap: wrap; gap: 0.25rem; }
-#map-action-footer > button { display: flex; flex: 1 1 calc(50% - 0.125rem); min-width: 0; align-items: center; justify-content: center; gap: 0.5rem; padding: 0 0.25rem; }
+#map-action-footer > button { display: grid; grid-template: auto / minmax(0, 1fr) auto; flex: 1 1 calc(50% - 0.125rem); min-width: 0; align-items: center; gap: 0.5rem; padding: 0.375rem 0.5rem; text-align: start; }
 #map-action-footer > :is(.primary-action, #close-map-cell-actions) { flex-basis: 100%; }
 #map-action-footer .key-hint { margin: 0; }
-#map-action-footer > button:has(small) { flex-wrap: wrap; gap: 0.125rem 0.5rem; padding: 0.375rem 0.5rem; }
-#map-action-footer small { flex-basis: 100%; font-size: 0.75rem; }
-#close-map-cell-actions { background: var(--panel); }
+#map-action-footer > button:has(small) { gap: 0.125rem 0.5rem; }
+#map-action-footer small { grid-column: 1 / -1; font-size: 0.75rem; }
+#map-action-footer > #close-map-cell-actions { grid-template: 1fr auto / minmax(0, 1fr); justify-items: center; gap: 0.125rem; }
+.dpad-controls #map-action-footer > button { display: flex; justify-content: center; padding: 0 0.25rem; }
+.dpad-controls #map-action-footer > button:has(small) { flex-wrap: wrap; padding: 0.375rem 0.5rem; }
+.dpad-controls #map-action-footer small { flex-basis: 100%; }
+.dpad-controls #close-map-cell-actions { background: var(--panel); }
+#map-action-description { padding: 0.375rem 0.5rem; font-size: 0.875rem; line-height: 1.35; overflow-wrap: anywhere; }
 #map-action-direction { padding: 0.375rem 0.5rem; color: var(--accent); font-size: 0.875rem; }
 #map-cell-actions.choosing-direction #map-action-footer > :not(#close-map-cell-actions) { display: none; }
 #target-actions button { min-width: 0; overflow-wrap: anywhere; }
@@ -1180,8 +1317,34 @@ button > .key-hint {
 #target-location { border-radius: 0 0.375rem 0.375rem 0; border-left: 0; }
 #target-types [aria-pressed="true"] { color: var(--page); background: var(--accent); }
 #target-types [aria-pressed="true"] .key-hint { color: inherit; }
+#target-controls {
+    width: 100%;
+    max-width: 32rem;
+    align-self: center;
+    padding: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--panel);
+}
+#target-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.5rem; }
+#target-title { color: var(--accent); font-size: 0.875rem; font-weight: 600; }
+#target-prepared { color: var(--muted); font-size: 0.8125rem; }
+#target-selection { display: flex; align-items: center; gap: 0.5rem; margin-block: 0.375rem 0.5rem; }
+#target-description { flex: 1; min-width: 0; margin: 0; font-size: 0.875rem; line-height: 1.35; overflow-wrap: anywhere; }
+#target-selection:has(button:not([hidden])) #target-description { text-align: center; }
+#target-selection > button { flex: 0 0 44px; font-size: 1.5rem; }
+#target-pad { display: flex; justify-content: center; }
+#target-pad:has(#direction-pad:not([hidden])) { padding-block: 0.25rem 0.75rem; }
+#target-pad .direction-pad { grid-area: auto; grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(3, 48px); }
+#target-pad .direction-pad button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--pressed); }
+#target-controls > #keyboard { margin-block: 0.5rem; }
+#target-footer { display: flex; align-items: center; justify-content: space-between; gap: 0.375rem; padding-top: 0.5rem; border-top: 1px solid var(--border); }
+#target-footer > button { flex: 1; min-width: 0; padding-inline: 0.25rem; overflow-wrap: anywhere; }
+#look-center { grid-area: map-tools; justify-self: start; align-self: end; z-index: 2; margin: 0 0.25rem 0.25rem; }
+main.targeting-controls .controls { min-height: 0 !important; }
+main.targeting-controls .game-controls-row { display: none; }
 #terminal-keys { grid-template-columns: minmax(0, 1fr) 60px minmax(0, 1fr); }
-:is(#confirm-key, #confirm-target, #confirm-name, #confirm-text, #character-name-done) { border-color: var(--accent-border); }
+:is(#confirm-key, #confirm-target, #select-target, #confirm-name, #confirm-text, #character-name-done) { border-color: var(--accent-border); }
 .keyboard-icon { vertical-align: middle; }
 #keyboard-toggle { color: var(--accent); }
 #keyboard-toggle[aria-expanded="true"] { color: var(--page); background: var(--accent); }
@@ -1203,7 +1366,7 @@ main:has(#help-screen:not([hidden])) #terminal-keys > [hidden] {
 .game-controls-row:has(#direction-pad:not([hidden])) #terminal-keys.look-controls {
     grid-template-columns: minmax(0, 1fr);
 }
-.look-controls .key-hint { display: none; }
+.dpad-controls .look-controls .key-hint { display: none; }
 .game-controls-row:has(#direction-pad:not([hidden])) #terminal-keys > button {
     min-width: 0;
     padding-inline: 0.125rem;
@@ -1502,6 +1665,11 @@ main.inscribing #text-title { font-size: 1rem; }
     overflow-wrap: anywhere;
 }
 .menu-rows button[aria-current="true"] { border-color: var(--accent); background: var(--pressed); }
+.menu-rows button:has(> kbd) { grid-template-columns: minmax(0, 1fr) fit-content(40%) auto; }
+.menu-rows button > kbd { grid-area: 1 / 3; font-size: 0.6875rem; }
+.menu-rows button:has(> kbd) > .price { grid-area: 1 / 2; }
+.birth-menu .menu-rows button:has(> .key-hint), #outcome-actions button:has(> .key-hint) { grid-template-columns: minmax(0, 1fr); }
+.birth-menu .menu-rows button > .key-hint { grid-area: auto; }
 .save-slot-row { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 0.25rem; }
 .save-slot-row .delete-save {
     grid-template-columns: 1fr;
@@ -1675,10 +1843,20 @@ button, #download-result {
 }
 button:enabled { cursor: pointer; }
 button:enabled:active { background: var(--pressed); }
+.confirm-action:enabled,
+:is(#confirm-name, #confirm-text, #character-name-done):enabled {
+    color: var(--page);
+    background: var(--accent);
+    border-color: var(--accent);
+}
+:is(.confirm-action, #confirm-name, #confirm-text, #character-name-done):enabled .key-hint { color: inherit; }
+:is(.confirm-action, #confirm-name, #confirm-text, #character-name-done):enabled:active { opacity: 0.85; }
+:is(.confirm-action, #confirm-name, #confirm-text, #character-name-done):focus-visible { outline-color: var(--page); }
 button:disabled, button[aria-disabled="true"] { opacity: 0.5; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
-main.in-world:not(.choosing) .controls:not(:has(#keyboard:not([hidden]))) {
+main.in-world.dpad-controls:not(.choosing) .controls:not(:has(#keyboard:not([hidden]))),
+main.in-world:not(.choosing) .controls:has(#direction-pad:not([hidden])):not(:has(#keyboard:not([hidden]))) {
     min-height: calc(var(--dock-height) - var(--hud-height));
     justify-content: end;
 }
@@ -1741,20 +1919,53 @@ main.picker-expanded .controls, .choosing .controls:has(#stat-method-character:n
 #messages { min-height: 0; margin: 0; padding: 0.75rem 0.625rem; list-style: none; }
 #messages.scrolled { mask-image: linear-gradient(transparent, black 0.75rem); }
 #messages li { font-size: 0.875rem; line-height: 1.45; overflow-wrap: anywhere; }
-#messages li + li { margin-top: 0.5rem; }
+#messages li + li { margin-top: 0.25rem; }
+#messages .message-turn { margin-block: 0.875rem 0.375rem; padding-top: 0.5rem; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+#messages .message-turn:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
+#messages .message-summary { padding: 0.5rem 0.625rem; border-radius: 0.375rem; background: var(--panel); }
+.message-kind { display: block; color: var(--muted); font-size: 0.75rem; }
+#messages .message-warning { padding-inline-start: 0.5rem; border-inline-start: 2px solid var(--accent); color: var(--accent); font-weight: 600; }
 #messages mark { background: var(--game-yellow); color: var(--page); }
 #message-dialog form button { width: 100%; }
 
 @media (max-width: 340px), (max-height: 480px) {
     .hud-header { column-gap: 0.375rem; font-size: 0.75rem; }
 }
+@media (max-width: 379px) {
+    :where(main:not(.dpad-controls)) .game-controls-row { --pad-gap: 4px; }
+    :where(main:not(.dpad-controls)) .game-controls-row:has(#direction-pad:not([hidden])) {
+        align-self: stretch;
+        grid-template-columns: minmax(0, 1fr) var(--pad-gap) max-content;
+        grid-template-areas: "controls . pad" "actions actions actions";
+        row-gap: 0.25rem;
+    }
+    :where(main:not(.dpad-controls)) .game-controls-row:has(#direction-pad:not([hidden])) #pad-actions {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(90px, 1fr);
+        grid-template-rows: 48px;
+    }
+    :where(main:not(.dpad-controls)) .game-controls-row:has(#direction-pad:not([hidden])) #pad-actions > :not([hidden]) { grid-row: 1; }
+    :where(main:not(.dpad-controls)) .game-controls-row:has(#direction-pad:not([hidden])) #hero-actions { grid-column: 1; }
+    :where(main:not(.dpad-controls)) .game-controls-row:has(#direction-pad:not([hidden])) #hero-actions { grid-template-columns: minmax(0, 1fr) 16px; }
+    :where(main:not(.dpad-controls)) .game-controls-row:has(#direction-pad:not([hidden])) #hero-actions svg { display: none; }
+    :where(main:not(.dpad-controls)) .game-controls-row:has(#direction-pad:not([hidden])) #pad-actions button { font-size: 0.75rem; overflow-wrap: normal; }
+    :where(main:not(.dpad-controls)) .game-controls-row:has(#direction-pad:not([hidden])) #look-action { grid-column: 2; }
+    :where(main:not(.dpad-controls)) .game-controls-row:has(#direction-pad:not([hidden])) #repeat-action { grid-column: 3; }
+    :where(main:not(.dpad-controls)) .game-controls-row:has(#direction-pad:not([hidden])) #explore-controls {
+        grid-column: 4;
+        grid-template-columns: minmax(44px, 1fr) 44px;
+    }
+    :where(main:not(.dpad-controls)) .game-controls-row:has(#direction-pad:not([hidden])) #stop-action { grid-column: 1 / -1; }
+    .travelling-controls:where(:not(.dpad-controls)) .game-controls-row:has(#direction-pad:not([hidden])) #stop-action { grid-column: 4; }
+    :where(main:not(.dpad-controls)) #quick-actions button { font-size: 0.75rem; }
+}
+
 @media (max-width: 340px) {
-    .game-controls-row { --pad-gap: 4px; }
-    #quick-actions button { font-size: 0.75rem; }
-    #movement-mode button { position: relative; }
-    #movement-mode button::before { content: ""; position: absolute; inset-block: 0; width: 44px; }
-    #walk-mode::before { inset-inline-end: 0; }
-    #run-mode::before { inset-inline-start: 0; }
+    .dpad-controls .game-controls-row { --pad-gap: 4px; }
+    .dpad-controls #quick-actions button { font-size: 0.75rem; }
+    .dpad-controls #movement-mode button { position: relative; }
+    .dpad-controls #movement-mode button::before { content: ""; position: absolute; inset-block: 0; width: 44px; }
+    .dpad-controls #walk-mode::before { inset-inline-end: 0; }
+    .dpad-controls #run-mode::before { inset-inline-start: 0; }
 }
 
 @container hud (max-width: 18rem) {
@@ -1813,9 +2024,4 @@ main.picker-expanded .controls, .choosing .controls:has(#stat-method-character:n
         grid-template-rows: minmax(0, 1fr) auto;
     }
     main.in-world:not(.choosing):not(:has(#keyboard:not([hidden]))) .hud-header { height: 100%; }
-    main.in-world.left-handed:not(.choosing):not(:has(#keyboard:not([hidden]))) {
-        grid-template:
-            "view view" minmax(7rem, 1fr)
-            "controls hud" auto / minmax(0, 2fr) minmax(16rem, 1fr);
-    }
 }

@@ -67,6 +67,7 @@ static const struct web_text_entry *text_entry;
 static const char *cast_warning;
 static cmd_code direction_command;
 static struct command *aim_command;
+static bool web_has_overhead_map(void);
 static bool pace_map_route;
 static bool background_save;
 static bool store_changed;
@@ -257,12 +258,12 @@ EM_JS(void, web_mark_incoming_hit, (void), {
     if (message) message.incomingHit = true;
 });
 
-EM_JS(void, append_action_message, (const char *message, int type, const char *color, bool notice, bool recovery, bool attack), {
+EM_JS(void, append_action_message, (const char *message, int type, const char *color, bool notice, bool recovery, bool attack, bool warning), {
     const entries = Module['actionMessages'];
     const text = UTF8ToString(message);
     const previous = entries.at(-1);
     if (previous?.text === text && previous.type === type) previous.count++;
-    else entries.push({ text, type, count: 1, color: UTF8ToString(color), notice: !!notice, recovery: !!recovery, attack: !!attack });
+    else entries.push({ text, type, count: 1, color: UTF8ToString(color), notice: !!notice, recovery: !!recovery, attack: !!attack, warning: !!warning });
 });
 
 bool web_capture_action_message(const char *message, int type)
@@ -275,7 +276,8 @@ bool web_capture_action_message(const char *message, int type)
     bool attack = type == MSG_HIT || type == MSG_MISS || type == MSG_SHOOT_HIT ||
         (type >= MSG_HIT_GOOD && type <= MSG_HIT_HI_SUPERB) ||
         type == MSG_KILL || type == MSG_KILL_UNIQUE || type == MSG_KILL_KING;
-    append_action_message(message, type, color, type == MSG_NOTICE, type == MSG_RECOVER, attack);
+    append_action_message(message, type, color, type == MSG_NOTICE, type == MSG_RECOVER, attack,
+        type == MSG_DRAIN_STAT || type == MSG_HITPOINT_WARN);
     action_messages_pending = true;
     if (capture_next_explore_stop_message) web_mark_explore_stop_message();
     return true;
@@ -287,12 +289,14 @@ void web_add_journal_message(const char *message)
     web_capture_action_message(message, MSG_GENERIC);
 }
 
-bool web_confirm_cast(const char *warning, const char *prompt)
+bool web_confirm_cast(struct command *cmd, const char *warning, const char *prompt)
 {
     message_add(warning, MSG_GENERIC);
+    web_set_aim_command(cmd);
     cast_warning = warning;
     bool confirmed = get_check(prompt);
     cast_warning = NULL;
+    web_set_aim_command(NULL);
     return confirmed;
 }
 
@@ -304,37 +308,41 @@ cmd_code web_set_direction_command(cmd_code code)
 }
 
 EM_JS(void, set_aim_options, (bool current, bool nearest, bool selecting, int target_count,
-        int x, int y, const int *path, int length, const char *description), {
+        int x, int y, const int *path, int length, const char *description, bool can_inspect), {
     Module['inputContext'] = { current: !!current, nearest: !!nearest, selecting: !!selecting,
         targetCount: target_count, target: current ? { x, y } : undefined,
         aimPath: length ? HEAP32.slice(path >>> 2, (path >>> 2) + length) : undefined,
-        targetDescription: UTF8ToString(description), prepared: Module['aimCommand'] };
+        targetDescription: UTF8ToString(description), canInspect: !!can_inspect, prepared: Module['aimCommand'] };
 });
 
-EM_JS(void, set_aim_command, (const char *name, int mana), {
-    Module['aimCommand'] = name ? { name: UTF8ToString(name), mana } : undefined;
+EM_JS(void, set_aim_command, (const char *name, int mana, int available, const char *warning), {
+    Module['aimCommand'] = name ? { name: UTF8ToString(name), mana, available,
+        warning: warning ? UTF8ToString(warning) : undefined } : undefined;
 });
 
 void web_set_aim_command(struct command *cmd)
 {
     char name[192];
+    char warning[256] = "";
     int mana = -1, index;
     struct object *obj;
     aim_command = cmd;
     if (!cmd) {
-        set_aim_command(NULL, -1);
+        set_aim_command(NULL, -1, 0, NULL);
         return;
     }
     if (cmd->code == CMD_CAST && cmd_get_arg_choice(cmd, "spell", &index) == CMD_OK) {
         const struct class_spell *spell = spell_by_index(player, index);
         my_strcpy(name, spell->name, sizeof(name));
         mana = spell->smana;
+        if (mana > player->csp) strnfmt(warning, sizeof(warning),
+            "You do not have enough mana to %s this %s.", spell->realm->verb, spell->realm->spell_noun);
     } else if (cmd_get_arg_item(cmd, "item", &obj) == CMD_OK && obj) {
         object_desc(name, sizeof(name), obj, ODESC_PREFIX | ODESC_FULL, player);
     } else {
         my_strcpy(name, cmd_verb(cmd->code), sizeof(name));
     }
-    set_aim_command(name, mana);
+    set_aim_command(name, mana, player->csp, warning[0] ? warning : NULL);
 }
 
 void web_mark_nearest_fire(void)
@@ -394,6 +402,12 @@ static int stock_limit(struct web_store_trade *trade, bool single)
 }
 
 static int quantity_maximum = -1;
+static const char *quantity_action;
+
+void web_set_quantity_action(const char *action)
+{
+    quantity_action = action;
+}
 
 static int quantity_amount(const char *value, int maximum, bool letter_means_all)
 {
@@ -443,8 +457,8 @@ EM_JS(void, set_edit_value, (const char *value, int cursor, bool initial), {
     Module['inputContext'] = { value: UTF8ToString(value), cursor, initial: !!initial };
 });
 
-EM_JS(void, set_quantity_limit, (int maximum, bool valid), {
-    Module['inputContext'].quantity = { maximum, valid: !!valid };
+EM_JS(void, set_quantity_limit, (int maximum, bool valid, const char *verb), {
+    Module['inputContext'].quantity = { maximum, valid: !!valid, verb: verb ? UTF8ToString(verb) : undefined };
 });
 
 EM_JS(void, set_trade_quote, (const char *verb, const char *item, int maximum, int amount,
@@ -503,11 +517,28 @@ EM_JS(void, web_set_direction_center, (bool available), {
     Module['inputContext'] = { center: !!available };
 });
 
-EM_JS(void, web_set_target_options, (bool free_aim, int count, bool can_select,
-        bool can_inspect, bool attack, bool looking), {
-    Module['targetOptions'] = { freeAim: !!free_aim, targetCount: count,
-        canSelect: !!can_select, canInspect: !!can_inspect, attack: !!attack, looking: !!looking };
+EM_JS(bool, web_uses_dpad, (void), {
+    return Module['usesDpad']();
 });
+
+EM_JS(void, publish_target_options, (bool free_aim, int count, bool can_select,
+        bool can_inspect, bool attack, bool looking, int x, int y), {
+    Module['targetOptions'] = { ...Module['inputContext'], freeAim: !!free_aim, targetCount: count,
+        canSelect: !!can_select, canInspect: !!can_inspect, attack: !!attack, looking: !!looking,
+        targetCell: { x, y } };
+});
+
+void web_set_target_options(bool free_aim, int count, bool can_select,
+        bool can_inspect, bool attack, bool looking, int x, int y)
+{
+    const bool dpad = web_uses_dpad();
+    const bool overhead = !dpad && web_has_overhead_map();
+    const term *map = overhead ? angband_term[WEB_MAP_TERM] : Term;
+    if (!dpad) web_set_aim_options(false, loc(x, y));
+    publish_target_options(free_aim, count, can_select, can_inspect, attack, looking,
+        (overhead ? 0 : COL_MAP) + (x - map->offset_x) * tile_width,
+        (overhead ? 0 : ROW_MAP) + (y - map->offset_y) * tile_height);
+}
 
 EM_JS(void, web_set_monster_sort, (bool by_exp), {
     Module['inputContext'] = { ...Module['inputContext'], sortByExp: !!by_exp };
@@ -605,7 +636,7 @@ void web_set_edit_value(const char *value, int cursor, bool initial)
     const struct web_store_trade *trade = current_trade;
     if (!trade) {
         if (quantity_maximum >= 0)
-            set_quantity_limit(quantity_maximum, quantity_amount(value, quantity_maximum, true) >= 0);
+            set_quantity_limit(quantity_maximum, quantity_amount(value, quantity_maximum, true) >= 0, quantity_action);
         return;
     }
 
@@ -1466,8 +1497,9 @@ EM_JS(void, start_message_recall, (void), {
     Module['messageRecall'] = [];
 });
 
-EM_JS(void, add_recalled_message, (const char *text, int count, const char *color), {
-    Module['messageRecall'].push({ text: UTF8ToString(text), count, color: UTF8ToString(color) });
+EM_JS(void, add_recalled_message, (const char *text, int count, const char *color, int turn, bool summary, bool warning), {
+    Module['messageRecall'].push({ text: UTF8ToString(text), count, color: UTF8ToString(color), turn,
+        summary: !!summary, warning: !!warning });
 });
 
 EM_JS(void, finish_message_recall, (unsigned int request), {
@@ -1475,11 +1507,11 @@ EM_JS(void, finish_message_recall, (unsigned int request), {
     Module['messageRecall'] = undefined;
 });
 
-static void collect_recalled_message(const char *text, uint16_t count, uint16_t type)
+static void collect_recalled_message(const char *text, uint16_t count, uint16_t type, int32_t turn, bool summary)
 {
     char color[8];
     web_text_color(color, sizeof(color), message_type_color(type));
-    add_recalled_message(text, count, color);
+    add_recalled_message(text, count, color, turn, summary, type == MSG_DRAIN_STAT || type == MSG_HITPOINT_WARN);
 }
 
 EMSCRIPTEN_KEEPALIVE void web_message_recall(unsigned int request)
@@ -1710,6 +1742,12 @@ void web_resize_map(void)
 struct loc web_direction_grid(int x, int y)
 {
     if (direction_command == CMD_RUN && web_has_overhead_map()) return web_map_grid(x, y);
+    return web_target_grid(x, y);
+}
+
+struct loc web_target_grid(int x, int y)
+{
+    if (!web_uses_dpad() && web_has_overhead_map()) return web_map_grid(x, y);
     return loc(Term->offset_x + (x - COL_MAP) / tile_width,
         Term->offset_y + (y - ROW_MAP) / tile_height);
 }
@@ -1746,17 +1784,23 @@ void web_set_aim_options(bool selecting, struct loc location)
         }
     }
     char description[192] = "";
+    bool can_inspect = false;
     if (current) {
         struct monster *mon = square_monster(cave, grid);
-        if (target_able(mon)) monster_desc(description, sizeof(description), mon, MDESC_IND_VIS);
+        if (target_able(mon)) {
+            monster_desc(description, sizeof(description), mon, MDESC_IND_VIS);
+            monster_race_track(player->upkeep, mon->race);
+            health_track(player->upkeep, mon);
+            can_inspect = true;
+        }
         else coords_desc(description, sizeof(description), grid.y, grid.x);
     }
-    struct point_set *targets = target_get_monsters(TARGET_KILL, NULL, true);
+    struct point_set *targets = target_get_monsters(TARGET_KILL, NULL, web_uses_dpad());
     int target_count = point_set_size(targets);
     point_set_dispose(targets);
     set_aim_options(current, has_aim_target(), selecting, target_count,
         origin_x + (grid.x - map->offset_x) * tile_width,
-        origin_y + (grid.y - map->offset_y) * tile_height, path_cells, path_count, description);
+        origin_y + (grid.y - map->offset_y) * tile_height, path_cells, path_count, description, can_inspect);
 }
 
 static bool aim_at_grid(struct loc grid, struct loc *location)
@@ -1800,7 +1844,7 @@ enum web_map_action {
     MAP_EAT, MAP_REFILL, MAP_EQUIP_LIGHT, MAP_PICKUP, MAP_GO_UP, MAP_GO_DOWN,
     MAP_OPEN, MAP_CLOSE, MAP_DISARM, MAP_TUNNEL, MAP_OPEN_CHEST, MAP_DISARM_CHEST,
     MAP_STUDY, MAP_REST, MAP_JUMP, MAP_WALK, MAP_ATTACK, MAP_STEAL, MAP_FIRE, MAP_CAST,
-    MAP_THROW, MAP_DETAILS, MAP_INSPECT, MAP_FLOOR, MAP_USE, MAP_LOCK,
+    MAP_THROW, MAP_DETAILS, MAP_INSPECT, MAP_FLOOR, MAP_LOCK,
     MAP_NAVIGATE_UP, MAP_NAVIGATE_DOWN, MAP_RETURN_TO_NORMAL, MAP_ACTION_COUNT
 };
 
@@ -1814,7 +1858,7 @@ static const char *const map_action_labels[MAP_ACTION_COUNT] = {
     [MAP_ATTACK] = "Attack", [MAP_STEAL] = "Steal",
     [MAP_FIRE] = "Fire", [MAP_CAST] = "Cast", [MAP_THROW] = "Throw",
     [MAP_DETAILS] = "Details", [MAP_INSPECT] = "Inspect", [MAP_FLOOR] = "Floor",
-    [MAP_USE] = "Use Item On", [MAP_LOCK] = "Lock",
+    [MAP_LOCK] = "Lock",
     [MAP_NAVIGATE_UP] = "Up staircase", [MAP_NAVIGATE_DOWN] = "Down staircase",
     [MAP_RETURN_TO_NORMAL] = "Return to normal",
 };
@@ -1828,7 +1872,7 @@ static const cmd_code map_action_commands[MAP_ACTION_COUNT] = {
     [MAP_JUMP] = CMD_JUMP, [MAP_WALK] = CMD_WALK,
     [MAP_ATTACK] = CMD_ALTER, [MAP_STEAL] = CMD_STEAL, [MAP_FIRE] = CMD_FIRE, [MAP_CAST] = CMD_CAST,
     [MAP_THROW] = CMD_THROW,
-    [MAP_USE] = CMD_USE, [MAP_LOCK] = CMD_DISARM,
+    [MAP_LOCK] = CMD_DISARM,
     [MAP_NAVIGATE_UP] = CMD_NAVIGATE_UP, [MAP_NAVIGATE_DOWN] = CMD_NAVIGATE_DOWN,
 };
 
@@ -2000,9 +2044,6 @@ static unsigned map_actions(struct loc grid, struct monster *mon, struct object 
         if (can_fire_at_target()) actions |= 1U << MAP_FIRE;
         if (can_cast_at_target()) actions |= 1U << MAP_CAST;
         if (can_throw_at_target()) actions |= 1U << MAP_THROW;
-        if (!quick && !player_is_shapechanged(player) &&
-                has_action_item(obj_is_useable, USE_INVEN | USE_EQUIP | USE_QUIVER | USE_FLOOR))
-            actions |= 1U << MAP_USE;
     }
     if (mon) return actions;
     if (adjacent) {
@@ -2026,10 +2067,8 @@ EM_JS(void, set_map_cell, (int x, int y, const char *description, bool here, boo
     Module['inputContext'] = { mapCell };
 });
 
-EM_JS(void, enable_map_route, (bool mouse), {
-    const cell = Module['inputContext'].mapCell;
-    cell.canRoute = true;
-    cell.description = (mouse ? "Click" : "Tap") + " again to walk here. " + cell.description;
+EM_JS(void, enable_map_route, (void), {
+    Module['inputContext'].mapCell.canRoute = true;
 });
 
 EM_JS(void, add_map_action, (int x, int y, int direction, int code, const char *label, int key,
@@ -2117,7 +2156,7 @@ static bool queue_map_command(cmd_code command, struct loc grid)
         cmd_set_arg_direction(cmdq_peek(), "direction", motion_dir(player->grid, grid));
     } else if (command == CMD_PATHFIND) {
         cmd_set_arg_point(cmdq_peek(), "point", grid);
-    } else if (command == CMD_FIRE || command == CMD_CAST || command == CMD_THROW || command == CMD_USE) {
+    } else if (command == CMD_FIRE || command == CMD_CAST || command == CMD_THROW) {
         cmd_set_arg_point(cmdq_peek(), "map target", grid);
     }
     if (command == CMD_PATHFIND || command == CMD_NAVIGATE_UP || command == CMD_NAVIGATE_DOWN)
@@ -2163,7 +2202,7 @@ bool web_map_cell(int x, int y, int gesture)
         bool reachable = adjacent ?
             !square_isknown(known, grid) || square_ispassable(known, grid) || square_iscloseddoor(known, grid) :
             !player->timed[TMD_CONFUSED] && find_path(player, player->grid, grid, NULL) > 0;
-        if (reachable) enable_map_route(mouse);
+        if (reachable) enable_map_route();
     }
     return false;
 }
@@ -2312,7 +2351,8 @@ void web_poll_interrupt(void)
 EM_JS(int, take_input, (int *code, int *x, int *y, int row, int preview, int section,
         int store_action, int aim_cell, int target_cell, int map_cell, int map_action,
         int buy_stat, int sell_stat, int tiles_event, int name_event, int history_event,
-        int text_event, int delete_event, int run_direction, int character_event, int new_game, int quick_action, int button), {
+        int text_event, int delete_event, int run_direction, int character_event, int new_game, int quick_action, int button,
+        int aim_direction), {
     const event = Module['takeInput']();
     if (!event) return 0;
     if (event.mouseAvailable !== undefined) Module['mouseAvailable'] = event.mouseAvailable;
@@ -2328,6 +2368,7 @@ EM_JS(int, take_input, (int *code, int *x, int *y, int row, int preview, int sec
     switch (event.type) {
         case "key": return event.command ? button : 1;
         case "run-direction": return run_direction;
+        case "aim-direction": return aim_direction;
         case "quick-action": return quick_action;
         case "open-character": return character_event;
         case "submit-name":
@@ -2382,6 +2423,11 @@ EM_JS(void, request_input, (const char *mode, int x, int y, int width, int heigh
     if (prompt) context.prompt = UTF8ToString(prompt);
     if (title) context.textTitle = UTF8ToString(title);
     if (warning) context.castWarning = UTF8ToString(warning);
+    if (["confirm", "aim", "target", "direction"].includes(modeName) && Module['aimCommand']) {
+        context.prepared = Module['aimCommand'];
+        context.castWarning = context.prepared.warning;
+        if (modeName === "confirm" && context.castWarning) context.confirmAction = "Cast anyway";
+    }
     if (verb) context.verb = UTF8ToString(verb);
     if (playing && modeName !== "more") context.actionMessages = Module['actionMessages'];
     if (modeName === "command") context.exploreStop = Module['exploreStop'];
@@ -2480,6 +2526,7 @@ static void report_forced_turns(void)
         forced_turns, PLURAL(forced_turns), forced_start_hp, player->chp);
     forced_turns = 0;
     message_add(message, MSG_NOTICE);
+    message_mark_summary();
     web_capture_action_message(message, MSG_NOTICE);
 }
 
@@ -2514,13 +2561,15 @@ static ui_event_type wait_for_input(void)
     const char *warning = mode == WEB_INPUT_CONFIRM ? cast_warning : NULL;
     bool world_view = playing && web_has_overhead_map() &&
         (mode == WEB_INPUT_COMMAND || mode == WEB_INPUT_AIM || mode == WEB_INPUT_MORE ||
-            mode == WEB_INPUT_RUN_DIRECTION || warning);
+            mode == WEB_INPUT_RUN_DIRECTION || warning ||
+            ((mode == WEB_INPUT_TARGET || mode == WEB_INPUT_DIRECTION) && !web_uses_dpad()));
     if ((mode == WEB_INPUT_CHARACTER && character_dungeon) ||
             (playing && (mode == WEB_INPUT_COMMAND || mode == WEB_INPUT_MENU || world_view ||
                 (aiming && map_visible) || new_messages)))
         publish_world(mode == WEB_INPUT_COMMAND);
     if (playing && ((aiming && map_visible) || warning || mode == WEB_INPUT_LOCATE)) web_character_sheet(false);
-    if ((mode == WEB_INPUT_COMMAND || mode == WEB_INPUT_AIM || mode == WEB_INPUT_RUN_DIRECTION) && world_view) {
+    if ((mode == WEB_INPUT_COMMAND || mode == WEB_INPUT_AIM || mode == WEB_INPUT_RUN_DIRECTION ||
+            mode == WEB_INPUT_TARGET || mode == WEB_INPUT_DIRECTION) && world_view) {
         const term *map = angband_term[WEB_MAP_TERM];
         width = MIN(map->wid, (cave->width - map->offset_x) * tile_width);
         height = MIN(map->hgt, (cave->height - map->offset_y) * tile_height);
@@ -2537,11 +2586,12 @@ static ui_event_type wait_for_input(void)
         width = Term->wid;
         height = Term->hgt;
     }
-    const char *verb = direction_command == CMD_FIRE ? "Fire" :
+    const char *verb = mode == WEB_INPUT_DIRECTION ? cmd_verb(direction_command) :
+        direction_command == CMD_FIRE ? "Fire" :
         direction_command == CMD_THROW ? "Throw" : direction_command == CMD_CAST ? "Cast" : "Use";
     request_input(input_modes[mode], x, y, width, height, playing, input_prompt,
         mode == WEB_INPUT_TEXT && text_entry ? text_entry->title : NULL, warning,
-        mode == WEB_INPUT_AIM || mode == WEB_INPUT_TARGET ? verb : NULL, player_x, player_y,
+        mode == WEB_INPUT_AIM || mode == WEB_INPUT_TARGET || mode == WEB_INPUT_DIRECTION ? verb : NULL, player_x, player_y,
         player ? player->au : 0, world_view, new_messages, checkpoint && checkpoint_failed,
         player && character_generated && player->is_dead);
     int event;
@@ -2559,7 +2609,7 @@ static errr queue_input(void)
         EVT_WEB_MENU_SECTION, EVT_WEB_STORE_ACTION, EVT_WEB_AIM_CELL, EVT_WEB_TARGET_CELL,
         EVT_WEB_MAP_CELL, EVT_WEB_MAP_ACTION, EVT_WEB_BUY_STAT, EVT_WEB_SELL_STAT, EVT_WEB_TILES,
         EVT_WEB_NAME, EVT_WEB_HISTORY, EVT_WEB_TEXT, EVT_WEB_DELETE, EVT_WEB_RUN_DIRECTION,
-        EVT_WEB_CHARACTER, EVT_WEB_NEW_GAME, EVT_WEB_QUICK_ACTION, EVT_BUTTON);
+        EVT_WEB_CHARACTER, EVT_WEB_NEW_GAME, EVT_WEB_QUICK_ACTION, EVT_BUTTON, EVT_WEB_AIM_DIRECTION);
 
     if (type == EVT_NONE) return 1;
     bool opening_player_actions = type == EVT_WEB_MAP_CELL && player &&
@@ -2570,6 +2620,10 @@ static errr queue_input(void)
     }
 
     switch (type) {
+        case EVT_WEB_AIM_DIRECTION: {
+            const ui_event action = { .key = { .type = type, .code = code } };
+            return Term_event_push(&action);
+        }
         case EVT_KBRD:
         case EVT_BUTTON: return Term_keypress_as(type, code, x);
         case EVT_WEB_AIM_CELL:
@@ -2577,8 +2631,7 @@ static errr queue_input(void)
         case EVT_WEB_MAP_ACTION:
         case EVT_WEB_TARGET_CELL: {
             const ui_event action = { .mouse = { .type = type, .x = x, .y = y,
-                .button = type == EVT_WEB_MAP_CELL || type == EVT_WEB_MAP_ACTION ||
-                    (type == EVT_WEB_AIM_CELL && input_mode == WEB_INPUT_AIM) ? code : 1 } };
+                .button = type == EVT_WEB_MAP_CELL || type == EVT_WEB_MAP_ACTION ? code : 1 } };
             return Term_event_push(&action);
         }
         case EVT_WEB_STORE_ACTION: {
