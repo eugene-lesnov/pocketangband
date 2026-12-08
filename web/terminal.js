@@ -132,6 +132,7 @@ const closeMapCellActions = document.querySelector("#close-map-cell-actions");
 const mapActionDescription = document.querySelector("#map-action-description");
 const openMapLists = document.querySelector("#open-map-lists");
 const mapLists = document.querySelector("#map-lists");
+const mapInfoActions = document.querySelector("#map-info-actions");
 const mapListActions = document.querySelector("#map-list-actions");
 const infoCharacter = document.querySelector("#info-character");
 const infoEffects = document.querySelector("#info-effects");
@@ -547,12 +548,8 @@ function applyControlMode() {
     main.classList.toggle("dpad-controls", dpad);
     if (dpad) mainView.after(hud);
     else mainView.before(hud);
-    (dpad ? mapLists : vitals).after(openMenu);
-    const infoLabel = dpad ? "Visible lists" : "Information";
-    openMapLists.setAttribute("aria-label", infoLabel);
-    openMapLists.setAttribute("aria-controls", dpad ? "map-lists" : "map-lists effects-dialog");
-    openMapLists.title = infoLabel;
-    mapLists.setAttribute("aria-label", infoLabel);
+    mapLists.after(openMenu);
+    mapLists.append(mapInfoActions, mapListActions);
     updateMapListsDisclosure();
     for (const [content, button] of [[hudHeader, vitals], [hudEffects, hudSummary], [journal, messageRecall]]) {
         if (dpad) button.prepend(content);
@@ -2247,6 +2244,7 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     for (const control of [openMenu, openMapLists, mapKeyboardToggle]) {
         control.hidden = zoom.hidden;
     }
+    openMapLists.hidden ||= !usesDpad();
     if (previous !== activeView) {
         if (activeView === views.target && !returningToTarget) {
             activeView.zoom = views.map.zoom;
@@ -3657,8 +3655,7 @@ function updateKeyButton(button, label, key = button.dataset.key) {
 }
 
 function updateMapListsDisclosure() {
-    const expanded = !mapLists.hidden || (!usesDpad() && effectsDialog.open);
-    openMapLists.setAttribute("aria-expanded", String(expanded));
+    openMapLists.setAttribute("aria-expanded", String(!mapLists.hidden));
 }
 
 function setMapListsOpen(open) {
@@ -3672,8 +3669,7 @@ openMapLists.addEventListener("click", () => {
     const open = mapLists.hidden;
     if (open && !mapCellActions.hidden) dismissMapActions();
     setMapListsOpen(open);
-    if (open) (usesDpad() ? mapListActions : document.querySelector("#map-info-actions"))
-        .querySelector("button:enabled")?.focus({ preventScroll: true });
+    if (open) mapListActions.querySelector("button:enabled")?.focus({ preventScroll: true });
 });
 
 mapLists.addEventListener("focusout", (event) => {
@@ -3804,6 +3800,7 @@ function renderActionsPanel() {
         const controls = makeButton(`Controls: ${preferences.controlMode === "dpad" ? "D-pad" : "Swipe"}`);
         controls.onclick = () => showPanel("controls", openMenu);
         rows.unshift(commands, controls, tilesMenu, themeMenu);
+        if (!usesDpad()) rows.unshift(mapInfoActions, mapListActions);
     }
     if (openPanel === "commands") {
         const grouped = [];
@@ -4445,7 +4442,7 @@ function openCharacter(trigger) {
 vitals.addEventListener("click", () => openCharacter(vitals));
 infoCharacter.addEventListener("click", () => {
     closeInputPanel(false);
-    openCharacter(openMapLists);
+    openCharacter(openMenu);
 });
 
 function updatePickerOverflow() {
