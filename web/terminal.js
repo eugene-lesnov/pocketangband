@@ -481,6 +481,8 @@ let recalledMessages = [];
 let journalPrompt = "";
 let journalEntries;
 let journalExploreStop;
+let journalHistory = false;
+let lastJournal;
 const preferencesKey = "__POCKETANGBAND_PROFILE__-touch";
 const preferences = loadPreferences();
 const finePointer = matchMedia("(any-pointer: fine)");
@@ -1845,6 +1847,7 @@ function showMessagePause(data) {
     }
     if (data.context.pausedMessages?.length) {
         pausedMessage.replaceChildren(...data.context.pausedMessages.map(journalEntry));
+        if (!usesDpad() && data.playing) lastJournal = { entries: data.context.pausedMessages };
     } else {
         pausedMessage.textContent = terminalLine(0).replace(/\s*-more-\s*$/, "");
     }
@@ -1980,7 +1983,7 @@ function renderJournal() {
     if (journalExploreStop && !reason) entries = [...entries, { text: "Explore stopped.", count: 1 }];
     else if (reason && !entries.includes(reason)) entries = [reason, ...entries];
     const warning = entries.findLast(entry => entry.warning);
-    const notice = main.classList.contains("in-world") && Boolean(warning || reason || entries.at(-1)?.notice);
+    const notice = !journalHistory && main.classList.contains("in-world") && Boolean(warning || reason || entries.at(-1)?.notice);
     journal.classList.toggle("notice", notice);
     latestMessage.classList.remove("paired-preview");
     if (journalPrompt || !entries.length) {
@@ -1999,6 +2002,7 @@ function renderJournal() {
         else preview[0] = pinned;
     }
     latestMessage.replaceChildren(...preview.map(entry => journalEntry({ ...entry,
+        color: journalHistory ? undefined : entry.color,
         notice: entry === reason || entry.notice, summary: isMessageSummary(entry),
         secondary: entry !== pinned && !(entry.notice || entry.warning || entry.attack ||
             entry.recovery || entry.incomingHit || isMessageSummary(entry)) })));
@@ -2015,13 +2019,19 @@ function renderJournal() {
 }
 
 function updateJournal(prompt) {
-    const entries = !prompt && context.actionMessages?.length ? context.actionMessages : undefined;
-    const exploreStop = !prompt && mode === "command" ? context.exploreStop : undefined;
-    if (prompt !== journalPrompt || entries !== journalEntries || exploreStop !== journalExploreStop) {
+    let entries = !prompt && context.actionMessages?.length ? context.actionMessages : undefined;
+    let exploreStop = !prompt && mode === "command" ? context.exploreStop : undefined;
+    if (!playingGame || usesDpad()) lastJournal = undefined;
+    else if (entries || exploreStop) lastJournal = { entries, exploreStop };
+    const history = !prompt && !hud.hidden && !entries && !exploreStop && !!lastJournal;
+    if (history) ({ entries, exploreStop } = lastJournal);
+    if (prompt !== journalPrompt || entries !== journalEntries || exploreStop !== journalExploreStop || history !== journalHistory) {
         journalPrompt = prompt;
         journal.classList.toggle("prompt", !!prompt);
+        journal.classList.toggle("history", history);
         journalEntries = entries;
         journalExploreStop = exploreStop;
+        journalHistory = history;
         renderJournal();
     }
     return !!prompt || !!entries?.length || !!exploreStop;

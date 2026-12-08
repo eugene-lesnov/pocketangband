@@ -1068,6 +1068,7 @@ main:not(.dpad-controls) #message-recall { grid-area: 1 / 2; }
     box-shadow: none;
 }
 .in-world:not(.dpad-controls) #latest-message > .secondary:not(:last-child) { opacity: 0.75; }
+.in-world:not(.dpad-controls) #journal.history :is(#earlier-messages, .journal-text, .journal-repeat) { color: var(--game-slate); }
 .in-world.dpad-controls #journal:active { background: var(--pressed); }
 
 #message-pause {
@@ -1111,6 +1112,7 @@ main:not(.in-world) :is(.view:has(#journal:not([hidden])), .shop-view) #message-
     height: var(--journal-height);
     margin: 0;
 }
+.in-world:not(.dpad-controls) #message-pause { z-index: auto; }
 main.swipe-message-pause #message-pause { grid-template-columns: minmax(0, 1fr); }
 main.swipe-message-pause :is(#open-map-lists, #zoom button, #map-keyboard-toggle, #open-menu, #look-center) { opacity: 0.5; }
 
