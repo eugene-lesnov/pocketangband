@@ -1395,6 +1395,12 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     grid-template-rows: repeat(3, minmax(0, 1fr));
     gap: 0.25rem;
 }
+.compact-controls .game-controls-row:has(#monster-commands:not([hidden])) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: 48px;
+}
+.compact-controls #monster-commands { display: contents; }
+.compact-controls .game-controls-row:has(#monster-commands:not([hidden])) #stand-still-action { grid-area: auto; }
 #map-action-buttons small { font-size: 0.75rem; }
 #movement-mode {
     display: grid;
@@ -2133,6 +2139,12 @@ main.choosing .view { min-height: 0; }
 }
 .choosing .controls > :not(#picker) { flex: none; }
 .choosing .controls:has(> .key-panel:not([hidden])) > #picker { flex: none; }
+main.choosing:not(.dpad-controls) .controls:has(> .key-panel:not([hidden])) {
+    flex-shrink: 1;
+    max-height: none;
+    overflow: hidden;
+}
+main.choosing:not(.dpad-controls) .controls:has(> .key-panel:not([hidden])) > #picker { flex: 1 1 auto; }
 .choosing.item-list .controls { height: 50%; }
 .item-list #picker-list { flex: 1; }
 .picker-expanded:not(:has(#message-pause:not([hidden]))) :is(.view, #hud) { display: none; }

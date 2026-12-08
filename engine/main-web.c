@@ -1416,9 +1416,11 @@ EM_JS(void, send_frame, (int map, int width, int height, const wchar_t *chars,
 });
 
 EM_JS(void, send_quick_actions, (bool cast, bool fire, const char *cast_unavailable,
-        const char *fire_unavailable, bool commanding, bool can_steal, const char *repeat), {
+        const char *fire_unavailable, bool commanding, int commanded_x, int commanded_y,
+        bool can_steal, const char *repeat), {
     Module['worldQuickActions'] = {
         cast: !!cast, fire: !!fire, commanding: !!commanding,
+        commandedMonster: commanded_x >= 0 && commanded_y >= 0 ? { x: commanded_x, y: commanded_y } : undefined,
         castUnavailable: cast_unavailable ? UTF8ToString(cast_unavailable) : "",
         fireUnavailable: fire_unavailable ? UTF8ToString(fire_unavailable) : "",
         canSteal: !!can_steal,
@@ -1484,8 +1486,13 @@ static void publish_quick_actions(void)
     } else if (player->timed[TMD_CONFUSED]) {
         cast_unavailable = "You are too confused!";
     }
+    const struct monster *controlled = player->timed[TMD_COMMAND] ? get_commanded_monster() : NULL;
+    struct loc commanded_cell = loc(-1, -1);
+    if (controlled && monster_is_obvious(controlled) && !player->timed[TMD_IMAGE])
+        commanded_cell = overhead_cell(controlled->grid);
     send_quick_actions(cast, fire, cast_unavailable, fire_unavailable,
-        player->timed[TMD_COMMAND] != 0, player_has(player, PF_STEAL), web_repeat_label());
+        player->timed[TMD_COMMAND] != 0, commanded_cell.x, commanded_cell.y,
+        player_has(player, PF_STEAL), web_repeat_label());
 }
 
 enum { LOW_LIGHT_FUEL = 50 };

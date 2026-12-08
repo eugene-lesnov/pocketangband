@@ -1436,7 +1436,7 @@ function updateDirectionPad(disabled, choosing, stopVisible, showKeyboard) {
         ((mode === "direction" || !!mapDirectionAction) && choosingDirection && !context.worldView);
     views.target.viewport.classList.toggle("selectable", selectable && mode !== "locate");
     const commanding = command && world?.quickActions?.commanding;
-    const usingPad = !openPanel && (selectable || (command && (dpad || (!mapDirectionAction && commanding))));
+    const usingPad = !openPanel && (selectable || (command && dpad));
     const showPad = dpad ? !choosing && !(command && showKeyboard) && (usingPad || (playingGame && main.classList.contains("in-world"))) :
         !choosing && !showKeyboard && usingPad;
     setActions(directionPad, showPad, disabled || !usingPad || stopVisible);
@@ -1475,7 +1475,7 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     const commanding = !!world?.quickActions?.commanding;
     const showQuickActions = (showPlayActions || travelling) && !commanding;
     setActions(lookAction, !usesDpad() && showQuickActions, disabled || travelling || !!mapDirectionAction);
-    setActions(standStillAction, !usesDpad() && showQuickActions && directionPad.hidden,
+    setActions(standStillAction, !usesDpad() && (showQuickActions || showPlayActions) && directionPad.hidden,
         disabled || travelling || !!mapDirectionAction);
     const playerMenu = inspectingCell && context.mapCell.here && !commanding;
     const stairMenu = playerMenu && !!stairMenuTrigger;
@@ -1714,7 +1714,7 @@ function updateSwipeTargetControls(disabled, active) {
     const looking = isLooking();
     const locating = mode === "locate";
     const directional = mode === "direction" || !!mapDirectionAction;
-    const cycling = !looking && !locating && !directional && !choosingDirection;
+    const cycling = !looking && !locating && !directional && !choosingDirection && !!context.targetCount;
     previousTarget.hidden = nextTarget.hidden = !cycling;
     previousTarget.disabled = nextTarget.disabled = !context.targetCount;
     previousTarget.setAttribute("aria-label", mode === "target" && !context.attack ? "Previous place" : "Previous target");
@@ -1724,7 +1724,8 @@ function updateSwipeTargetControls(disabled, active) {
     const prepared = context.prepared;
     targetPrepared.textContent = prepared?.name || "";
     targetPrepared.hidden = !prepared;
-    targetDescription.textContent = directional && context.worldView && !keyboardOpen ? "Swipe to choose a direction." :
+    const directionHint = (directional && context.worldView || mode === "aim" && !context.current) && !keyboardOpen;
+    targetDescription.textContent = directionHint ? "Swipe to choose a direction." :
         choosingDirection || directional ? "" :
         mode === "aim" ? context.targetDescription || "" :
         terminalLine(0).replace(/\s*\[[^\]]*\]\s*$/, "").trim();
@@ -1734,7 +1735,7 @@ function updateSwipeTargetControls(disabled, active) {
     confirmTarget.hidden = looking || locating;
     confirmTarget.firstChild.textContent = targetActionLabel();
     setKeyHint(confirmTarget, choosingDirection || directional ?
-        selectedDirection === undefined ? null : String(selectedDirection) : mode === "aim" ? "5" : "t");
+        selectedDirection === undefined ? null : String(selectedDirection) : mode === "aim" ? context.current ? "5" : null : "t");
     confirmTarget.disabled = choosingDirection || directional ? selectedDirection === undefined :
         mode === "aim" ? !context.current : !context.canSelect;
     for (const button of directionButtons) {
@@ -4629,7 +4630,7 @@ movementMode.addEventListener("click", (event) => {
 
 function mapSwipeEnabled() {
     return preferences.controlMode === "swipe" && (mode === "command" || mode === "aim" || mode === "direction") && activeView === views.map && !views.map.viewport.hidden &&
-        !!context.worldView && !world?.quickActions?.commanding && !openPanel && !menu &&
+        !!context.worldView && !openPanel && !menu &&
         mapCellActions.hidden && mapLists.hidden && !keyboardOpen &&
         messagePause.hidden && !messageDialog.open && !effectsDialog.open && !document.hidden &&
         !saving && !deletingSave && !stopped && !applyingUpdate;
@@ -4637,7 +4638,7 @@ function mapSwipeEnabled() {
 
 function updateMapSwipeControls() {
     views.map.viewport.classList.toggle("swipe-movement",
-        preferences.controlMode === "swipe" && (mode === "command" || mode === "aim" || mode === "direction") && !!context.worldView && !world?.quickActions?.commanding);
+        preferences.controlMode === "swipe" && (mode === "command" || mode === "aim" || mode === "direction") && !!context.worldView);
     if (mapSwipe && (!mapSwipeEnabled() ||
         mapSwipe.request !== request)) cancelMapSwipe();
 }
@@ -4716,7 +4717,7 @@ function renderMapSwipe() {
         mapSwipeRay.style.width = `${Math.min(106, distance) - start}px`;
         mapSwipeRay.style.transform = `translateY(-50%) rotate(${angle}rad)`;
     }
-    const player = view.frame?.player;
+    const player = swipe.commanding ? world?.quickActions?.commandedMonster : view.frame?.player;
     mapSwipeDirection.hidden = !swipe.aim || !direction || !player || !view.grid;
     if (!mapSwipeDirection.hidden) {
         const gridBounds = view.gridElement.getBoundingClientRect();
@@ -4822,8 +4823,9 @@ for (const view of [views.map, views.target]) {
             pointerType: event.pointerType };
         if (view === views.map && event.pointerType === "touch" && !multiTouch &&
             request !== undefined && !running && mapSwipeEnabled()) {
+            const commanding = mode === "command" && !!world?.quickActions?.commanding;
             mapSwipe = { ...tap, aim: mode === "aim", directional: mode === "direction" || !!mapDirectionAction,
-                run: mode === "command" && !mapDirectionAction && runMode, activated: false };
+                commanding, run: mode === "command" && !mapDirectionAction && !commanding && runMode, activated: false };
             view.viewport.setPointerCapture(event.pointerId);
         }
         if (view === views.map && mode === "command" && !mapDirectionAction && event.pointerType === "touch" &&
