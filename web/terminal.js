@@ -547,7 +547,7 @@ function applyControlMode() {
     main.classList.toggle("dpad-controls", dpad);
     if (dpad) mainView.after(hud);
     else mainView.before(hud);
-    (dpad ? mapLists : mapKeyboardToggle).after(openMenu);
+    (dpad ? mapLists : vitals).after(openMenu);
     const infoLabel = dpad ? "Visible lists" : "Information";
     openMapLists.setAttribute("aria-label", infoLabel);
     openMapLists.setAttribute("aria-controls", dpad ? "map-lists" : "map-lists effects-dialog");
