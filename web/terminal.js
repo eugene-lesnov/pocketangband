@@ -120,7 +120,6 @@ const standStillAction = document.querySelector("#stand-still-action");
 const useAction = document.querySelector("#use-action");
 const monsterCommands = document.querySelector("#monster-commands");
 const repeatAction = document.querySelector("#repeat-action");
-const repeatCommandName = document.querySelector("#repeat-command");
 const movementMode = document.querySelector("#movement-mode");
 const walkMode = document.querySelector("#walk-mode");
 const runModeButton = document.querySelector("#run-mode");
@@ -3719,9 +3718,7 @@ function renderQuickActions({ roguelike, quickActions }) {
     useAction.setAttribute("aria-keyshortcuts", useKey);
     repeatAction.dataset.key = commandKey(repeatCommand, roguelike);
     repeatName = quickActions.repeat;
-    repeatCommandName.hidden = !repeatName;
-    repeatCommandName.textContent = repeatName;
-    repeatAction.setAttribute("aria-label", repeatName ? `Repeat ${repeatName}` : "No command to repeat");
+    repeatAction.setAttribute("aria-label", repeatName ? "Repeat previous command" : "No command to repeat");
     setKeyHint(repeatAction);
 }
 

@@ -1426,14 +1426,6 @@ button > .key-hint {
     grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
     line-height: 1.05;
 }
-#repeat-command {
-    display: block;
-    overflow: hidden;
-    color: var(--muted);
-    font: 0.6875rem/1.1 var(--mono);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
 :is(#pad-actions, #quick-actions) .key-hint {
     min-width: 0;
     margin-top: 0;
