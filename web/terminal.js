@@ -2303,6 +2303,7 @@ function appendControlsHelp(container) {
         "Choose Swipe or D-pad in Menu → Controls.",
         "Swipe: choose Walk or Run, then drag to preview one of eight directions. Lift your finger to take one step or start running. Return to the circle to cancel without taking a turn.",
         "Holding a swipe does not move your character. Turn the swipe to change direction. Once running, press Stop or Walk to stop.",
+        "In Swipe mode, drag with two fingers to move the map. Pinch to zoom.",
         "With Tap map to move on, tap a distant cell twice to travel.",
         "D-pad: choose Walk or Run, then press a direction. When aiming, a direction performs the action immediately; while looking, it moves the cursor.",
         "Hold a map cell to open its actions. Tap your character or Actions for available commands.",
@@ -4913,6 +4914,7 @@ const touchOptions = { capture: true, passive: false };
 let multiTouch = false;
 let zoomDistance;
 let zoomViewport;
+let mapPanPosition;
 
 function mapGestureViewport() {
     return activeView.viewport.hidden ? mapViewport : activeView.viewport;
@@ -4928,6 +4930,8 @@ document.addEventListener("touchstart", (event) => {
     }
     if (event.cancelable) event.preventDefault();
     zoomDistance = !multiTouch && event.touches.length === 2 ? touchDistance(first, second) : undefined;
+    mapPanPosition = zoomDistance !== undefined && zoomViewport === mapViewport && !usesDpad() ?
+        { x: (first.clientX + second.clientX) / 2, y: (first.clientY + second.clientY) / 2 } : undefined;
     multiTouch = true;
 }, touchOptions);
 
@@ -4940,13 +4944,21 @@ document.addEventListener("touchmove", (event) => {
         ![first, second].every(({ clientX, clientY }) =>
             zoomViewport.contains(document.elementFromPoint(clientX, clientY)))) {
         zoomDistance = undefined;
+        mapPanPosition = undefined;
         return;
+    }
+    if (mapPanPosition) {
+        const x = (first.clientX + second.clientX) / 2;
+        const y = (first.clientY + second.clientY) / 2;
+        zoomViewport.scrollLeft += mapPanPosition.x - x;
+        zoomViewport.scrollTop += mapPanPosition.y - y;
+        mapPanPosition = { x, y };
     }
     const distance = touchDistance(first, second);
     if (distance === 0) return;
     if (zoomDistance > 0) {
         const steps = Math.trunc(Math.log(distance / zoomDistance) / Math.log(zoomStepRatio));
-        if (steps === 0) return;
+        if (steps === 0 || (mapPanPosition && Math.abs(distance - zoomDistance) < 12)) return;
         if (changeZoom(steps)) {
             zoomDistance = undefined;
             return;
@@ -4960,6 +4972,7 @@ function endTouches(event) {
     if (event.cancelable) event.preventDefault();
     zoomDistance = undefined;
     zoomViewport = undefined;
+    mapPanPosition = undefined;
     multiTouch = event.touches.length > 0;
 }
 
