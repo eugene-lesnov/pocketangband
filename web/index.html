@@ -601,16 +601,6 @@
             <h2 id="import-save-title">Import save</h2>
             <p>Continue a game from PocketAngband or Angband 4.2.6. The character will be added to a new slot.</p>
             <label>Save file<input id="import-save-file" type="file" required></label>
-            <details id="import-lore-options">
-                <summary>Monster memory (optional)</summary>
-                <p>The save is enough to continue playing. Add lore.txt only to transfer learned monster details too.</p>
-                <label>Monster memory file<input id="import-lore-file" type="file" accept=".txt"></label>
-                <label id="replace-lore-label" class="checkbox-label" hidden>
-                    <input id="replace-lore" type="checkbox">
-                    Replace monster memory shared by all characters on this device.
-                </label>
-                <button id="clear-import-lore" type="button" hidden>Remove file</button>
-            </details>
             <p id="import-save-status" role="status" aria-live="polite"></p>
             <div class="key-row">
                 <button id="cancel-import-save" type="button">Back</button>
@@ -623,12 +613,6 @@
         <p>Use this save in PocketAngband on another device or in Angband 4.2.6.</p>
         <p id="export-save-filename"></p>
         <p id="export-save-status" role="status" aria-live="polite">Preparing files…</p>
-        <details id="export-lore-options" hidden>
-            <summary>Monster memory (optional)</summary>
-            <p>The save is enough to continue playing. Export lore.txt separately to transfer learned monster details too. It is shared by all characters.</p>
-            <button id="export-lore" type="button">Export monster memory</button>
-            <p>On desktop Angband, put lore.txt in the user directory while the game is closed. Back up any existing lore.txt before replacing it.</p>
-        </details>
         <form method="dialog" class="key-row">
             <button>Back</button>
             <button id="confirm-export-save" class="confirm-action" type="button" disabled>Export</button>

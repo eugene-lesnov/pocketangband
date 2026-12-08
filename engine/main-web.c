@@ -722,11 +722,8 @@ EM_JS(bool, web_validating_import, (void), {
     return !!Module['validateImport'];
 });
 
-EM_JS(void, begin_import_save, (void), {
-    Module['checkingSave'] = true;
-});
-
-EM_JS(void, report_import_validation, (bool ok, const char *name, int level, const char *race, const char *class_name), {
+EM_JS(void, report_import_validation, (bool ok, const char *name, int level, const char *race,
+        const char *class_name), {
     self.postMessage({ ok: !!ok, character: ok ? {
         name: UTF8ToString(name), level, race: UTF8ToString(race), className: UTF8ToString(class_name),
     } : undefined });
@@ -735,7 +732,6 @@ EM_JS(void, report_import_validation, (bool ok, const char *name, int level, con
 void web_show_splash(bool startup)
 {
     if (startup && web_validating_import()) {
-        begin_import_save();
         bool ok = savefile_load("/import-save", false);
         report_import_validation(ok, ok ? player->full_name : "", ok ? player->lev : 0,
             ok ? player->race->name : "", ok ? player->class->name : "");

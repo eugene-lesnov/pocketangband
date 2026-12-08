@@ -209,10 +209,6 @@ a { color: var(--muted); font-size: 0.75rem; }
 .save-transfer-dialog input { max-width: 100%; min-width: 0; }
 .save-transfer-dialog .key-row { display: flex; gap: 0.5rem; }
 .save-transfer-dialog .key-row > * { flex: 1; min-width: 0; }
-.save-transfer-dialog summary { min-height: 44px; align-content: center; cursor: pointer; font-size: 0.875rem; }
-.save-transfer-dialog details > :not(summary) { margin-top: 0.625rem; }
-.save-transfer-dialog .checkbox-label { grid-template-columns: auto minmax(0, 1fr); align-items: start; font-size: 0.875rem; }
-.save-transfer-dialog input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); }
 .save-transfer-dialog .error { color: var(--alert); }
 #import-save-status:empty, #export-save-status:empty { display: none; }
 #export-save-filename { color: var(--accent); }

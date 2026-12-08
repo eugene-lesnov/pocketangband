@@ -1,6 +1,6 @@
 import createAngband from "./angband.js";
 import { graphicsModes } from "./tiles.js";
-import { validateTransferFiles, validateImport, saveFilename } from "./save-transfer.js";
+import { validateImport, saveFilename, readSaveFile } from "./save-transfer.js";
 
 const profileDirectory = "/__POCKETANGBAND_PROFILE__-profile";
 let preferredSaveSlot = new URL(self.location.href).searchParams.get("slot") || "";
@@ -196,7 +196,7 @@ async function deleteProfileFiles(idbfs, paths) {
     });
 }
 
-async function importProfileFiles(game, path, data, lorePath, lore, savedAt) {
+async function importSaveFile(game, path, data, savedAt) {
     const db = await new Promise((resolve, reject) => {
         game.IDBFS.getDB(profileDirectory, (error, database) => {
             if (error) reject(error);
@@ -216,9 +216,7 @@ async function importProfileFiles(game, path, data, lorePath, lore, savedAt) {
         try {
             const store = transaction.objectStore(game.IDBFS.DB_STORE_NAME);
             for (const [directory, entry] of directories) store.put(entry, directory);
-            const timestamp = new Date();
             store.add({ timestamp: savedAt, mode: 0o100666, contents: data }, path);
-            if (lore) store.put({ timestamp, mode: 0o100666, contents: lore }, lorePath);
         } catch (error) {
             transaction.abort();
             reject(error);
@@ -370,28 +368,21 @@ async function play(afterRun) {
         },
         async transferSaveFile(transfer, path, userDirectory) {
             const fs = game.FS;
-            const lorePath = userDirectory + "/lore.txt";
             try {
                 if (transfer.type === "export-save") {
                     const data = fs.readFile(path);
                     const savedAt = fs.stat(path).mtime;
-                    const lore = fs.analyzePath(lorePath).exists ? fs.readFile(lorePath) : undefined;
-                    const character = await validateImport(data, undefined, userDirectory);
+                    const character = await validateImport(data, userDirectory);
                     const filename = saveFilename(character, savedAt);
-                    self.postMessage({ type: "save-exported", filename, savedAt: savedAt.getTime(), data, lore },
-                        lore ? [data.buffer, lore.buffer] : [data.buffer]);
+                    self.postMessage({ type: "save-exported", filename, savedAt: savedAt.getTime(), data }, [data.buffer]);
                     return 0;
                 }
                 const file = transfer.file;
-                const loreFile = transfer.lore;
-                validateTransferFiles(file, loreFile);
-                if (loreFile && transfer.replaceLore !== true) throw new Error("Confirm replacing local monster memory.");
-                const data = new Uint8Array(await file.arrayBuffer());
-                const lore = loreFile ? new Uint8Array(await loreFile.arrayBuffer()) : undefined;
-                await validateImport(data, lore, userDirectory);
+                const data = await readSaveFile(file);
+                await validateImport(data, userDirectory);
                 if (fs.analyzePath(path).exists) throw new Error("The save slot is already in use. Try again.");
                 try {
-                    await importProfileFiles(game, path, data, lorePath, lore, new Date(file.lastModified ?? Date.now()));
+                    await importSaveFile(game, path, data, new Date(file.lastModified ?? Date.now()));
                 } catch (error) {
                     console.error(error);
                     throw new Error("Could not store the imported save. Check the available browser storage and try again.");

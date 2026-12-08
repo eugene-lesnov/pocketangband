@@ -3,7 +3,7 @@ import { ExploreCamera } from "./explore-camera.js";
 import { renderInscriptionHelp } from "./inscriptions.js";
 import { applyOfflineUpdate, checkOfflineUpdate, offlineController, prepareOffline } from "./offline.js";
 import { graphicsModes, loadTiles, styleTerminalTile, tileAt } from "./tiles.js";
-import { validateTransferFiles } from "./save-transfer.js";
+import { readSaveFile } from "./save-transfer.js";
 
 const main = document.querySelector("main");
 const launch = document.querySelector("#launch");
@@ -23,11 +23,6 @@ const transferStatus = document.querySelector("#save-transfer-status");
 const importSaveDialog = document.querySelector("#import-save-dialog");
 const importSaveForm = document.querySelector("#import-save-form");
 const importSaveFile = document.querySelector("#import-save-file");
-const importLoreFile = document.querySelector("#import-lore-file");
-const importLoreOptions = document.querySelector("#import-lore-options");
-const replaceLore = document.querySelector("#replace-lore");
-const replaceLoreLabel = document.querySelector("#replace-lore-label");
-const clearImportLore = document.querySelector("#clear-import-lore");
 const importSaveStatus = document.querySelector("#import-save-status");
 const cancelImportSave = document.querySelector("#cancel-import-save");
 const confirmImportSave = document.querySelector("#confirm-import-save");
@@ -35,8 +30,6 @@ const exportSaveDialog = document.querySelector("#export-save-dialog");
 const exportSaveStatus = document.querySelector("#export-save-status");
 const exportSaveIcon = document.querySelector("#export-save-icon");
 const exportSaveFilename = document.querySelector("#export-save-filename");
-const exportLoreOptions = document.querySelector("#export-lore-options");
-const exportLore = document.querySelector("#export-lore");
 const confirmExportSave = document.querySelector("#confirm-export-save");
 const viewTitle = document.querySelector("#view-title");
 const monsterSort = document.querySelector("#monster-sort");
@@ -474,7 +467,9 @@ let deletingSave = false;
 let deleteTarget;
 let importRequest;
 let importingSave = false;
-let exportFiles = [];
+let exportFile;
+let importReady = false;
+let importPreviewVersion = 0;
 let availableUpdate;
 let checkingUpdate = false;
 let applyingUpdate = false;
@@ -1847,9 +1842,8 @@ deleteSaveDialog.addEventListener("close", () => {
 
 function setImportPending(pending) {
     importingSave = pending;
-    for (const control of [importSaveFile, importLoreFile, replaceLore, clearImportLore, cancelImportSave, confirmImportSave]) {
-        control.disabled = pending;
-    }
+    for (const control of [importSaveFile, cancelImportSave]) control.disabled = pending;
+    confirmImportSave.disabled = pending || !importReady;
 }
 
 function showImportError(message) {
@@ -1857,40 +1851,36 @@ function showImportError(message) {
     importSaveStatus.classList.add("error");
 }
 
-function resetImportLore() {
-    replaceLore.checked = false;
-    replaceLoreLabel.hidden = clearImportLore.hidden = !importLoreFile.files.length;
+async function previewImport() {
+    const version = ++importPreviewVersion;
+    importReady = false;
+    setImportPending(false);
+    importSaveStatus.classList.remove("error");
+    const file = importSaveFile.files[0];
+    importSaveStatus.textContent = file ? "Reading save…" : "";
+    if (!file) return;
+    try {
+        await readSaveFile(file);
+        if (version !== importPreviewVersion || !importSaveDialog.open) return;
+        importReady = true;
+        importSaveStatus.textContent = "";
+        setImportPending(false);
+    } catch (error) {
+        if (version === importPreviewVersion && importSaveDialog.open) showImportError(error.message);
+    }
 }
 
-importLoreFile.addEventListener("change", resetImportLore);
-clearImportLore.addEventListener("click", () => {
-    importLoreFile.value = "";
-    resetImportLore();
-    importSaveStatus.textContent = "";
-});
-importSaveForm.addEventListener("change", () => {
-    importSaveStatus.textContent = "";
-    importSaveStatus.classList.remove("error");
-});
-
+importSaveFile.addEventListener("change", previewImport);
+importSaveDialog.addEventListener("close", () => { importPreviewVersion++; importReady = false; });
 importSaveDialog.addEventListener("cancel", (event) => {
     if (importingSave) event.preventDefault();
 });
 cancelImportSave.addEventListener("click", () => importSaveDialog.close());
 importSaveForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    if (importingSave) return;
-    const file = importSaveFile.files[0];
-    const lore = importLoreFile.files[0];
-    try {
-        validateTransferFiles(file, lore);
-        if (lore && !replaceLore.checked) throw new Error("Confirm replacing local monster memory, or remove the optional file.");
-    } catch (error) {
-        showImportError(error.message);
-        return;
-    }
+    if (importingSave || !importReady) return;
     if (mode !== "save-slots" || request !== importRequest ||
-        !sendInput({ type: "import-save", file, lore, replaceLore: replaceLore.checked })) {
+        !sendInput({ type: "import-save", file: importSaveFile.files[0] })) {
         showImportError("The save slot selection changed. Close this dialog and try again.");
         return;
     }
@@ -1901,64 +1891,56 @@ importSaveForm.addEventListener("submit", (event) => {
 });
 
 function clearSaveExport() {
-    exportFiles = [];
+    exportFile = undefined;
     exportSaveFilename.textContent = "";
     confirmExportSave.disabled = true;
-    exportLore.disabled = false;
-    exportLoreOptions.hidden = true;
-    exportLoreOptions.open = false;
     exportSaveStatus.classList.remove("error");
 }
 
-function prepareSaveExport({ filename, savedAt, data, lore }) {
+function prepareSaveExport({ filename, savedAt, data }) {
     if (!exportSaveDialog.open) return;
     clearSaveExport();
-    exportFiles = [new File([data], filename, { type: "application/octet-stream", lastModified: savedAt })];
-    if (lore?.length) exportFiles.push(new File([lore], "lore.txt", { type: "text/plain" }));
+    exportFile = new File([data], filename, { type: "application/octet-stream", lastModified: savedAt });
     exportSaveFilename.textContent = filename;
     exportSaveStatus.textContent = "";
     confirmExportSave.disabled = false;
-    exportLoreOptions.hidden = exportFiles.length < 2;
 }
 
-for (const [index, button] of [confirmExportSave, exportLore].entries()) {
-    button.addEventListener("click", async () => {
-        const file = exportFiles[index];
-        if (!file) return;
-        confirmExportSave.disabled = exportLore.disabled = true;
-        exportSaveStatus.classList.remove("error");
-        try {
-            if (navigator.maxTouchPoints > 0 && navigator.canShare?.({ files: [file] })) {
-                try {
-                    await navigator.share({ files: [file] });
-                    if (exportFiles[index] === file) exportSaveDialog.close();
-                    return;
-                } catch (error) {
-                    if (error.name === "AbortError") return;
-                }
+confirmExportSave.addEventListener("click", async () => {
+    const file = exportFile;
+    if (!file) return;
+    confirmExportSave.disabled = true;
+    exportSaveStatus.classList.remove("error");
+    try {
+        if (navigator.maxTouchPoints > 0 && navigator.canShare?.({ files: [file] })) {
+            try {
+                await navigator.share({ files: [file] });
+                if (exportFile === file) exportSaveDialog.close();
+                return;
+            } catch (error) {
+                if (error.name === "AbortError") return;
             }
-            const url = URL.createObjectURL(file);
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = file.name;
-            link.target = "_blank";
-            link.rel = "noopener";
-            document.body.append(link);
-            link.click();
-            link.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 60_000);
-            if (exportFiles[index] === file) exportSaveDialog.close();
-        } catch (error) {
-            if (exportFiles[index] === file) {
-                exportSaveStatus.textContent = "Could not export the file. Try again.";
-                exportSaveStatus.classList.add("error");
-            }
-        } finally {
-            confirmExportSave.disabled = !exportFiles.length;
-            exportLore.disabled = false;
         }
-    });
-}
+        const url = URL.createObjectURL(file);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = file.name;
+        link.target = "_blank";
+        link.rel = "noopener";
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        if (exportFile === file) exportSaveDialog.close();
+    } catch {
+        if (exportFile === file) {
+            exportSaveStatus.textContent = "Could not export the file. Try again.";
+            exportSaveStatus.classList.add("error");
+        }
+    } finally {
+        confirmExportSave.disabled = !exportFile;
+    }
+});
 exportSaveDialog.addEventListener("close", clearSaveExport);
 
 function setActions(group, visible, disabled) {
@@ -3417,8 +3399,7 @@ main.addEventListener("click", (event) => {
         if (mode !== "save-slots" || request === undefined) return;
         importRequest = request;
         importSaveForm.reset();
-        importLoreOptions.open = false;
-        resetImportLore();
+        importReady = false;
         importSaveStatus.textContent = "";
         importSaveStatus.classList.remove("error");
         setImportPending(false);

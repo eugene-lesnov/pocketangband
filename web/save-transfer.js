@@ -1,54 +1,13 @@
-export const maxSaveBytes = 32 * 1024 * 1024;
-export const maxLoreBytes = 8 * 1024 * 1024;
+const maxSaveBytes = 32 * 1024 * 1024;
 
-export function validateTransferFiles(file, lore) {
-    if (!(file instanceof Blob)) throw new Error("Choose a save file. Monster memory cannot be imported on its own.");
+export async function readSaveFile(file) {
+    if (!(file instanceof Blob)) throw new Error("Choose an Angband 4.2.6 save file.");
     if (!file.size) throw new Error("The save file is empty.");
     if (file.size > maxSaveBytes) throw new Error("The save file is too large (maximum 32 MB).");
-    if (lore !== undefined) {
-        if (!(lore instanceof Blob)) throw new Error("Choose a monster memory file or leave it empty.");
-        if (!lore.size) throw new Error("The monster memory file is empty. Leave it out to keep local memory.");
-        if (lore.size > maxLoreBytes) throw new Error("The monster memory file is too large (maximum 8 MB).");
-    }
-}
-
-export function validateLore(data) {
-    let text;
-    try {
-        text = new TextDecoder("utf-8", { fatal: true }).decode(data);
-    } catch {
-        throw new Error("Monster memory must be a text file from Angband 4.2.6 (lore.txt).");
-    }
-    const directives = new Set(["name", "base", "counts", "blow", "flags", "spells", "drop", "drop-base",
-        "friends", "friends-base", "mimic"]);
-    let named = false;
-    let counts = false;
-    for (const raw of text.split(/\r\n|\n|\r/)) {
-        const line = raw.trim();
-        if (!line || line.startsWith("#")) continue;
-        const [directive, ...values] = line.split(":");
-        if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(raw) ||
-            new TextEncoder().encode(raw).length >= 1023 || !directives.has(directive) || !values.length) {
-            throw new Error("Invalid monster memory. Choose lore.txt from Angband 4.2.6.");
-        }
-        if (directive === "name") {
-            if ((named && !counts) || !values.join(":").trim()) throw new Error("Monster memory is incomplete.");
-            named = true;
-            counts = false;
-        } else if (!named) throw new Error("Monster memory is missing a monster name.");
-        if (directive === "counts") {
-            if (counts || values.length !== 7 || values.some((value, index) =>
-                !/^\d+$/.test(value) || Number(value) > (index < 3 ? 65535 : 255))) {
-                throw new Error("Monster memory contains invalid counts.");
-            }
-            counts = true;
-        }
-        if (directive === "blow" && (values.length !== 5 ||
-            !/^\d+$/.test(values[3]) || !/^\d+$/.test(values[4]))) {
-            throw new Error("Monster memory contains an invalid attack.");
-        }
-    }
-    if (!named || !counts) throw new Error("Monster memory contains no complete monster entries.");
+    const data = new Uint8Array(await file.arrayBuffer());
+    if (data[0] === 80 && data[1] === 75) throw new Error("Extract the ZIP archive and choose the save file inside it.");
+    validateSave(data);
+    return data;
 }
 
 export function saveFilename({ name, level, race, className }, savedAt) {
@@ -92,22 +51,22 @@ export function validateSave(data) {
     if (offset !== data.length) throw new Error("The save file contains unexpected data.");
 }
 
-export function validateImport(data, lore, userDirectory) {
+export function validateImport(data, userDirectory) {
     return new Promise((resolve, reject) => {
         const validator = new Worker(new URL("./save-import-worker.js", import.meta.url), { type: "module" });
-        const finish = (error, character) => {
+        const finish = (error, result) => {
             clearTimeout(timer);
             validator.terminate();
             if (error) reject(new Error(error));
-            else resolve(character);
+            else resolve(result);
         };
         const timer = setTimeout(() => finish("Save validation timed out. Try again."), 60_000);
         validator.onmessage = ({ data }) => finish(data.ok ? undefined : data.message ||
             "Angband could not load this save. Use an Angband 4.2.6 save file.", data.character);
         validator.onerror = (event) => {
             event.preventDefault();
-            finish("Angband could not load these files. They may be damaged or incompatible.");
+            finish("Angband could not load this save. It may be damaged or incompatible.");
         };
-        validator.postMessage({ data, lore, userDirectory });
+        validator.postMessage({ data, userDirectory });
     });
 }
