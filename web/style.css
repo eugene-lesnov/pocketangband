@@ -19,8 +19,9 @@
     --map: #111d28;
     --wall: #a0b0b8;
     --floor: #73818a;
+    --torch-wall: #c6b997;
+    --torch-floor: #d8c38f;
     --white-symbol: #f4f0df;
-    --white-cell: transparent;
     --map-cursor: #f2ca65;
     --discovery: #93e1e4;
     --button-min-height: 44px;
@@ -77,8 +78,9 @@
     --map: #eee9d9;
     --wall: #626966;
     --floor: #77786d;
-    --white-symbol: #fff9eb;
-    --white-cell: #46505a;
+    --torch-wall: #b09a78;
+    --torch-floor: #89623b;
+    --white-symbol: var(--text);
     --map-cursor: #775112;
     --discovery: #006b78;
     --game-dark: #eee9d9;
@@ -745,9 +747,10 @@ main:not(.dpad-controls) :is(#map-info-actions, #map-list-actions) button::after
     background-clip: text;
     color: transparent;
 }
-.splash-map-player, .white-glyph { color: var(--white-symbol); background-color: var(--white-cell); }
+.splash-map-player, .white-glyph { color: var(--white-symbol); }
 .floor-glyph { color: var(--floor); }
-.wall-glyph { color: var(--wall); }
+.torch-floor-glyph { color: var(--torch-floor); }
+.wall-glyph { color: var(--torch-floor); }
 .splash-map-path { color: var(--muted); }
 .splash-map-stairs { color: var(--accent); }
 #splash-screen h3 { margin: 0; color: var(--accent); font-size: 1.75rem; }

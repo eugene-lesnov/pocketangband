@@ -47,7 +47,11 @@ export function styleGlyph(element, ink) {
     else element.style.color = color;
 }
 
-function whiteGlyphClass(codepoint) {
+function textGlyphClass(codepoint, color) {
+    if (color === "var(--game-yellow)") {
+        return codepoint === 46 || codepoint === 183 ? "torch-floor-glyph" : "";
+    }
+    if (color !== "var(--game-white)") return "";
     switch (codepoint) {
         case 0: case 32: return "";
         case 46: case 183: return "floor-glyph";
@@ -126,13 +130,12 @@ function renderText(pre, frame, grid, colors, tiles) {
             } else {
                 const color = colors[attr % colors.length];
                 const background = Math.floor(attr / backgroundStride);
-                const white = !background && color === "var(--game-white)";
-                const glyphClass = white && whiteGlyphClass(codepoints[start]);
+                const glyphClass = background ? "" : textGlyphClass(codepoints[start], color);
                 if (start !== cursor && !discovery) {
                     while (end < rowEnd && attributes[end] === attr && end !== cursor &&
                         !discoveries?.has(end) &&
                         (highlighted?.has(end) ?? false) === marked &&
-                        (!white || whiteGlyphClass(codepoints[end]) === glyphClass) &&
+                        (background || textGlyphClass(codepoints[end], color) === glyphClass) &&
                         !(tiles && tileAt(tiles, attr, codepoints[end]))) end++;
                 }
                 span.textContent = String.fromCodePoint(...codepoints.subarray(start, end));
@@ -141,7 +144,7 @@ function renderText(pre, frame, grid, colors, tiles) {
                 switch (background) {
                     case 1:
                         if (color === "var(--game-white)") {
-                            span.style.color = "color-mix(in srgb, var(--wall) 80%, var(--text))";
+                            span.style.color = "var(--torch-wall)";
                         }
                         span.style.backgroundColor = span.style.color;
                         break;
