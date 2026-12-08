@@ -599,8 +599,10 @@
     <dialog id="import-save-dialog" class="save-transfer-dialog" aria-labelledby="import-save-title">
         <form id="import-save-form" novalidate>
             <h2 id="import-save-title">Import save</h2>
-            <p>Continue a game from PocketAngband or Angband 4.2.6. The character will be added to a new slot.</p>
-            <label>Save file<input id="import-save-file" type="file" required></label>
+            <p class="save-transfer-description">Continue a game from PocketAngband or Angband 4.2.6. The character will be added to a new slot.</p>
+            <button id="choose-import-save" type="button" aria-describedby="import-save-filename">Choose save file</button>
+            <input id="import-save-file" type="file" aria-label="Save file" hidden required>
+            <p id="import-save-filename" dir="auto" aria-live="polite"></p>
             <p id="import-save-status" role="status" aria-live="polite"></p>
             <div class="key-row">
                 <button id="cancel-import-save" type="button">Back</button>
@@ -610,8 +612,8 @@
     </dialog>
     <dialog id="export-save-dialog" class="save-transfer-dialog" aria-labelledby="export-save-title">
         <h2 id="export-save-title">Export save</h2>
-        <p>Use this save in PocketAngband on another device or in Angband 4.2.6.</p>
-        <p id="export-save-filename"></p>
+        <p class="save-transfer-description">Use this save in PocketAngband on another device or in Angband 4.2.6.</p>
+        <p id="export-save-filename" dir="auto"></p>
         <p id="export-save-status" role="status" aria-live="polite">Preparing files…</p>
         <form method="dialog" class="key-row">
             <button>Back</button>
