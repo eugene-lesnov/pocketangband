@@ -2096,7 +2096,7 @@ main.in-world:not(.choosing) .controls:has(#direction-pad:not([hidden])):not(:ha
 main.choosing .view { min-height: 0; }
 .choosing #hud-summary:disabled { opacity: 1; }
 .choosing .controls {
-    max-height: 60%;
+    max-height: 50%;
     min-height: 0;
     padding: 0.25rem;
     border: 1px solid var(--border);
@@ -2106,11 +2106,9 @@ main.choosing .view { min-height: 0; }
     overscroll-behavior: contain;
 }
 .choosing .controls > :not(#picker) { flex: none; }
+.choosing .controls:has(> .key-panel:not([hidden])) > #picker { flex: none; }
 .choosing.item-list .controls { height: 50%; }
 .item-list #picker-list { flex: 1; }
-.choosing .controls:has(#keyboard:not([hidden]), #picker:not(.resizable)) {
-    max-height: calc(100% - 3rem);
-}
 .picker-expanded:not(:has(#message-pause:not([hidden]))) :is(.view, #hud) { display: none; }
 main.picker-expanded .controls, .choosing .controls:has(#stat-method-character:not([hidden])) {
     flex: 1;

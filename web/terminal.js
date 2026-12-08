@@ -1246,6 +1246,10 @@ function isTextEntry(state) {
     return state === "name" || state === "text";
 }
 
+function isTextPrompt(state = mode, input = context) {
+    return state === "text" && playingGame && !input.inscription && !input.multiline;
+}
+
 function isShopStockChoice(state) {
     return Boolean(state?.choice && state.store && !state.store.home && !state.store.inspectOnly);
 }
@@ -1253,7 +1257,7 @@ function isShopStockChoice(state) {
 function isChoosing() {
     if (context.postmortem && (menu || mode === "details")) return false;
     return openPanel ? openPanel !== "character" :
-        !!menu?.burden || (!!menu?.choice && !isShopStockChoice(menu)) || promptModes.has(mode) || inspectingChoice;
+        !!menu?.burden || (!!menu?.choice && !isShopStockChoice(menu)) || promptModes.has(mode) || isTextPrompt() || inspectingChoice;
 }
 
 function isItemList() {
@@ -2056,6 +2060,12 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     birthPreview.hidden = !menu?.birth || statMethod;
     if (menu?.birth) renderBirthCard(menu.birth, statMethod);
     picker.hidden = !choosing;
+    const textPrompt = isTextPrompt();
+    const textParent = textPrompt ? picker : mainView;
+    if (textScreen.parentElement !== textParent) textParent.append(textScreen);
+    textScreen.setAttribute("aria-labelledby", textPrompt ? "picker-heading" : "view-title");
+    textScreen.hidden = mode !== "text";
+    if (textPrompt) main.classList.remove("text-entry", "inscribing");
     knowledgeSearchToggle.hidden = choosing || !!openPanel || menu?.title !== "Knowledge";
     knowledgeSearch.hidden = knowledgeSearchToggle.hidden || !menu?.search;
     knowledgeSearchToggle.setAttribute("aria-expanded", String(!knowledgeSearch.hidden));
@@ -2344,7 +2354,8 @@ function renderPicker() {
     const trade = context.trade;
     const tradeTitle = trade && `${trade.verb} ${trade.item}?${trade.usable ? "" : " (Can't use!)"}`;
     const promptTitle = mode === "confirm" && !context.castWarning ? "Confirm action" :
-        mode === "quantity" && !trade ? context.quantity?.verb || "Quantity" : mode === "rest" ? "Rest" : undefined;
+        mode === "quantity" && !trade ? context.quantity?.verb || "Quantity" : mode === "rest" ? "Rest" :
+        isTextPrompt() ? "Text entry" : undefined;
     const title = panelTitles[openPanel] || tradeTitle || promptTitle || menu?.birth?.title || menu?.selectionTitle || menu?.title || menu?.prompt ||
         menu?.sections?.find((section) => section.active)?.label ||
         (mode === "rest" ? "Rest (0-9999)" : context.prompt?.trim()) || (mode === "quantity" ? terminalLine(0) : "") ||
@@ -2355,7 +2366,7 @@ function renderPicker() {
     else if (menu?.birth) pickerHeading.setAttribute("aria-describedby", "birth-choice");
     else pickerHeading.removeAttribute("aria-describedby");
     pickerHeading.textContent = title;
-    pickerPrompt.textContent = promptTitle && !context.castWarning ? context.prompt || "" : "";
+    pickerPrompt.textContent = promptTitle && !context.castWarning && !isTextPrompt() ? context.prompt || "" : "";
     pickerPrompt.hidden = !pickerPrompt.textContent;
     pickerWarning.textContent = mode === "confirm" ? context.castWarning || "" : "";
     pickerWarning.hidden = !pickerWarning.textContent;
@@ -2387,8 +2398,8 @@ function renderPicker() {
             tradeSummary.textContent = `${balanceLabel}: ${balance} au`;
         }
     }
-    editValue.hidden = (trade && trade.maximum <= 1) || context.value === undefined;
-    if (context.value !== undefined) {
+    editValue.hidden = isTextPrompt() || (trade && trade.maximum <= 1) || context.value === undefined;
+    if (!editValue.hidden) {
         const value = mode === "rest" ? restLabels.get(context.value.trim()) ?? context.value :
             mode === "quantity" && context.value === "*" ? "All" : context.value;
         const chars = [...value];
@@ -2576,7 +2587,8 @@ function handleWorkerMessage({ data }) {
             if (mode === "results-file") clearResultFile();
             if (changed) {
                 const stayingOnMap = activeView === views.map &&
-                    (data.context.worldView || data.menu?.choice || data.menu?.burden || promptModes.has(data.mode));
+                    (data.context.worldView || data.menu?.choice || data.menu?.burden || promptModes.has(data.mode) ||
+                        isTextPrompt(data.mode, data.context));
                 if (!stayingOnMap || !!data.context.looking !== !!context.looking) centerPending = true;
                 keyboardOpen = data.mode === "key";
                 rangeActionsCollapsed = data.mode === "aim";
@@ -2654,7 +2666,7 @@ function handleWorkerMessage({ data }) {
             if (returningToStock) {
                 pageList.rows.querySelector('[aria-current="true"]')?.focus({ preventScroll: true });
             }
-            if (changed && isChoosing() && !menu) {
+            if (changed && isChoosing() && !menu && !isTextEntry(mode)) {
                 pickerHeading.focus({ preventScroll: true });
             }
             if (changed && mode === "victory") victoryScreen.focus({ preventScroll: true });

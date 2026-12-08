@@ -4070,13 +4070,14 @@ index 372be5a..aebaa31 100644
  	else
  		return false;
  }
-@@ -1278,6 +1358,10 @@ struct cmd_info *textui_action_menu_choose(void)
+@@ -1278,6 +1358,11 @@ struct cmd_info *textui_action_menu_choose(void)
  
  	if (!command_menu)
  		command_menu = menu_new(MN_SKIN_SCROLL, &command_menu_iter);
 +#ifdef __EMSCRIPTEN__
 +	command_menu->web_render = web_render_commands;
 +	command_menu->web_no_keyboard = true;
++	command_menu->web_choice = true;
 +#endif
  
  	while (cmds_all[len].len && cmds_all[len].menu_level == 0) {
@@ -8159,24 +8160,26 @@ index 0a1c95d..110687b 100644
  
  static bool wiz_create_item_action(struct menu *m, const ui_event *e, int oid)
  {
-@@ -293,6 +315,10 @@ static bool wiz_create_item_action(struct menu *m, const ui_event *e, int oid)
+@@ -293,6 +315,11 @@ static bool wiz_create_item_action(struct menu *m, const ui_event *e, int oid)
  
  	menu = menu_new(MN_SKIN_COLUMNS, &wiz_create_item_submenu);
  	menu->selections = all_letters;
 +#ifdef __EMSCRIPTEN__
 +	menu->web_render = web_render_wizard_items;
 +	menu->web_no_keyboard = true;
++	menu->web_choice = true;
 +#endif
  
  	object_base_name(buf, sizeof(buf), oid, true);
  	if (choose_artifact) {
-@@ -336,6 +362,10 @@ void wiz_create_item(bool art)
+@@ -336,6 +363,11 @@ void wiz_create_item(bool art)
  
  	menu->selections = all_letters;
  	menu->title = art ? "What kind of artifact?" : "What kind of object?";
 +#ifdef __EMSCRIPTEN__
 +	menu->web_render = web_render_wizard_items;
 +	menu->web_no_keyboard = true;
++	menu->web_choice = true;
 +#endif
  
  	/* Make a list of all tvals for the filter */
