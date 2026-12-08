@@ -4353,7 +4353,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  					 cmd_code cmd, item_tester tester, int mode)
  {
 +#ifdef __EMSCRIPTEN__
-+	if (cmd == CMD_USE && web_choose_use_item(choice, tester, mode))
++	if (cmd == CMD_USE && tester == obj_is_useable && web_choose_use_item(choice, tester, mode))
 +		return *choice != NULL;
 +#endif
  	bool use_inven = ((mode & USE_INVEN) ? true : false);
