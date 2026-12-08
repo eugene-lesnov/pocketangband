@@ -720,8 +720,21 @@ main:not(.dpad-controls) :is(#map-info-actions, #map-list-actions) button::after
     align-items: center;
     gap: 1rem;
     padding: 1rem;
+    overflow: hidden;
     text-align: center;
 }
+.splash-content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    width: 100%;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+.splash-content > * { flex: none; }
 .splash-map {
     position: relative;
     margin: auto 0 0;
@@ -766,14 +779,20 @@ main:not(.dpad-controls) :is(#map-info-actions, #map-list-actions) button::after
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-#update-status:not(:empty) { margin-block-start: 0.5rem; color: var(--muted); font-size: 0.875rem; }
+#update-status {
+    min-height: 1.4em;
+    margin-block-start: 0.5rem;
+    color: var(--muted);
+    font-size: 0.875rem;
+    line-height: 1.4;
+}
 #splash-screen blockquote {
     max-width: 32ch;
-    margin: 0;
+    margin: 0 0 auto;
     color: var(--muted);
     font: 1.0625rem/1.55 Georgia, serif;
 }
-#splash-screen nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; margin-block-end: auto; }
+#splash-screen nav { display: flex; flex: none; flex-wrap: wrap; justify-content: center; gap: 0.75rem; }
 #splash-screen a { display: grid; align-items: center; min-height: 44px; font-size: 0.875rem; }
 .intro .view-bar { min-height: 0; }
 .intro #view-title { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
