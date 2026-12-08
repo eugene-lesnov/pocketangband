@@ -25,6 +25,7 @@ const zoomOut = document.querySelector("#zoom-out");
 const zoomIn = document.querySelector("#zoom-in");
 const hud = document.querySelector("#hud");
 const vitals = document.querySelector("#vitals");
+const hudHeader = document.querySelector("#hud .hud-header");
 const hudSummary = document.querySelector("#hud-summary");
 const hudEffects = document.querySelector("#hud-effects");
 const hudCell = document.querySelector("#hud-cell");
@@ -69,6 +70,8 @@ const characterDefenses = document.querySelector("#character-defenses");
 const characterProgress = document.querySelector("#character-progress");
 const characterProgressLabel = document.querySelector("#character-progress-label");
 const journal = document.querySelector("#journal");
+const messageRow = document.querySelector("#message-row");
+const messageRecall = document.querySelector("#message-recall");
 const messages = document.querySelector("#messages");
 const knowledgeSearch = document.querySelector("#knowledge-search");
 const knowledgeSearchToggle = document.querySelector("#knowledge-search-toggle");
@@ -83,8 +86,7 @@ const latestMessage = document.querySelector("#latest-message");
 const messagePause = document.querySelector("#message-pause");
 const pausedMessage = document.querySelector("#paused-message");
 const continueMessage = document.querySelector("#continue-message");
-const pausedControls = [...messagePause.parentElement.children, hud, document.querySelector(".controls")]
-    .filter((element) => element !== messagePause);
+let pausedControls = [];
 const directionPad = document.querySelector("#direction-pad");
 const directionButtons = [...directionPad.querySelectorAll("button")];
 const directionCenter = document.querySelector("#direction-center");
@@ -115,6 +117,11 @@ const closeMapCellActions = document.querySelector("#close-map-cell-actions");
 const mapActionDescription = document.querySelector("#map-action-description");
 const openMapLists = document.querySelector("#open-map-lists");
 const mapLists = document.querySelector("#map-lists");
+const mapListActions = document.querySelector("#map-list-actions");
+const infoCharacter = document.querySelector("#info-character");
+const infoEffects = document.querySelector("#info-effects");
+const infoEffectsCount = document.querySelector("#info-effects-count");
+const infoMessages = document.querySelector("#info-messages");
 const mapKeyboardToggle = document.querySelector("#map-keyboard-toggle");
 const openMenu = document.querySelector("#open-menu");
 const discoveryArrow = document.querySelector("#discovery-arrow");
@@ -154,7 +161,6 @@ const targetPrepared = document.querySelector("#target-prepared");
 const targetDescription = document.querySelector("#target-description");
 const targetPad = document.querySelector("#target-pad");
 const targetFooter = document.querySelector("#target-footer");
-const targetWarning = document.querySelector("#target-warning");
 const cancelTarget = document.querySelector("#cancel-target");
 const previousTarget = document.querySelector("#previous-target");
 const nextTarget = document.querySelector("#next-target");
@@ -237,6 +243,9 @@ const pickerHeading = document.querySelector("#picker-heading");
 const pickerListShadow = document.querySelector("#picker-list-shadow");
 const pickerDescriptionShadow = document.querySelector("#picker-description-shadow");
 const controls = picker.parentElement;
+const swipeActions = document.querySelector("#swipe-actions");
+const swipeActionParents = new Map([terminalKeys, targetFooter, continueMessage]
+    .map(element => [element, element.parentElement]));
 const mainView = viewTitle.closest(".view");
 const pickerToggle = document.querySelector("#picker-toggle");
 const birthPreview = document.querySelector("#birth-preview");
@@ -514,7 +523,19 @@ function usesDpad() {
 function applyControlMode() {
     const dpad = usesDpad();
     main.classList.toggle("dpad-controls", dpad);
+    if (dpad) mainView.after(hud);
+    else mainView.before(hud);
     (dpad ? mapLists : mapKeyboardToggle).after(openMenu);
+    const infoLabel = dpad ? "Visible lists" : "Information";
+    openMapLists.setAttribute("aria-label", infoLabel);
+    openMapLists.setAttribute("aria-controls", dpad ? "map-lists" : "map-lists effects-dialog");
+    openMapLists.title = infoLabel;
+    mapLists.setAttribute("aria-label", infoLabel);
+    updateMapListsDisclosure();
+    for (const [content, button] of [[hudHeader, vitals], [hudEffects, hudSummary], [journal, messageRecall]]) {
+        if (dpad) button.prepend(content);
+        else button.before(content);
+    }
     worker?.postMessage({ type: "control-mode", mode: preferences.controlMode });
 }
 applyControlMode();
@@ -698,7 +719,7 @@ function updateViewZoom(view) {
     }
     const fitted = canFit && view.fit;
     const canOpenOverview = view === views.map && mode === "command" && !keyboardOpen;
-    const zoomDisabled = isChoosing() || !inspectionPanel.hidden || mode === "overview";
+    const zoomDisabled = !messagePause.hidden || isChoosing() || !inspectionPanel.hidden || mode === "overview";
     viewport.classList.toggle("fit-map", Boolean(fitted));
     viewport.style.setProperty("--zoom", fitted ? 1 : levels[index]);
     zoomOut.disabled = zoomDisabled || fitted || (!canFit && index === 0 && !canOpenOverview);
@@ -711,6 +732,7 @@ function recenterView() {
 }
 
 function changeZoom(step) {
+    if (!messagePause.hidden) return false;
     if (mode === "overview") {
         return step > 0 && sendInput({ type: "key", code: keyCode("Escape") });
     }
@@ -737,7 +759,7 @@ function changeZoom(step) {
 }
 
 function renderMonsterHealth(health) {
-    monsterHealth.hidden = hud.hidden || !health;
+    monsterHealth.hidden = hud.hidden || !health || (!usesDpad() && !health.name);
     if (monsterHealth.hidden) return;
     const { name, segments, color } = health;
     monsterHealth.classList.toggle("unknown", !name);
@@ -779,39 +801,47 @@ function renderEffectLists() {
         return;
     }
     effectsTitle.textContent = `Effects (${hudConditions.length})`;
-    for (const list of effectLists.children) {
+    for (const list of effectLists.querySelectorAll(".status-list")) {
         renderStatusList(list, hudConditions.filter(effect => effect.group === list.dataset.group));
     }
 }
 
 function positionEffectsDialog() {
     if (!effectsDialog.open) return;
-    const box = hud.getBoundingClientRect();
+    const dpad = usesDpad();
+    const box = (dpad ? hud : views.map.viewport).getBoundingClientRect();
     const height = document.documentElement.clientHeight;
-    const above = box.top >= height - box.bottom;
+    const above = dpad && box.top >= height - box.bottom;
     const style = effectsDialog.style;
-    style.left = `${box.left}px`;
-    style.width = `${box.width}px`;
-    style.top = above ? "auto" : `${box.bottom + 4}px`;
-    style.bottom = above ? `${height - box.top + 4}px` : "auto";
-    style.maxHeight = `${Math.min(height * 0.55, Math.max(box.top, height - box.bottom) - 8)}px`;
+    style.left = dpad ? `${box.left}px` : `calc(${box.left}px + 0.5rem)`;
+    style.width = dpad ? `${box.width}px` : `calc(${box.width}px - 1rem)`;
+    style.top = !dpad || above ? "auto" : `${box.bottom + 4}px`;
+    style.bottom = dpad ? (above ? `${height - box.top + 4}px` : "auto") : `calc(${height - box.bottom}px + 0.5rem)`;
+    style.maxHeight = dpad ? `${Math.min(height * 0.55, Math.max(box.top, height - box.bottom) - 8)}px` : `calc(${box.height}px - 1rem)`;
 }
 
 function updateEffectsDisclosure() {
     hudSummary.setAttribute("aria-expanded", String(effectsDialog.open));
+    updateMapListsDisclosure();
 }
 
 function updateHudSummaryAvailability() {
     hudSummary.disabled = vitals.disabled || !stopAction.hidden || hudSummary.classList.contains("no-effects");
+    infoEffects.disabled = hudSummary.disabled;
     if (effectsDialog.open && (hudSummary.disabled || hud.hidden || hud.inert)) effectsDialog.close();
 }
 
-hudSummary.addEventListener("click", () => {
+function openEffects() {
     effectsDialog.showModal();
     renderEffectLists();
     updateEffectsDisclosure();
     positionEffectsDialog();
     effectLists.scrollTop = 0;
+}
+hudSummary.addEventListener("click", openEffects);
+infoEffects.addEventListener("click", () => {
+    closeInputPanel(false);
+    openEffects();
 });
 effectsDialog.addEventListener("close", updateEffectsDisclosure);
 effectsDialog.addEventListener("click", event => {
@@ -847,11 +877,12 @@ function fitHudEffects(items, compact = false) {
 }
 
 function updateHudSummaryLayout() {
+    infoEffectsCount.textContent = String(hudConditions.length);
     hudSummary.classList.toggle("no-effects", !hudConditions.length);
     if (hudConditions.length) {
         hudSummary.setAttribute("aria-label", `Show all effects: ${hudConditions.map(effect => effect.label).join(", ")}`);
     } else {
-        hudSummary.removeAttribute("aria-label");
+        hudSummary.setAttribute("aria-label", "Show all effects");
     }
     updateHudSummaryAvailability();
     if (!hudEffects.clientWidth) return;
@@ -878,7 +909,9 @@ function updateHudSummaryLayout() {
     if (!counts.length || !fitHudEffects(counts, true)) hudEffects.textContent = `Effects (${hudConditions.length})`;
 }
 
-new ResizeObserver(updateHudSummaryLayout).observe(hudSummary);
+const hudSummaryObserver = new ResizeObserver(updateHudSummaryLayout);
+hudSummaryObserver.observe(hudSummary);
+hudSummaryObserver.observe(hudSummary.parentElement);
 
 function renderHudEffects(conditions) {
     const entries = [...conditions].sort((a, b) => b.hudPriority - a.hudPriority);
@@ -1332,8 +1365,28 @@ function updateControls() {
         heroActions.hidden = repeatAction.hidden = true;
         lookAction.hidden = standStillAction.hidden = true;
     }
+    updateSwipeActions(disabled);
     updatePickerOverflow();
     updateMapSwipeControls();
+}
+
+function updateSwipeActions(disabled = request === undefined || saving || deletingSave || stopped || applyingUpdate) {
+    const paused = !messagePause.hidden;
+    const inGame = !usesDpad() && playingGame && !context.postmortem && !openPanel &&
+        main.classList.contains("in-world");
+    let actions;
+    if (inGame) {
+        if (paused) actions = continueMessage;
+        else if (!targetControls.hidden) actions = targetFooter;
+        else if (!terminalKeys.hidden) actions = terminalKeys;
+    }
+    for (const [group, originalParent] of swipeActionParents) {
+        const parent = group === actions ? swipeActions : originalParent;
+        if (group.parentElement !== parent) parent.append(group);
+    }
+    setActions(swipeActions, !!actions, disabled);
+    main.classList.toggle("swipe-response", !!actions);
+    main.classList.toggle("swipe-message-pause", actions === continueMessage);
 }
 
 function updateMenuControls(disabled, choosing) {
@@ -1357,7 +1410,7 @@ function updateDirectionPad(disabled, choosing, stopVisible, showKeyboard) {
     const dpad = usesDpad();
     const selectable = dpad ? isTargeting() || isDirectionPrompt() :
         mode === "run-direction" || mode === "locate" ||
-        ((mode === "direction" || !!mapDirectionAction) && choosingDirection);
+        ((mode === "direction" || !!mapDirectionAction) && choosingDirection && !context.worldView);
     views.target.viewport.classList.toggle("selectable", selectable && mode !== "locate");
     const commanding = command && world?.quickActions?.commanding;
     const usingPad = !openPanel && (selectable || (command && (dpad || (!mapDirectionAction && commanding))));
@@ -1392,6 +1445,7 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     const focusStop = travelling && (exploreControls.contains(document.activeElement) ||
         mapCellActions.contains(document.activeElement));
     vitals.disabled = disabled || !(command || context.character);
+    infoCharacter.disabled = vitals.disabled;
     stopAction.hidden = !stopVisible;
     updateHudSummaryAvailability();
     setActions(playKeys, showPlayActions || runningFromPad || travelling, travelling || (disabled && !stopVisible));
@@ -1440,13 +1494,6 @@ function targetActionLabel() {
     return verb.charAt(0).toUpperCase() + verb.slice(1);
 }
 
-function castWarningText() {
-    if (!context.castWarning) return "";
-    const prepared = context.prepared;
-    const mana = prepared ? `\nSP ${prepared.available} available · Mana ${prepared.mana} required.` : "";
-    return `${context.castWarning}${mana}\nYou may faint and damage your health.`;
-}
-
 function getConfirmAction(closesScreen) {
     if (!unavailableScreen.hidden) return ["Escape", "Back"];
     if (context.browseKey) return [context.browseKey, "Browse"];
@@ -1455,8 +1502,9 @@ function getConfirmAction(closesScreen) {
         case "birth-review": return ["Enter", "Start game"];
         case "retire": return ["@", "Retire character and quit"];
         case "confirm": {
+            if (context.castWarning) return ["y", "Yes"];
             const action = context.prompt?.match(/^Really (use|take off|destroy)\b/i)?.[1];
-            return ["y", context.confirmAction || (action ? action[0].toUpperCase() + action.slice(1) : "Confirm")];
+            return ["y", action ? action[0].toUpperCase() + action.slice(1) : "Confirm"];
         }
         case "history": return ["y", "Keep history"];
         case "birth-stats":
@@ -1484,11 +1532,25 @@ function getConfirmAction(closesScreen) {
 
 function getCancelLabel() {
     if (mode === "locate" || isLooking()) return "Back";
-    if (mode === "confirm") return "Cancel";
+    if (mode === "confirm") return context.castWarning ? "No" : "Cancel";
     if (openPanel) return "Back";
     if (isTargeting() || isDirectionPrompt() ||
         ["quantity", "option-number", "rest", "retire"].includes(mode)) return "Cancel";
     return mode === "command" ? "Esc" : "Back";
+}
+
+function isDestructiveConfirmation() {
+    if (mode === "retire") return true;
+    if (mode !== "confirm") return false;
+    const prompt = context.prompt?.trim() ?? "";
+    return /^Really destroy\b/i.test(prompt) || [
+        "Do you want to retire?",
+        "Do you really want to retire?",
+        "A savefile for that name exists.  Overwrite it?",
+        "Replace existing file?",
+        "Remove this custom keymap?",
+        "Really quit without saving?",
+    ].includes(prompt);
 }
 
 function updateTerminalControls({ disabled, outcome, resultChild, stopVisible, showPad, targeting }) {
@@ -1511,7 +1573,10 @@ function updateTerminalControls({ disabled, outcome, resultChild, stopVisible, s
     const directMenu = (playingGame || context.postmortem) && mode === "menu" && !!menu;
     terminalKeys.classList.toggle("aim-controls", aiming);
     updateKeyButton(confirmKey, label, key);
-    confirmKey.classList.toggle("confirm-action", !usesDpad() && !closesScreen && mode !== "retire");
+    const destructive = key !== "Escape" && isDestructiveConfirmation();
+    confirmKey.classList.toggle("danger-action", destructive);
+    confirmKey.classList.toggle("confirm-action", !destructive && !closesScreen && key !== "Escape" &&
+        !context.browseKey && !context.resultsList?.action);
     const noAimTarget = aiming && !context.current;
     confirmKey.hidden = !unavailable && (!!openPanel || !!menu?.options ||
         (resultChild && !context.resultsList?.action) || isDirectionPrompt() || mode === "key" || (menu?.choice && !menu.birth) ||
@@ -1614,7 +1679,8 @@ function updateSwipeTargetControls(disabled, active) {
     }
     const keyboardParent = active ? targetControls : controls;
     if (keyboard.parentElement !== keyboardParent) {
-        keyboardParent.insertBefore(keyboard, active ? targetFooter : targetControls);
+        const before = active ? (targetFooter.parentElement === keyboardParent ? targetFooter : null) : targetControls;
+        keyboardParent.insertBefore(keyboard, before);
     }
     lookCenter.hidden = !active || !isLooking();
     lookCenter.disabled = disabled;
@@ -1633,19 +1699,17 @@ function updateSwipeTargetControls(disabled, active) {
     targetTitle.textContent = looking ? "Look" : locating ? "Locate" :
         mode === "target" && !context.attack ? "Target" : targetActionLabel();
     const prepared = context.prepared;
-    targetPrepared.textContent = prepared ? `${prepared.name}${prepared.mana >= 0 ? ` · Mana ${prepared.mana}` : ""}` : "";
+    targetPrepared.textContent = prepared?.name || "";
     targetPrepared.hidden = !prepared;
-    targetWarning.textContent = castWarningText();
-    targetWarning.hidden = !context.castWarning;
-    targetDescription.textContent = selectedDirection !== undefined ?
-        `Direction: ${mapDirections[selectedDirection].name}` :
-        choosingDirection || directional ? "Choose a direction." :
-        mode === "aim" ? context.targetDescription || "Tap a target or swipe to aim." :
+    targetDescription.textContent = directional && context.worldView && !keyboardOpen ? "Swipe to choose a direction." :
+        choosingDirection || directional ? "" :
+        mode === "aim" ? context.targetDescription || "" :
         terminalLine(0).replace(/\s*\[[^\]]*\]\s*$/, "").trim();
+    targetDescription.parentElement.hidden = !cycling && !targetDescription.textContent;
     targetInspect.hidden = !["aim", "target"].includes(mode) || !context.canInspect || choosingDirection;
     cancelTarget.firstChild.textContent = looking || locating ? "Back" : "Cancel";
     confirmTarget.hidden = looking || locating;
-    confirmTarget.firstChild.textContent = context.castWarning ? "Cast anyway" : targetActionLabel();
+    confirmTarget.firstChild.textContent = targetActionLabel();
     setKeyHint(confirmTarget, choosingDirection || directional ?
         selectedDirection === undefined ? null : String(selectedDirection) : mode === "aim" ? "5" : "t");
     confirmTarget.disabled = choosingDirection || directional ? selectedDirection === undefined :
@@ -1786,10 +1850,17 @@ function showMessagePause(data) {
     }
     if (data.world) refreshWorldDuringCommand(data.world);
     messagePause.hidden = false;
+    updateSwipeActions();
     const lastRow = pausedMessage.lastElementChild;
     pausedMessage.scrollTop = lastRow ? pausedMessage.scrollTop +
         lastRow.getBoundingClientRect().top - pausedMessage.getBoundingClientRect().top : 0;
-    for (const element of pausedControls) element.inert = true;
+    if (!pausedControls.length) {
+        pausedControls = [...mainView.children, hud, ...(swipeActions.hidden ? [controls] : controls.children)]
+            .filter(element => element !== messagePause && element !== swipeActions)
+            .map(element => [element, element.inert]);
+    }
+    for (const [element] of pausedControls) element.inert = true;
+    zoomIn.disabled = zoomOut.disabled = true;
     continueMessage.disabled = false;
     continueMessage.focus({ preventScroll: true });
 }
@@ -1797,7 +1868,9 @@ function showMessagePause(data) {
 function closeMessagePause() {
     if (messagePause.hidden) return;
     messagePause.hidden = true;
-    for (const element of pausedControls) element.inert = false;
+    for (const [element, inert] of pausedControls) element.inert = inert;
+    pausedControls = [];
+    updateSwipeActions();
     const trigger = messagePauseTrigger;
     messagePauseTrigger = undefined;
     return trigger;
@@ -1844,7 +1917,6 @@ function updatePrompt() {
     const commandText = !actionText && !openPanel && !isChoosing() ? commandState || text || "" : "";
     commandPrompt.hidden = dpad || hud.hidden || !commandText;
     if (commandPrompt.textContent !== commandText) commandPrompt.textContent = commandText;
-    commandPrompt.setAttribute("aria-description", commandText);
     const saveNotice = !saveStatus.hidden && !saveStatus.classList.contains("error");
     const showResult = context.actionMessages?.length && !openPanel &&
         (context.newMessages || (!activeList.screen.hidden && (menu?.store || menu?.pickup)));
@@ -1852,6 +1924,7 @@ function updatePrompt() {
     const hasMessages = updateJournal(dpad && !hud.hidden ? commandText : "");
     journal.hidden = !commandPrompt.hidden || !inspectionPanel.hidden || !showJournal || saveNotice ||
         (menu?.title === "Screen dump" && !hasMessages);
+    messageRow.hidden = journal.hidden && commandPrompt.hidden;
     if (journal.hidden && commandPrompt.hidden && messageDialog.open && messageRecallInput === undefined) messageDialog.close();
 }
 
@@ -1874,12 +1947,13 @@ function formatMessage({ text, count }) {
     return count > 1 ? `${text} (×${count})` : text;
 }
 
-function journalEntry({ text, count, color, notice, warning, summary }) {
+function journalEntry({ text, count, color, notice, warning, summary, secondary }) {
     const row = document.createElement("span");
     row.className = "journal-entry";
     if (notice) row.classList.add("notice");
     if (warning) row.classList.add("warning");
     if (summary) row.classList.add("summary");
+    if (secondary) row.classList.add("secondary");
     const label = document.createElement("span");
     label.className = "journal-text";
     label.textContent = text;
@@ -1925,7 +1999,9 @@ function renderJournal() {
         else preview[0] = pinned;
     }
     latestMessage.replaceChildren(...preview.map(entry => journalEntry({ ...entry,
-        notice: entry === reason || entry.notice, summary: isMessageSummary(entry) })));
+        notice: entry === reason || entry.notice, summary: isMessageSummary(entry),
+        secondary: entry !== pinned && !(entry.notice || entry.warning || entry.attack ||
+            entry.recovery || entry.incomingHit || isMessageSummary(entry)) })));
     latestMessage.classList.toggle("paired-preview", !!pinned && !reason && preview.length > 1);
     const pinnedRow = pinned && latestMessage.children[preview.indexOf(pinned)];
     showEarlierMessages(hidden);
@@ -2086,8 +2162,9 @@ function appendControlsHelp(container) {
         "With Tap map to move on, tap a distant cell twice to travel.",
         "D-pad: choose Walk or Run, then press a direction. When aiming, a direction performs the action immediately; while looking, it moves the cursor.",
         "Hold a map cell to open its actions. Tap your character or Actions for available commands.",
-        "In Swipe mode, select a target or direction, then confirm.",
-        "Tap the message bar for Message recall. Tap the HP panel for Character."
+        "Swipe to aim and lift to act, or tap a target and confirm.",
+        usesDpad() ? "Tap the message bar for Message recall. Tap the HP panel for Character." :
+            "Tap Information (the i in a circle) below the map for Character, Effects, Message recall and visible lists."
     ]) {
         const paragraph = document.createElement("p");
         paragraph.className = "controls-help";
@@ -2109,7 +2186,8 @@ function renderHelpFile(page) {
             content.append(heading);
             if (commands && heading.tagName === "H3") {
                 const hint = document.createElement("p");
-                hint.textContent = "On the map, tap the HP panel to open Character.";
+                hint.textContent = usesDpad() ? "On the map, tap the HP panel to open Character." :
+                    "On the map, open Information and choose Character.";
                 content.append(hint);
             }
             continue;
@@ -2255,7 +2333,7 @@ function updateDetailsScreen() {
 function renderPicker() {
     const trade = context.trade;
     const tradeTitle = trade && `${trade.verb} ${trade.item}?${trade.usable ? "" : " (Can't use!)"}`;
-    const promptTitle = mode === "confirm" ? context.prepared ? `Cast ${context.prepared.name}?` : "Confirm action" :
+    const promptTitle = mode === "confirm" && !context.castWarning ? "Confirm action" :
         mode === "quantity" && !trade ? context.quantity?.verb || "Quantity" : mode === "rest" ? "Rest" : undefined;
     const title = panelTitles[openPanel] || tradeTitle || promptTitle || menu?.birth?.title || menu?.selectionTitle || menu?.title || menu?.prompt ||
         menu?.sections?.find((section) => section.active)?.label ||
@@ -2269,7 +2347,7 @@ function renderPicker() {
     pickerHeading.textContent = title;
     pickerPrompt.textContent = promptTitle && !context.castWarning ? context.prompt || "" : "";
     pickerPrompt.hidden = !pickerPrompt.textContent;
-    pickerWarning.textContent = mode === "confirm" ? castWarningText() : "";
+    pickerWarning.textContent = mode === "confirm" ? context.castWarning || "" : "";
     pickerWarning.hidden = !pickerWarning.textContent;
     pickerToggle.setAttribute("aria-controls", openPanel ? "actions-screen" :
         inspectingChoice ? "picker-description" : "picker-list");
@@ -2827,6 +2905,7 @@ function sendInput(input) {
     }
     request = undefined;
     if (mode === "text") textFields.disabled = true;
+    swipeActions.disabled = true;
     renderAppUpdate();
     if (mode === "aim" || mode === "target" || exploring) draw();
     if (running || !mapCellActions.hidden || !targetControls.hidden) updateControls();
@@ -3380,10 +3459,15 @@ function updateKeyButton(button, label, key = button.dataset.key) {
     }
 }
 
+function updateMapListsDisclosure() {
+    const expanded = !mapLists.hidden || (!usesDpad() && effectsDialog.open);
+    openMapLists.setAttribute("aria-expanded", String(expanded));
+}
+
 function setMapListsOpen(open) {
     if (mapLists.hidden === !open) return;
     mapLists.hidden = !open;
-    openMapLists.setAttribute("aria-expanded", String(open));
+    updateMapListsDisclosure();
     draw();
 }
 
@@ -3391,7 +3475,8 @@ openMapLists.addEventListener("click", () => {
     const open = mapLists.hidden;
     if (open && !mapCellActions.hidden) dismissMapActions();
     setMapListsOpen(open);
-    if (open) mapLists.querySelector("button:enabled")?.focus({ preventScroll: true });
+    if (open) (usesDpad() ? mapListActions : document.querySelector("#map-info-actions"))
+        .querySelector("button:enabled")?.focus({ preventScroll: true });
 });
 
 mapLists.addEventListener("focusout", (event) => {
@@ -3399,7 +3484,7 @@ mapLists.addEventListener("focusout", (event) => {
         setMapListsOpen(false);
 });
 
-mapLists.replaceChildren(...visibleListCommands.map(([key, announcement, , label]) => {
+mapListActions.replaceChildren(...visibleListCommands.map(([key, announcement, , label]) => {
     const button = makeKey(key, label, announcement);
     setKeyHint(button);
     return button;
@@ -3453,7 +3538,7 @@ function renderActionsPanel() {
     if (openPanel === "controls") {
         const heading = document.createElement("h3");
         heading.textContent = "Control mode";
-        const modes = [["swipe", "Swipe", "Choose Walk or Run. Drag to preview, then lift your finger to move or return to the circle to cancel. Swipe to aim and lift to act, or tap a target and confirm."],
+        const modes = [["swipe", "Swipe", "Swipe to walk, run and aim."],
             ["dpad", "D-pad", "Use the direction pad to walk, run and aim."]];
         const buttons = modes.map(([value, label, detail]) => {
             const button = makeButton(label);
@@ -4143,12 +4228,17 @@ openMenu.addEventListener("click", () => {
         menuAfterLook = sendInput({ type: "key", code: keyCode("Escape") });
     }
 });
-vitals.addEventListener("click", () => {
+function openCharacter(trigger) {
     if (mode === "command") {
-        if (sendInput({ type: "open-character" })) characterTrigger = vitals;
+        if (sendInput({ type: "open-character" })) characterTrigger = trigger;
     } else if (request !== undefined && context.character) {
-        showPanel("character", vitals);
+        showPanel("character", trigger);
     }
+}
+vitals.addEventListener("click", () => openCharacter(vitals));
+infoCharacter.addEventListener("click", () => {
+    closeInputPanel(false);
+    openCharacter(openMapLists);
 });
 
 function updatePickerOverflow() {
@@ -4307,8 +4397,11 @@ function openMessageRecall(inputRequest, postmortem = false) {
     worker.postMessage({ type: "message-recall", recall: ++messageRecallRequest });
 }
 
-journal.addEventListener("click", () => openMessageRecall());
-commandPrompt.addEventListener("click", () => openMessageRecall());
+messageRecall.addEventListener("click", () => openMessageRecall());
+infoMessages.addEventListener("click", () => {
+    closeInputPanel(false);
+    openMessageRecall();
+});
 messageDialog.addEventListener("close", () => {
     recalledMessages = [];
     messages.replaceChildren();
@@ -4334,16 +4427,16 @@ movementMode.addEventListener("click", (event) => {
 });
 
 function mapSwipeEnabled() {
-    return preferences.controlMode === "swipe" && (mode === "command" || mode === "aim") && activeView === views.map && !views.map.viewport.hidden &&
+    return preferences.controlMode === "swipe" && (mode === "command" || mode === "aim" || mode === "direction") && activeView === views.map && !views.map.viewport.hidden &&
         !!context.worldView && !world?.quickActions?.commanding && !openPanel && !menu &&
-        !mapDirectionAction && mapCellActions.hidden && mapLists.hidden && !keyboardOpen &&
+        mapCellActions.hidden && mapLists.hidden && !keyboardOpen &&
         messagePause.hidden && !messageDialog.open && !effectsDialog.open && !document.hidden &&
         !saving && !deletingSave && !stopped && !applyingUpdate;
 }
 
 function updateMapSwipeControls() {
     views.map.viewport.classList.toggle("swipe-movement",
-        preferences.controlMode === "swipe" && (mode === "command" || mode === "aim") && !!context.worldView && !world?.quickActions?.commanding);
+        preferences.controlMode === "swipe" && (mode === "command" || mode === "aim" || mode === "direction") && !!context.worldView && !world?.quickActions?.commanding);
     if (mapSwipe && (!mapSwipeEnabled() ||
         mapSwipe.request !== request)) cancelMapSwipe();
 }
@@ -4393,8 +4486,9 @@ function renderMapSwipe() {
     const swipe = mapSwipe;
     if (!swipe?.activated) return;
     const view = views.map;
-    const direction = mapDirections[swipe.direction];
-    const label = direction ? `${swipe.aim ? targetActionLabel() : swipe.run ? "Run" : "Walk"} ${direction.name}` : "Cancel";
+    const direction = !mapDirectionAction || mapDirectionAction.targets.some(cell => cell.direction === swipe.direction) ?
+        mapDirections[swipe.direction] : undefined;
+    const label = direction ? `${swipe.aim || swipe.directional ? targetActionLabel() : swipe.run ? "Run" : "Walk"} ${direction.name}` : "Cancel";
     if (mapSwipeLabel.textContent !== label) mapSwipeLabel.textContent = label;
     mapSwipeIndicator.classList.toggle("run-mode", swipe.run);
     mapSwipeIndicator.classList.toggle("cancelled", !direction);
@@ -4527,7 +4621,8 @@ for (const view of [views.map, views.target]) {
             pointerType: event.pointerType };
         if (view === views.map && event.pointerType === "touch" && !multiTouch &&
             request !== undefined && !running && mapSwipeEnabled()) {
-            mapSwipe = { ...tap, aim: mode === "aim", run: mode === "command" && runMode, activated: false };
+            mapSwipe = { ...tap, aim: mode === "aim", directional: mode === "direction" || !!mapDirectionAction,
+                run: mode === "command" && !mapDirectionAction && runMode, activated: false };
             view.viewport.setPointerCapture(event.pointerId);
         }
         if (view === views.map && mode === "command" && !mapDirectionAction && event.pointerType === "touch" &&
@@ -4553,7 +4648,13 @@ for (const view of [views.map, views.target]) {
         if (!swipe) return;
         if (swipe.activated || Math.hypot(event.clientX - swipe.x, event.clientY - swipe.y) > 8) cancelTap();
         cancelMapSwipe();
-        if (swipe.direction) sendInput(swipe.aim ? { type: "aim-direction", code: swipe.direction } :
+        if (!swipe.direction) return;
+        if (mapDirectionAction) {
+            chooseMapDirection(swipe.direction);
+            return;
+        }
+        sendInput(swipe.directional ? { type: "key", code: keyCode(String(swipe.direction)) } :
+            swipe.aim ? { type: "aim-direction", code: swipe.direction } :
             swipe.run ? { type: "run-direction", code: swipe.direction } :
             { type: "quick-action", code: keyCode(String(swipe.direction)) });
     });
@@ -4823,7 +4924,8 @@ document.addEventListener("keydown", (event) => {
         !mapCellActions.hidden && context.mapCell?.here && !mapDirectionAction ? mapCellActions : undefined;
     if (navigationMenu && ["ArrowUp", "ArrowDown"].includes(event.key)) {
         event.preventDefault();
-        const buttons = [...navigationMenu.querySelectorAll("button:enabled:not([hidden])")];
+        const buttons = [...navigationMenu.querySelectorAll("button:enabled:not([hidden])")]
+            .filter(button => button.getClientRects().length);
         const index = buttons.indexOf(document.activeElement);
         const next = event.key === "ArrowDown" ? buttons[index + 1] ?? buttons[0] :
             buttons[index - 1] ?? buttons.at(-1);

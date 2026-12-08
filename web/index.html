@@ -111,12 +111,45 @@
             <button id="open-map-lists" type="button" aria-label="Visible lists" title="Visible lists"
                 aria-controls="map-lists" aria-expanded="false" disabled hidden>
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                    stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    class="map-lists-icon" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
                     <circle cx="12" cy="12" r="3"/>
                 </svg>
+                <svg class="map-info-icon" width="24" height="24" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9"/>
+                    <path d="M12 11v6M12 7h.01"/>
+                </svg>
             </button>
-            <fieldset id="map-lists" aria-label="Visible lists" disabled hidden></fieldset>
+            <fieldset id="map-lists" aria-label="Visible lists" disabled hidden>
+                <div class="map-info-header">
+                    <h2>Information</h2>
+                </div>
+                <div id="map-info-actions">
+                    <button id="info-character" type="button" aria-controls="character-screen">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>
+                        </svg>
+                        <span>Character</span>
+                    </button>
+                    <button id="info-effects" type="button" aria-haspopup="dialog" aria-controls="effects-dialog">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M2 12h5l3-8 4 16 3-8h5"/>
+                        </svg>
+                        <span>Effects</span><span id="info-effects-count"></span>
+                    </button>
+                    <button id="info-messages" type="button" aria-haspopup="dialog" aria-controls="message-dialog">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 11a9 9 0 1 1 2.6 7.4M3 5v6h6M12 7v5l3 2"/>
+                        </svg>
+                        <span>Message recall</span>
+                    </button>
+                </div>
+                <div id="map-list-actions"></div>
+            </fieldset>
             <button id="open-menu" type="button" aria-label="Menu" aria-controls="actions-screen" disabled hidden>☰</button>
             <div id="target-screen" class="screen" role="region" aria-label="Targeting map" tabindex="0" hidden>
                 <div class="map-grid">
@@ -204,7 +237,7 @@
                                 autocapitalize="sentences"></textarea>
                             <div class="key-row">
                                 <button id="birth-history-cancel" type="button">Cancel</button>
-                                <button id="birth-history-done" type="button">Done</button>
+                                <button id="birth-history-done" class="confirm-action" type="button">Done</button>
                             </div>
                         </fieldset>
                     </div>
@@ -222,7 +255,7 @@
                                 autocorrect="off" spellcheck="false" enterkeyhint="done" required>
                             <div class="key-row">
                                 <button id="character-name-cancel" type="button">Cancel</button>
-                                <button id="character-name-done" type="submit">Done</button>
+                                <button id="character-name-done" class="confirm-action" type="submit">Done</button>
                             </div>
                         </fieldset>
                     </form>
@@ -260,7 +293,7 @@
                     <div class="key-row">
                         <button type="button" data-key="Escape">Cancel</button>
                         <button type="button" data-key="*">Random name</button>
-                        <button id="confirm-name" type="submit">Done</button>
+                        <button id="confirm-name" class="confirm-action" type="submit">Done</button>
                     </div>
                 </fieldset>
             </form>
@@ -276,7 +309,7 @@
                     <textarea id="text-history-value" rows="4" aria-describedby="text-title" autocapitalize="sentences" hidden></textarea>
                     <div class="key-row">
                         <button type="button" data-key="Escape">Cancel</button>
-                        <button id="confirm-text" type="submit">Done</button>
+                        <button id="confirm-text" class="confirm-action" type="submit">Done</button>
                     </div>
                 </fieldset>
             </form>
@@ -296,50 +329,63 @@
                 <a id="download-result" download target="_blank" rel="noopener" hidden>Download file</a>
             </section>
             <p id="input-prompt" role="status" hidden></p>
-            <button id="command-prompt" type="button" aria-label="Message recall" aria-haspopup="dialog"
-                aria-controls="message-dialog" hidden></button>
-            <button id="journal" type="button" aria-label="Message recall" aria-describedby="earlier-messages latest-message"
-                aria-haspopup="dialog" aria-controls="message-dialog" hidden>
-                <span class="journal-preview">
-                    <span id="earlier-messages" hidden></span>
-                    <span id="latest-message"></span>
+            <div id="message-row" hidden>
+                <p id="command-prompt" hidden></p>
+                <span id="journal" hidden>
+                    <span class="journal-preview">
+                        <span id="earlier-messages" hidden></span>
+                        <span id="latest-message"></span>
+                    </span>
                 </span>
-            </button>
+                <button id="message-recall" type="button" aria-label="Message recall" title="Message recall"
+                    aria-describedby="earlier-messages latest-message" aria-haspopup="dialog" aria-controls="message-dialog">
+                    <svg class="info-action-icon" width="24" height="24" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 5h16M4 10h9M4 15h5"/>
+                        <circle cx="17" cy="16" r="5"/>
+                        <path d="M17 13v3l2 1"/>
+                    </svg>
+                </button>
+            </div>
             <p id="save-status" class="status" role="status" hidden></p>
             <div id="message-pause" hidden>
                 <p id="paused-message" role="status"></p>
-                <button id="continue-message" type="button" aria-describedby="paused-message">Continue</button>
+                <button id="continue-message" class="confirm-action" type="button" aria-describedby="paused-message">Continue</button>
             </div>
         </section>
 
         <section id="hud" aria-label="Character status" hidden>
-            <button id="vitals" type="button" aria-label="Open Character" aria-controls="character-screen"
-                aria-describedby="hud-level" title="Open Character">
-                <span class="hud-header">
-                    <span class="vital-values">
-                        <span id="hp">
-                            <span class="vital-value"><span>HP</span><span id="hp-value"><span></span>/<span></span></span></span>
-                            <span class="vital-meter" aria-hidden="true"></span>
+            <div class="hud-info-row">
+                <button id="vitals" type="button" aria-label="Open Character" aria-controls="character-screen"
+                    aria-describedby="hud-level" title="Open Character">
+                    <span class="hud-header">
+                        <span class="vital-values">
+                            <span id="hp">
+                                <span class="vital-value"><span>HP</span><span id="hp-value"><span></span>/<span></span></span></span>
+                                <span class="vital-meter" aria-hidden="true"></span>
+                            </span>
+                            <span id="sp" hidden>
+                                <span class="vital-value"><span>SP</span><span id="sp-value"><span></span>/<span></span></span></span>
+                                <span class="vital-meter" aria-hidden="true"></span>
+                            </span>
                         </span>
-                        <span id="sp" hidden>
-                            <span class="vital-value"><span>SP</span><span id="sp-value"><span></span>/<span></span></span></span>
-                            <span class="vital-meter" aria-hidden="true"></span>
+                        <span id="hud-level">
+                            <span id="depth"></span>
+                            <span id="hud-cell"></span>
+                            <span id="level-feeling" role="img" hidden>LF:<span id="feeling-danger"></span>-<span id="feeling-treasure"></span></span>
+                            <span id="speed" hidden></span>
+                            <span id="hud-cell-light"></span>
                         </span>
+                        <span id="ac" class="vital-value"><span>Cur AC</span><span id="ac-value"></span></span>
                     </span>
-                    <span id="hud-level">
-                        <span id="depth"></span>
-                        <span id="hud-cell"></span>
-                        <span id="level-feeling" role="img" hidden>LF:<span id="feeling-danger"></span>-<span id="feeling-treasure"></span></span>
-                        <span id="speed" hidden></span>
-                        <span id="hud-cell-light"></span>
-                    </span>
-                    <span id="ac" class="vital-value"><span>Cur AC</span><span id="ac-value"></span></span>
-                </span>
-            </button>
-            <button id="hud-summary" type="button" aria-haspopup="dialog" aria-controls="effects-dialog"
-                aria-expanded="false" disabled>
-                <span id="hud-effects"></span>
-            </button>
+                </button>
+            </div>
+            <div id="hud-effects-row" class="hud-info-row">
+                <button id="hud-summary" type="button" aria-label="Show all effects" aria-haspopup="dialog" aria-controls="effects-dialog"
+                    aria-expanded="false" disabled>
+                    <span id="hud-effects"></span>
+                </button>
+            </div>
         </section>
 
         <div class="controls">
@@ -384,13 +430,12 @@
                     <button id="previous-aim-target" type="button" data-key="-" aria-label="Previous target" aria-keyshortcuts="-">Target<span aria-hidden="true">&lt;</span></button>
                     <button id="next-aim-target" type="button" data-key="+" aria-label="Next target" aria-keyshortcuts="Plus">Target<span aria-hidden="true">&gt;</span></button>
                 </fieldset>
-                <button id="confirm-aim" type="button" data-key="5" disabled>Select target</button>
+                <button id="confirm-aim" class="confirm-action" type="button" data-key="5" disabled>Select target</button>
                 <button id="nearest" type="button" data-key="'">Nearest</button>
                 <button type="button" data-key="Escape">Cancel</button>
             </fieldset>
             <fieldset id="target-controls" aria-label="Targeting" disabled hidden>
                 <div id="target-heading"><span id="target-title"></span><span id="target-prepared"></span></div>
-                <p id="target-warning" class="command-warning" role="status" hidden></p>
                 <div id="target-selection">
                     <button id="previous-target" type="button" data-key="-" aria-label="Previous target">‹</button>
                     <p id="target-description" role="status"></p>
@@ -423,7 +468,7 @@
                         <button id="previous-place" type="button" data-key="-" aria-label="Previous place">‹ Place</button>
                         <button id="next-place" type="button" data-key="+" aria-label="Next place">Place ›</button>
                     </fieldset>
-                    <button id="select-target" type="button" data-key="t" hidden>Select target</button>
+                    <button id="select-target" class="confirm-action" type="button" data-key="t" hidden>Select target</button>
                     <div id="range-actions-footer">
                         <button id="range-inspect" type="button" data-key="r" hidden>Details</button>
                         <button id="range-cancel" type="button" data-key="Escape">Cancel</button>
@@ -498,6 +543,7 @@
                 </div>
             </div>
             <fieldset id="outcome-actions" class="key-row" aria-label="After this run" disabled hidden></fieldset>
+            <fieldset id="swipe-actions" aria-label="Current actions" disabled hidden></fieldset>
         </div>
     </main>
     <dialog id="message-dialog" aria-labelledby="message-dialog-title">
@@ -527,8 +573,11 @@
             <form method="dialog"><button>Close effects</button></form>
         </header>
         <div id="effect-lists" tabindex="0" autofocus>
+            <h3>Negative</h3>
             <ul class="status-list" aria-label="Negative effects" data-group="warnings"></ul>
+            <h3>Positive</h3>
             <ul class="status-list" aria-label="Positive effects" data-group="benefits"></ul>
+            <h3>Other</h3>
             <ul class="status-list" aria-label="Other effects" data-group="other"></ul>
         </div>
     </dialog>
@@ -539,7 +588,7 @@
             <p id="delete-save-warning">This permanently deletes the save.</p>
             <div class="key-row">
                 <button type="submit" autofocus>Cancel</button>
-                <button id="confirm-delete-save" type="submit">Delete save</button>
+                <button id="confirm-delete-save" class="danger-action" type="submit">Delete save</button>
             </div>
         </form>
     </dialog>

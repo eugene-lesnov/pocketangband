@@ -11,7 +11,6 @@
     --accent: #edc07e;
     --button: #263746;
     --pressed: #333f4a;
-    --accent-border: #aa895d;
     --track: #374758;
     --hp-color: #c2e48c;
     --sp-color: #9ab9ff;
@@ -70,7 +69,6 @@
     --accent: #805219;
     --button: #ece6d7;
     --pressed: #dfd4bc;
-    --accent-border: #94703c;
     --track: #d9d4c4;
     --hp-color: #486528;
     --sp-color: #3453a0;
@@ -200,7 +198,6 @@ a { color: var(--muted); font-size: 0.75rem; }
 #delete-save-label { overflow-wrap: anywhere; }
 #delete-save-warning { color: var(--muted); font-size: 0.875rem; }
 #delete-save-dialog .key-row { display: grid; gap: 0.5rem; margin-top: 0.25rem; }
-#confirm-delete-save { border-color: var(--alert); color: var(--alert); }
 #hud {
     container: hud / inline-size;
     display: grid;
@@ -208,6 +205,9 @@ a { color: var(--muted); font-size: 0.75rem; }
     border-radius: 0.375rem;
     background: var(--panel);
 }
+.hud-info-row { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+main:not(.dpad-controls) :is(#vitals, #hud-summary) { display: none; }
+.dpad-controls .info-action-icon { display: none; }
 #hud-level {
     grid-column: 1 / -1;
     display: flex;
@@ -251,6 +251,13 @@ a { color: var(--muted); font-size: 0.75rem; }
     min-width: 0;
 }
 #hud-effects.compact { --effect-gap: 0.6em; }
+main:not(.dpad-controls) #hud-effects {
+    min-height: var(--hud-summary-height);
+    padding: 3px 7px;
+    align-content: center;
+    color: var(--muted);
+    font: var(--hud-summary-font)/1.3 var(--mono);
+}
 #hud-effects > span { position: relative; white-space: nowrap; }
 #hud-effects .separated::before {
     content: "·" / "";
@@ -264,7 +271,7 @@ a { color: var(--muted); font-size: 0.75rem; }
 #hud-effects [data-group="warnings"] { color: var(--alert); font-weight: bold; }
 #hud-effects [data-group="benefits"] { color: var(--game-light-green); }
 #hud-effects .empty { color: var(--muted); font-weight: normal; }
-.speed-changed #hud-summary, .speed-changed:has(#hud-effects:empty) #hud-level { background: var(--pressed); }
+.speed-changed :is(#hud-summary, #hud-effects-row), .speed-changed:has(#hud-effects:empty) #hud-level { background: var(--pressed); }
 #effects-dialog {
     position: fixed; inset: auto; margin: 0; box-sizing: border-box; padding: 0; max-width: none;
     border: 1px solid var(--border); border-radius: 0.5rem; color: var(--text); background: var(--panel);
@@ -277,7 +284,19 @@ a { color: var(--muted); font-size: 0.75rem; }
 #effects-dialog button { height: 100%; min-height: 0; padding-block: 0; }
 #effects-dialog button:not(:focus-visible) { clip-path: inset(50%); }
 #effect-lists { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 0.75rem 0.5rem; }
+#effect-lists h3 { display: none; margin: 0; }
 #effect-lists .status-list { gap: 0.375rem 1rem; padding-block: 0.5rem; border-top: 1px solid var(--border); font: 0.875rem/1.5 var(--mono); }
+:root:has(main:not(.dpad-controls)) #effects-dialog { padding: 0.5rem; box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 60%); }
+:root:has(main:not(.dpad-controls)) #effects-dialog header { display: flex; align-items: center; min-height: 32px; padding: 0.25rem 0.5rem; }
+:root:has(main:not(.dpad-controls)) #effect-lists { padding: 0 0.5rem 0.25rem; }
+:root:has(main:not(.dpad-controls)) #effect-lists h3:has(+ .status-list:not(:empty)) {
+    display: block;
+    padding-top: 0.5rem;
+    color: var(--muted);
+    font: 500 0.75rem/1.4 system-ui, sans-serif;
+}
+:root:has(main:not(.dpad-controls)) #effect-lists .status-list { padding-block: 0.25rem 0.5rem; border: 0; }
+:root:has(main:not(.dpad-controls)) #effect-lists .status-list:not(:empty) ~ h3 { border-top: 1px solid var(--border); }
 .status-list {
     display: flex;
     flex-wrap: wrap;
@@ -308,6 +327,23 @@ a { color: var(--muted); font-size: 0.75rem; }
 }
 #vitals:disabled { opacity: 1; }
 #vitals:enabled:active { background: var(--pressed); }
+main:not(.dpad-controls) #message-recall {
+    display: grid;
+    grid-template: 1fr / 1fr;
+    place-items: center;
+    align-self: center;
+    justify-self: end;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 0.375rem;
+    background: var(--button);
+    color: var(--accent);
+}
+main:not(.dpad-controls) #message-recall:enabled:active { background: var(--pressed); }
 .hud-header {
     min-height: var(--hud-vitals-height);
     padding: 3px 7px;
@@ -424,13 +460,14 @@ dt { color: var(--muted); }
     height: var(--map-button-size);
     padding: 0;
     border: 1px solid var(--border);
-    background: color-mix(in srgb, var(--panel) 90%, transparent);
+    background: var(--map-button-background, color-mix(in srgb, var(--panel) 90%, transparent));
     color: var(--accent);
     font-size: 1.25rem;
 }
 :is(#open-menu, #map-keyboard-toggle, #open-map-lists):enabled:active,
 :is(.in-world, .inspecting-map) #zoom button:enabled:active { background: var(--pressed); }
 :is(#open-map-lists, #map-keyboard-toggle)[aria-expanded="true"] { border-color: var(--accent); }
+main:not(.dpad-controls) #open-map-lists[aria-expanded="true"] { background: var(--pressed); }
 
 #map-lists {
     position: absolute;
@@ -453,6 +490,40 @@ dt { color: var(--muted); }
 }
 #map-lists button { min-height: var(--map-button-size); background: color-mix(in srgb, var(--panel) 90%, transparent); }
 #map-lists button:enabled:active { background: var(--pressed); }
+#map-list-actions { display: grid; gap: 0.25rem; }
+.map-info-icon, .map-info-header, #map-info-actions { display: none; }
+main:not(.dpad-controls) .map-lists-icon { display: none; }
+main:not(.dpad-controls) .map-info-icon { display: block; }
+main:not(.dpad-controls) #map-lists {
+    inset-inline: 0.5rem;
+    inset-block-end: 0.5rem;
+    width: auto;
+    max-width: none;
+    max-height: calc(100% - 1rem);
+    gap: 0;
+    padding: 0.5rem;
+}
+main:not(.dpad-controls) .map-info-header { display: flex; align-items: center; min-height: 32px; padding: 0.25rem 0.5rem; }
+main:not(.dpad-controls) #map-info-actions { display: grid; }
+main:not(.dpad-controls) #map-lists button { background: transparent; border: 0; box-shadow: none; text-align: start; }
+main:not(.dpad-controls) #map-lists button:enabled:active { background: var(--pressed); }
+main:not(.dpad-controls) #map-info-actions button { display: flex; align-items: center; gap: 0.75rem; padding-inline: 0.5rem; }
+main:not(.dpad-controls) #map-info-actions svg { flex: none; color: var(--accent); }
+main:not(.dpad-controls) #map-info-actions button > span:first-of-type { flex: 1; }
+#info-effects-count { color: var(--muted); }
+main:not(.dpad-controls) #map-list-actions { border-top: 1px solid var(--border); margin-top: 0.25rem; padding-top: 0.25rem; }
+main:not(.dpad-controls) #map-list-actions button { display: flex; align-items: center; gap: 0.75rem; padding-inline: 0.5rem; }
+main:not(.dpad-controls) #map-list-actions .key-hint { position: static; flex: none; width: 20px; margin: 0; order: -1; color: var(--accent); }
+main:not(.dpad-controls) :is(#map-info-actions, #map-list-actions) button::after {
+    content: "";
+    flex: none;
+    width: 0.4rem;
+    height: 0.4rem;
+    margin-inline-start: auto;
+    border-top: 1px solid var(--muted);
+    border-right: 1px solid var(--muted);
+    transform: rotate(45deg);
+}
 :is(.in-world, .inspecting-map) #map-lists { inset-block-end: 0.25rem; max-height: calc(100% - 0.5rem); }
 
 #monster-health {
@@ -462,7 +533,7 @@ dt { color: var(--muted); }
     inset-inline-start: 0.25rem;
     pointer-events: none;
     justify-self: center;
-    width: min(16rem, calc(100% - 2 * (var(--map-button-size) + 0.5rem)));
+    width: calc(100% - 2 * (var(--map-button-size) + 0.5rem));
     padding: 0.375rem 0.5rem;
     border-radius: 0.375rem;
     background: color-mix(in srgb, var(--panel) 95%, transparent);
@@ -513,7 +584,92 @@ dt { color: var(--muted); }
         grid-area: map-tools;
         inset-inline-end: calc(var(--map-button-size) + 0.5rem);
     }
-    :is(.in-world, .inspecting-map) #monster-health { grid-area: map-health; }
+    :is(.in-world, .inspecting-map) #monster-health {
+        grid-area: map-health;
+        width: calc(100% - 0.5rem);
+    }
+}
+:is(.in-world, .inspecting-map):not(.dpad-controls) > .view {
+    --map-button-background: var(--button);
+    --map-button-size: 48px;
+    grid-template:
+        "prompt prompt prompt prompt" auto
+        "journal journal journal journal" var(--journal-track, var(--journal-height))
+        "save save save save" auto
+        "content content content content" minmax(var(--map-min-height, 0px), 1fr)
+        "details details details details" fit-content(45%)
+        ". . . ." 4px
+        "map-tools map-tools map-tools map-tools" var(--map-button-size);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: 0.25rem;
+    border: 0;
+    border-radius: 0;
+}
+:is(.in-world, .inspecting-map):not(.dpad-controls) > .view::before {
+    content: "";
+    position: absolute;
+    grid-area: prompt-start / 1 / content-end / -1;
+    inset: 0;
+    z-index: 1;
+    border: 1px solid var(--border);
+    border-radius: 0.4375rem;
+    pointer-events: none;
+}
+:is(.in-world, .inspecting-map):not(.dpad-controls) > .view > .screen { grid-area: content; }
+:is(.in-world, .inspecting-map):not(.dpad-controls) > .view > .screen:not(:focus-visible) { outline: none; }
+.in-world:not(.dpad-controls) > .view > .screen { border-radius: 0 0 0.4375rem 0.4375rem; }
+:is(.in-world, .inspecting-map):not(.dpad-controls) > .view > .view-bar { display: contents; }
+:is(.in-world, .inspecting-map):not(.dpad-controls) :is(#open-map-lists, #zoom, #map-keyboard-toggle, #open-menu, #look-center) {
+    position: relative;
+    grid-row: map-tools;
+    inset: auto;
+    align-self: stretch;
+    justify-self: stretch;
+    width: auto;
+    height: var(--map-button-size);
+    margin: 0;
+}
+:is(.in-world, .inspecting-map):not(.dpad-controls) :is(#open-map-lists, #look-center) { grid-column: 1; }
+:is(.in-world, .inspecting-map):not(.dpad-controls) #zoom {
+    display: grid;
+    grid-column: 3;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0;
+}
+:is(.in-world, .inspecting-map):not(.dpad-controls) #zoom button { min-width: 0; width: auto; }
+:is(.in-world, .inspecting-map):not(.dpad-controls) #map-keyboard-toggle { grid-column: 2; }
+:is(.in-world, .inspecting-map):not(.dpad-controls) #open-menu { grid-column: 4; }
+:is(.in-world, .inspecting-map):not(.dpad-controls) #zoom-in {
+    border-radius: 0.375rem 0 0 0.375rem;
+}
+:is(.in-world, .inspecting-map):not(.dpad-controls) #zoom-out {
+    border-left: 0;
+    border-radius: 0 0.375rem 0.375rem 0;
+}
+:is(.in-world, .inspecting-map):not(.dpad-controls):has(#look-center:not([hidden])) #open-map-lists { visibility: hidden; }
+:is(.in-world, .inspecting-map):not(.dpad-controls) #monster-health {
+    position: absolute;
+    grid-area: content;
+    display: grid;
+    grid-template-rows: calc(0.8125rem * 1.2) 3px;
+    gap: 0.25rem;
+    inset: 0.5rem 0.5rem auto;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    width: calc(100% - 1rem);
+    border-radius: 0;
+    background: transparent;
+}
+:is(.in-world, .inspecting-map):not(.dpad-controls) #monster-name {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+:is(.in-world, .inspecting-map):not(.dpad-controls) #monster-health-bar { height: 3px; }
+:is(.in-world, .inspecting-map):not(.dpad-controls) #monster-health-bar > :not(.filled) {
+    background: color-mix(in srgb, var(--track) 50%, var(--map));
 }
 #zoom button {
     min-width: 44px;
@@ -810,9 +966,27 @@ dt { color: var(--muted); }
 #discovery-arrow:focus-visible { outline: none; }
 #discovery-arrow:focus-visible span { outline: 2px solid var(--accent); outline-offset: -2px; }
 
+#message-row { grid-area: journal; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+#message-recall {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    width: 100%;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0.375rem;
+    background: transparent;
+    color: inherit;
+    text-align: start;
+    font: inherit;
+}
+main:not(.dpad-controls) #message-row { grid-template-columns: minmax(0, 1fr) 44px; }
+main:not(.dpad-controls) #message-row > :is(#journal, #command-prompt) { grid-area: 1 / 1; }
+main:not(.dpad-controls) #message-recall { grid-area: 1 / 2; }
+.in-world:not(.dpad-controls) #message-row { grid-template-columns: minmax(0, 1fr); background: var(--map); border-radius: 0.4375rem 0.4375rem 0 0; }
+.in-world:not(.dpad-controls) #message-recall { display: none; }
 :is(#journal, #message-pause) { margin: 0.25rem; }
 #journal {
-    grid-area: journal;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-items: center;
@@ -874,7 +1048,7 @@ dt { color: var(--muted); }
 }
 #journal.prompt { color: var(--accent); }
 #journal.prompt #latest-message { overflow: auto; overscroll-behavior: contain; }
-.in-world.dpad-controls .view:has(> #journal.notice:not([hidden])) { --journal-track: auto; }
+.in-world.dpad-controls .view:has(#journal.notice:not([hidden])) { --journal-track: auto; }
 .in-world.dpad-controls #journal.notice { height: auto; min-height: var(--journal-height); }
 .in-world.dpad-controls #journal.notice #latest-message { max-height: none; }
 .in-world #journal.notice .journal-entry.notice .journal-text { display: block; }
@@ -884,7 +1058,17 @@ dt { color: var(--muted); }
     background-color: transparent;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 35%, transparent);
 }
-.in-world #journal:active { background: var(--pressed); }
+.in-world:not(.dpad-controls) #journal {
+    background: var(--map);
+    border-radius: 0.4375rem 0.4375rem 0 0;
+    box-shadow: none;
+}
+.in-world:not(.dpad-controls) #journal:has(#latest-message:empty):not(:active) {
+    background: var(--map);
+    box-shadow: none;
+}
+.in-world:not(.dpad-controls) #latest-message > .secondary:not(:last-child) { opacity: 0.75; }
+.in-world.dpad-controls #journal:active { background: var(--pressed); }
 
 #message-pause {
     position: absolute;
@@ -907,7 +1091,7 @@ main:not(.in-world) :is(.view:has(#journal:not([hidden])), .shop-view) #message-
     grid-area: journal;
     position: static;
 }
-.view:has(#message-pause:not([hidden])) #journal { display: none; }
+.view:has(#message-pause:not([hidden])) #message-row { display: none; }
 #paused-message {
     max-height: 100%;
     overflow: auto;
@@ -919,7 +1103,6 @@ main:not(.in-world) :is(.view:has(#journal:not([hidden])), .shop-view) #message-
     min-height: 36px;
     padding-block-end: 0.125rem;
     padding-inline: 0.625rem;
-    border-color: var(--accent-border);
 }
 #continue-message > .key-hint { font-size: 0.75rem; line-height: 1; }
 .in-world #message-pause {
@@ -928,6 +1111,8 @@ main:not(.in-world) :is(.view:has(#journal:not([hidden])), .shop-view) #message-
     height: var(--journal-height);
     margin: 0;
 }
+main.swipe-message-pause #message-pause { grid-template-columns: minmax(0, 1fr); }
+main.swipe-message-pause :is(#open-map-lists, #zoom button, #map-keyboard-toggle, #open-menu, #look-center) { opacity: 0.5; }
 
 .controls {
     display: flex;
@@ -951,10 +1136,14 @@ main:not(.in-world) :is(.view:has(#journal:not([hidden])), .shop-view) #message-
     overflow-y: auto;
     text-align: start;
 }
+.in-world:not(.dpad-controls) :is(#command-prompt, #message-pause, #save-status:not(.error)) {
+    border: 0;
+    border-radius: 0.4375rem 0.4375rem 0 0;
+    background: var(--map);
+}
 .command-warning { margin: 0; padding: 0.625rem; color: var(--accent); font-size: 0.875rem; line-height: 1.45; white-space: pre-line; }
 #picker-prompt { margin: 0; padding: 0.625rem; font-size: 0.875rem; line-height: 1.45; }
 #picker .command-warning { border-top: 1px solid var(--border); }
-#target-warning { padding-inline: 0; }
 #actions-screen .control-mode-option { display: block; text-align: start; }
 .control-mode-option small { display: block; margin-top: 0.25rem; color: var(--muted); font-weight: normal; }
 #actions-screen .control-mode-option[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--pressed); }
@@ -1126,7 +1315,7 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .dpad-controls #pad-actions > #repeat-action { grid-area: 3 / 1; }
 #pad-actions > #look-action { grid-area: 3 / 1; }
 .compact-controls .game-controls-row {
-    grid-template-columns: repeat(6, minmax(0, 1fr)) repeat(6, minmax(calc(82px / 3), 1fr));
+    grid-template-columns: repeat(12, minmax(0, 1fr));
     grid-template-rows: repeat(2, 48px);
     gap: 0.25rem;
     align-items: stretch;
@@ -1146,7 +1335,7 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .compact-controls #pad-actions > #look-action { grid-area: 2 / 1 / 3 / 4; }
 .compact-controls #stand-still-action { grid-area: 2 / 4 / 3 / 7; }
 .compact-controls #pad-actions > #repeat-action { grid-area: 1 / 7 / 2 / 10; }
-.compact-controls #explore-controls { grid-area: 2 / 10 / 3 / 13; grid-template-columns: minmax(44px, 1fr) 44px; }
+.compact-controls #explore-controls { grid-area: 2 / 10 / 3 / 13; grid-template-columns: minmax(0, 1fr) min(44px, 40%); }
 .compact-controls #pad-actions > #stop-action { grid-area: 1 / 1 / 3 / 13; }
 .compact-controls:not(.travelling-controls) .game-controls-row:has(#movement-mode:not([hidden])) #stop-action { grid-row-end: 2; }
 .compact-controls:not(.travelling-controls) .game-controls-row:has(#stop-action:not([hidden])) #movement-mode { grid-area: 2 / 1 / 3 / 13; }
@@ -1167,10 +1356,10 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 #movement-mode button { min-width: 0; padding: 0; color: var(--muted); background: var(--panel); font-size: 0.8125rem; }
+main:not(.dpad-controls) #movement-mode button:not([aria-pressed="true"]) { background: var(--button); }
 #walk-mode { border-radius: 0.375rem 0 0 0.375rem; }
 #run-mode { border-left: 0; border-radius: 0 0.375rem 0.375rem 0; }
-#walk-mode[aria-pressed="true"] { color: var(--text); background: var(--pressed); box-shadow: inset 0 -2px var(--accent); }
-#run-mode[aria-pressed="true"] { color: var(--page); background: var(--accent); }
+#movement-mode button[aria-pressed="true"] { color: var(--text); background: var(--pressed); box-shadow: inset 0 -2px var(--accent); }
 .direction-pad.running-mode button { border-color: var(--accent); background: var(--pressed); }
 button:has(> .key-hint) {
     display: grid;
@@ -1308,15 +1497,11 @@ button > .key-hint {
 }
 #aim-target-switch span { color: var(--accent); font: bold 0.875rem/1 var(--mono); }
 #aim-bar .key-hint { margin: 0; }
-#confirm-aim:enabled { color: var(--page); background: var(--accent); font-weight: bold; }
-#confirm-aim:enabled .key-hint { color: inherit; }
-#confirm-aim:focus-visible { outline-color: var(--page); }
 #target-mode, #target-types { grid-column: 1 / -1; }
 #target-types { gap: 0; }
 #target-monster { border-radius: 0.375rem 0 0 0.375rem; }
 #target-location { border-radius: 0 0.375rem 0.375rem 0; border-left: 0; }
-#target-types [aria-pressed="true"] { color: var(--page); background: var(--accent); }
-#target-types [aria-pressed="true"] .key-hint { color: inherit; }
+#target-types [aria-pressed="true"] { color: var(--accent); background: var(--pressed); box-shadow: inset 0 -2px var(--accent); }
 #target-controls {
     width: 100%;
     max-width: 32rem;
@@ -1344,10 +1529,9 @@ button > .key-hint {
 main.targeting-controls .controls { min-height: 0 !important; }
 main.targeting-controls .game-controls-row { display: none; }
 #terminal-keys { grid-template-columns: minmax(0, 1fr) 60px minmax(0, 1fr); }
-:is(#confirm-key, #confirm-target, #select-target, #confirm-name, #confirm-text, #character-name-done) { border-color: var(--accent-border); }
 .keyboard-icon { vertical-align: middle; }
 #keyboard-toggle { color: var(--accent); }
-#keyboard-toggle[aria-expanded="true"] { color: var(--page); background: var(--accent); }
+#keyboard-toggle[aria-expanded="true"] { border-color: var(--accent); background: var(--pressed); }
 #terminal-keys > [hidden] { display: block !important; visibility: hidden; }
 #terminal-keys > :is(#look-inspect, #edit-history, #birth-start-over, #birth-reroll, #character-dump)[hidden],
 #terminal-keys.birth-confirmation-controls > [hidden],
@@ -1377,6 +1561,33 @@ main:has(#help-screen:not([hidden])) #terminal-keys > [hidden] {
 #terminal-keys.single-row-controls:not([hidden]) { display: flex; }
 #terminal-keys.single-row-controls > button { flex: 1; }
 #terminal-keys.single-row-controls > #keyboard-toggle { flex: 0 0 60px; }
+#swipe-actions { display: grid; margin-block-start: auto; }
+#swipe-actions > :is(#terminal-keys, #target-footer) {
+    display: flex;
+    gap: 0.25rem;
+    padding: 0;
+    border: 0;
+}
+#swipe-actions > :is(#terminal-keys, #target-footer) > button {
+    flex: 1;
+    min-width: 0;
+    min-height: 48px;
+}
+#swipe-actions > #continue-message { min-height: 48px; }
+#swipe-actions > #terminal-keys > [hidden] { display: none !important; }
+#swipe-actions > #terminal-keys > #keyboard-toggle { flex: 0 0 48px; }
+main.swipe-response :is(#play-keys, #pad-actions) { display: none; }
+main.swipe-response .game-controls-row:not(:has(#direction-pad:not([hidden]))) { display: none; }
+main.swipe-message-pause > .controls > :not(#swipe-actions) { display: none; }
+main.swipe-message-pause > .controls {
+    min-height: 0 !important;
+    height: auto;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+}
 #terminal-keys.aim-controls #confirm-key { grid-column: 1 / -1; grid-row: 1; }
 #terminal-keys.options-controls,
 main:has(#help-screen:not([hidden])) #terminal-keys { grid-template-columns: minmax(0, 1fr); }
@@ -1395,7 +1606,7 @@ main:has(#option-digits:not([hidden])) #keyboard-toggle { display: none !importa
 .keyboard-row button { flex: 1; min-width: 0; padding-inline: 0; }
 .keyboard-row .space-key { flex: 1.5; }
 .keyboard-utility-row button { min-width: min(44px, 15%); }
-:is(.keyboard-row, #keyboard-utilities) button[aria-pressed="true"] { color: var(--page); background: var(--accent); }
+:is(.keyboard-row, #keyboard-utilities) button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--pressed); }
 
 .menu-screen { overflow: auto; overscroll-behavior: contain; border-top: 1px solid var(--border); }
 .menu-screen.scroll-menu-items {
@@ -1493,10 +1704,8 @@ main:has(#option-digits:not([hidden])) #keyboard-toggle { display: none !importa
 #outcome-stats .character-rows > div { padding-block: 0.25rem; }
 #outcome-date { display: block; margin-top: 0.4rem; color: var(--muted); font-size: 0.75rem; }
 #outcome-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-#outcome-actions button:first-child { border-color: var(--accent-border); }
 #terminal-keys.results-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #terminal-keys.results-controls > [hidden] { display: none !important; }
-#terminal-keys.results-controls #confirm-key[data-key="Escape"] { border-color: var(--border); }
 #terminal-keys.results-controls:not(:has(#cancel-key:not([hidden]))) #confirm-key,
 #terminal-keys.results-controls:not(:has(#confirm-key:not([hidden]))) #cancel-key {
     grid-column: 1 / -1;
@@ -1552,7 +1761,7 @@ main:has(#character-screen:not([hidden])) #terminal-keys > [hidden] { display: n
 main.text-entry { justify-content: end; }
 main.text-entry.choosing .view:not(:has(#message-pause:not([hidden]))),
 main.text-entry:has(#message-pause:not([hidden])) .view > :not(#message-pause),
-main.choosing:has(#message-pause:not([hidden])) > .controls { display: none; }
+main.choosing:not(.swipe-message-pause):has(#message-pause:not([hidden])) > .controls { display: none; }
 main.text-entry:not(.starting) .view { flex: 0 1 auto; min-height: 0; max-height: 100%; }
 main.inscribing:not(.starting) .view { flex: 1 1 0; }
 main.inscribing #text-screen { overflow: hidden; padding-block-start: 0; }
@@ -1813,7 +2022,6 @@ main:not(.starting):has(:is(#birth-stats, #name-screen, #text-screen, #knowledge
 :is(#birth-history-value, #text-history-value) {
     max-height: max(3.5rem, calc(var(--visible-viewport-height, 100dvh) - 11rem));
 }
-#birth-history-done { border-color: var(--accent-border); }
 .birth-stat small { display: block; color: var(--muted); }
 .birth-stat > small { text-align: end; white-space: nowrap; }
 .birth-stat [data-input="buy-stat"] { grid-column: -2; }
@@ -1843,15 +2051,16 @@ button, #download-result {
 }
 button:enabled { cursor: pointer; }
 button:enabled:active { background: var(--pressed); }
-.confirm-action:enabled,
-:is(#confirm-name, #confirm-text, #character-name-done):enabled {
+.confirm-action:enabled:not([aria-disabled="true"]) {
     color: var(--page);
     background: var(--accent);
     border-color: var(--accent);
 }
-:is(.confirm-action, #confirm-name, #confirm-text, #character-name-done):enabled .key-hint { color: inherit; }
-:is(.confirm-action, #confirm-name, #confirm-text, #character-name-done):enabled:active { opacity: 0.85; }
-:is(.confirm-action, #confirm-name, #confirm-text, #character-name-done):focus-visible { outline-color: var(--page); }
+.confirm-action:enabled:not([aria-disabled="true"]) .key-hint { color: inherit; }
+.confirm-action:enabled:not([aria-disabled="true"]):active { opacity: 0.85; }
+.confirm-action:enabled:not([aria-disabled="true"]):focus-visible { outline-color: var(--page); }
+.danger-action { border-color: var(--alert); color: var(--alert); }
+.danger-action:focus-visible { outline-color: var(--alert); }
 button:disabled, button[aria-disabled="true"] { opacity: 0.5; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
@@ -2009,7 +2218,7 @@ main.picker-expanded .controls, .choosing .controls:has(#stat-method-character:n
 }
 
 @media (min-width: 48rem) {
-    main.in-world:not(.choosing):not(:has(#keyboard:not([hidden]))) {
+    main.in-world.dpad-controls:not(.choosing):not(:has(#keyboard:not([hidden]))) {
         display: grid;
         max-width: 64rem;
         grid-template:
@@ -2020,8 +2229,8 @@ main.picker-expanded .controls, .choosing .controls:has(#stat-method-character:n
     main.in-world > .view { grid-area: view; }
     main.in-world > #hud { grid-area: hud; min-width: 0; }
     main.in-world > .controls { grid-area: controls; min-width: 0; }
-    main.in-world:not(.choosing):not(:has(#keyboard:not([hidden]))) > #hud {
+    main.in-world.dpad-controls:not(.choosing):not(:has(#keyboard:not([hidden]))) > #hud {
         grid-template-rows: minmax(0, 1fr) auto;
     }
-    main.in-world:not(.choosing):not(:has(#keyboard:not([hidden]))) .hud-header { height: 100%; }
+    main.in-world.dpad-controls:not(.choosing):not(:has(#keyboard:not([hidden]))) .hud-header { height: 100%; }
 }
