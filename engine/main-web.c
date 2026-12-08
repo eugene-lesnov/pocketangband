@@ -2190,14 +2190,16 @@ bool web_map_cell(int x, int y, int gesture)
     if (!square_in_bounds(cave, grid)) return false;
     bool here = loc_eq(grid, player->grid);
     bool mouse = gesture == WEB_MAP_MOUSE_TAP || gesture == WEB_MAP_MOUSE_REPEAT;
-    bool inspect = gesture == WEB_MAP_INSPECT || (mouse && !OPT(player, mouse_movement));
-    bool direct_move = !inspect && gesture != WEB_MAP_HOLD;
-    bool repeat = gesture == WEB_MAP_REPEAT || gesture == WEB_MAP_MOUSE_REPEAT;
+    bool direct_move = mouse && OPT(player, mouse_movement);
     bool adjacent = map_cell_adjacent(grid);
     struct monster *mon = obvious_map_monster(grid);
     struct object *objects[z_info->floor_size];
     int count = scan_distant_floor(objects, N_ELEMENTS(objects), player, grid);
     struct chunk *known = player->cave;
+    if (gesture == WEB_MAP_INSPECT) {
+        describe_map_cell(x, y, grid, false, 0, mon, objects, count, NULL);
+        return false;
+    }
     if (player->timed[TMD_COMMAND]) {
         struct monster *controlled = get_commanded_monster();
         if (direct_move && !player->timed[TMD_IMAGE] && controlled && monster_is_obvious(controlled) &&
@@ -2216,7 +2218,8 @@ bool web_map_cell(int x, int y, int gesture)
     unsigned actions = map_actions(grid, mon, objects, count, gesture != WEB_MAP_HOLD, nearby);
     bool menu = gesture == WEB_MAP_HOLD || here || (actions && (adjacent || mon));
     bool can_move = direct_move && !menu && square_in_bounds_fully(cave, grid);
-    if (can_move && repeat) return queue_map_command(adjacent ? CMD_WALK : CMD_PATHFIND, grid);
+    if (can_move && gesture == WEB_MAP_MOUSE_REPEAT)
+        return queue_map_command(adjacent ? CMD_WALK : CMD_PATHFIND, grid);
     describe_map_cell(x, y, grid, menu, actions, mon, objects, count, nearby);
     if (can_move) {
         bool reachable = adjacent ?

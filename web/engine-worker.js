@@ -132,9 +132,8 @@ self.addEventListener("message", ({ data }) => {
             } else {
                 const repeat = selected?.canRoute && data.x === selected.x && data.y === selected.y;
                 if (data.openMenu === true) data.code = 1;
-                else if (data.inspect === true) data.code = 3;
                 else if (data.mouse === true) data.code = repeat ? 5 : 4;
-                else data.code = repeat ? 2 : 0;
+                else data.code = 3;
             }
         }
         const { region } = waiting;

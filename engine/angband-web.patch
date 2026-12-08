@@ -1875,7 +1875,7 @@ index 956ef26..995f5d8 100644
 +	bool can_inspect, bool attack, bool looking, int x, int y);
 +void web_show_monster_details(const struct monster *mon, const struct monster_lore *lore);
 +enum { WEB_MAP_TERM = 6 };
-+enum web_map_gesture { WEB_MAP_TAP, WEB_MAP_HOLD, WEB_MAP_REPEAT, WEB_MAP_INSPECT,
++enum web_map_gesture { WEB_MAP_HOLD = 1, WEB_MAP_INSPECT = 3,
 +	WEB_MAP_MOUSE_TAP, WEB_MAP_MOUSE_REPEAT };
 +bool web_map_cell(int x, int y, int gesture);
 +bool web_act_on_map_cell(int x, int y, int action);

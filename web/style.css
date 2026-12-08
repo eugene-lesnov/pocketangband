@@ -2088,9 +2088,6 @@ main:not(.starting):has(:is(#birth-stats, #name-screen, #text-screen, #knowledge
 .options-menu .menu-rows .read-only { opacity: 1; color: var(--muted); }
 .options-menu .menu-rows [aria-pressed="true"] .price { color: var(--hp-color); }
 .options-menu .menu-rows [aria-pressed="false"] .price { color: var(--muted); }
-.menu-rows .map-tap-option { grid-template-columns: minmax(0, 1fr) auto; }
-.map-tap-option::after { content: "Off"; color: var(--muted); }
-.map-tap-option[aria-pressed="true"]::after { content: "On"; color: var(--hp-color); }
 button, #download-result {
     min-height: var(--button-min-height);
     padding: 0 0.2rem;

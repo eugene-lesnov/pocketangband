@@ -509,7 +509,7 @@ const finePointer = matchMedia("(any-pointer: fine)");
 let preferencesWriteFailed = false;
 
 function loadPreferences() {
-    const defaults = { controlMode: "swipe", tapToMove: true, tiles: 0, lastSave: "", useCategories: {} };
+    const defaults = { controlMode: "swipe", tiles: 0, lastSave: "", useCategories: {} };
     try {
         const saved = JSON.parse(localStorage.getItem(preferencesKey));
         if (!saved || typeof saved !== "object" || Array.isArray(saved)) return defaults;
@@ -518,6 +518,7 @@ function loadPreferences() {
         delete saved.keepDirectionPad;
         delete saved.leftHanded;
         delete saved.fastAim;
+        delete saved.tapToMove;
         for (const [key, fallback] of Object.entries(defaults)) {
             if (typeof saved[key] !== typeof fallback) saved[key] = fallback;
         }
@@ -2304,9 +2305,9 @@ function appendControlsHelp(container) {
         "Swipe: choose Walk or Run, then drag to preview one of eight directions. Lift your finger to take one step or start running. Return to the circle to cancel without taking a turn.",
         "Holding a swipe does not move your character. Turn the swipe to change direction. Once running, press Stop or Walk to stop.",
         "In Swipe mode, drag with two fingers to move the map. Pinch to zoom.",
-        "With Tap map to move on, tap a distant cell twice to travel.",
+        "Tap a map cell to see what is there or what you remember about it.",
         "D-pad: choose Walk or Run, then press a direction. When aiming, a direction performs the action immediately; while looking, it moves the cursor.",
-        "Hold a map cell to open its actions. Tap your character or Actions for available commands.",
+        "Hold a map cell to open its actions. Tap Actions for available commands.",
         "Swipe to aim and lift to act, or tap a target and confirm.",
         usesDpad() ? "Tap the message bar for Message recall. Tap the HP panel for Character." :
             "Tap Information (the i in a circle) below the map for Character, Effects, Message recall and visible lists."
@@ -3047,7 +3048,7 @@ function sendInput(input) {
 
     setMapListsOpen(false);
     if (!saveStatus.classList.contains("error")) saveStatus.hidden = true;
-    const movingToCell = input.type === "map-cell" && !input.openMenu && !input.inspect && context.mapCell?.canRoute &&
+    const movingToCell = input.type === "map-cell" && input.mouse && !input.openMenu && context.mapCell?.canRoute &&
         input.x === context.mapCell?.x && input.y === context.mapCell?.y;
     runningFromPad = input.type === "run-direction";
     exploring = mode === "command" && input.type === "key" && input.code === keyCode("p");
@@ -3753,7 +3754,6 @@ function renderActionsPanel() {
             return button;
         });
         actionsScreen.replaceChildren(heading, ...buttons);
-        if (!usesDpad()) actionsScreen.append(mapTapOption());
         return;
     }
     const currentGraphics = views.map.frame?.graphicsMode ?? 0;
@@ -4021,28 +4021,6 @@ function scrollMenuRowIntoView(row, scrollArea) {
     else if (bounds.bottom > screen.bottom) scrollArea.scrollTop += bounds.bottom - screen.bottom;
 }
 
-function mapTapOption() {
-    const label = "Tap map to move";
-    const detail = usesDpad() ? "Turn off to inspect cells with a tap and move with the direction pad." :
-        "Tap an adjacent clear cell to walk. Tap a distant cell twice to travel. Turn off to inspect only.";
-    const button = makeButton(label);
-    button.className = "map-tap-option";
-    button.setAttribute("aria-description", detail);
-    const text = document.createElement("span");
-    const hint = document.createElement("small");
-    hint.textContent = detail;
-    text.append(label, hint);
-    button.replaceChildren(text);
-    button.setAttribute("aria-pressed", String(preferences.tapToMove));
-    button.onclick = () => {
-        preferences.tapToMove = !preferences.tapToMove;
-        savePreferences();
-        button.setAttribute("aria-pressed", String(preferences.tapToMove));
-        updateControls();
-    };
-    return button;
-}
-
 function renderMenu(state, description = state?.description ?? "") {
     const { screen: menuScreen, description: menuDescription, rows: menuRows,
         sections: menuSections, summary: menuSummary, items: menuItems, empty: menuEmpty } = activeList;
@@ -4232,7 +4210,6 @@ function renderMenu(state, description = state?.description ?? "") {
             (ending ? endings : choices).push(button);
         }
     }
-    if (usesDpad() && state.options === "Options") choices.push(mapTapOption());
     menuRows.replaceChildren(...choices);
     outcomeActions.replaceChildren(...endings);
     const focusedAction = menuActions.contains(document.activeElement) ?
@@ -4812,8 +4789,7 @@ for (const view of [views.map, views.target]) {
             choosingDirection = false;
             selectedDirection = selectedActionCell = undefined;
         }
-        sendInput({ type, x: cellX, y: cellY, openMenu,
-            mouse: pointerType === "mouse", inspect: pointerType !== "mouse" && !preferences.tapToMove });
+        sendInput({ type, x: cellX, y: cellY, openMenu, mouse: pointerType === "mouse" });
     }
 
     view.viewport.addEventListener("pointerdown", (event) => {
