@@ -3,6 +3,7 @@ import { ExploreCamera } from "./explore-camera.js";
 import { renderInscriptionHelp } from "./inscriptions.js";
 import { applyOfflineUpdate, checkOfflineUpdate, offlineController, prepareOffline } from "./offline.js";
 import { graphicsModes, loadTiles, styleTerminalTile, tileAt } from "./tiles.js";
+import { validateTransferFiles } from "./save-transfer.js";
 
 const main = document.querySelector("main");
 const launch = document.querySelector("#launch");
@@ -18,6 +19,25 @@ const confirmDeleteSave = document.querySelector("#confirm-delete-save");
 const deleteSaveIcon = document.querySelector("#delete-save-icon");
 const deleteSaveStatus = document.querySelector("#delete-save-status");
 const deleteSaveError = document.querySelector("#delete-save-error");
+const transferStatus = document.querySelector("#save-transfer-status");
+const importSaveDialog = document.querySelector("#import-save-dialog");
+const importSaveForm = document.querySelector("#import-save-form");
+const importSaveFile = document.querySelector("#import-save-file");
+const importLoreFile = document.querySelector("#import-lore-file");
+const importLoreOptions = document.querySelector("#import-lore-options");
+const replaceLore = document.querySelector("#replace-lore");
+const replaceLoreLabel = document.querySelector("#replace-lore-label");
+const clearImportLore = document.querySelector("#clear-import-lore");
+const importSaveStatus = document.querySelector("#import-save-status");
+const cancelImportSave = document.querySelector("#cancel-import-save");
+const confirmImportSave = document.querySelector("#confirm-import-save");
+const exportSaveDialog = document.querySelector("#export-save-dialog");
+const exportSaveStatus = document.querySelector("#export-save-status");
+const exportSaveIcon = document.querySelector("#export-save-icon");
+const exportSaveFilename = document.querySelector("#export-save-filename");
+const exportLoreOptions = document.querySelector("#export-lore-options");
+const exportLore = document.querySelector("#export-lore");
+const confirmExportSave = document.querySelector("#confirm-export-save");
 const viewTitle = document.querySelector("#view-title");
 const monsterSort = document.querySelector("#monster-sort");
 const zoom = document.querySelector("#zoom");
@@ -452,6 +472,9 @@ let playingGame = false;
 let saving = false;
 let deletingSave = false;
 let deleteTarget;
+let importRequest;
+let importingSave = false;
+let exportFiles = [];
 let availableUpdate;
 let checkingUpdate = false;
 let applyingUpdate = false;
@@ -1400,6 +1423,7 @@ function updateMenuControls(disabled, choosing) {
         deleteSaveStatus.textContent = "";
         deleteSaveError.textContent = "";
     }
+    if (mode !== undefined && mode !== "save-slots") transferStatus.hidden = true;
     pickerToggle.disabled = disabled || !choosing;
     monsterSort.disabled = disabled;
     monsterSort.setAttribute("aria-pressed", String(!!context.sortByExp));
@@ -1407,7 +1431,7 @@ function updateMenuControls(disabled, choosing) {
     terminalKeys.classList.toggle("options-controls", Boolean(menu?.options));
     setActions(actionsScreen, !!openPanel && openPanel !== "character",
         disabled || (openPanel === "tiles" && actionsScreen.contains(loadingTiles ?? null)));
-    setActions(menuActions, !!menu?.actions.length && !openPanel, disabled);
+    setActions(menuActions, (!!menu?.actions.length || mode === "save-slots") && !openPanel, disabled);
     activeList.rows.disabled = activeList.sections.disabled = disabled;
 }
 
@@ -1820,6 +1844,122 @@ deleteSaveDialog.addEventListener("submit", (event) => {
 deleteSaveDialog.addEventListener("close", () => {
     if (!deleteSaveDialog.open) deleteTarget = undefined;
 });
+
+function setImportPending(pending) {
+    importingSave = pending;
+    for (const control of [importSaveFile, importLoreFile, replaceLore, clearImportLore, cancelImportSave, confirmImportSave]) {
+        control.disabled = pending;
+    }
+}
+
+function showImportError(message) {
+    importSaveStatus.textContent = message;
+    importSaveStatus.classList.add("error");
+}
+
+function resetImportLore() {
+    replaceLore.checked = false;
+    replaceLoreLabel.hidden = clearImportLore.hidden = !importLoreFile.files.length;
+}
+
+importLoreFile.addEventListener("change", resetImportLore);
+clearImportLore.addEventListener("click", () => {
+    importLoreFile.value = "";
+    resetImportLore();
+    importSaveStatus.textContent = "";
+});
+importSaveForm.addEventListener("change", () => {
+    importSaveStatus.textContent = "";
+    importSaveStatus.classList.remove("error");
+});
+
+importSaveDialog.addEventListener("cancel", (event) => {
+    if (importingSave) event.preventDefault();
+});
+cancelImportSave.addEventListener("click", () => importSaveDialog.close());
+importSaveForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (importingSave) return;
+    const file = importSaveFile.files[0];
+    const lore = importLoreFile.files[0];
+    try {
+        validateTransferFiles(file, lore);
+        if (lore && !replaceLore.checked) throw new Error("Confirm replacing local monster memory, or remove the optional file.");
+    } catch (error) {
+        showImportError(error.message);
+        return;
+    }
+    if (mode !== "save-slots" || request !== importRequest ||
+        !sendInput({ type: "import-save", file, lore, replaceLore: replaceLore.checked })) {
+        showImportError("The save slot selection changed. Close this dialog and try again.");
+        return;
+    }
+    setImportPending(true);
+    importSaveStatus.classList.remove("error");
+    importSaveStatus.textContent = "Checking and importing save…";
+    updateControls();
+});
+
+function clearSaveExport() {
+    exportFiles = [];
+    exportSaveFilename.textContent = "";
+    confirmExportSave.disabled = true;
+    exportLore.disabled = false;
+    exportLoreOptions.hidden = true;
+    exportLoreOptions.open = false;
+    exportSaveStatus.classList.remove("error");
+}
+
+function prepareSaveExport({ filename, savedAt, data, lore }) {
+    if (!exportSaveDialog.open) return;
+    clearSaveExport();
+    exportFiles = [new File([data], filename, { type: "application/octet-stream", lastModified: savedAt })];
+    if (lore?.length) exportFiles.push(new File([lore], "lore.txt", { type: "text/plain" }));
+    exportSaveFilename.textContent = filename;
+    exportSaveStatus.textContent = "";
+    confirmExportSave.disabled = false;
+    exportLoreOptions.hidden = exportFiles.length < 2;
+}
+
+for (const [index, button] of [confirmExportSave, exportLore].entries()) {
+    button.addEventListener("click", async () => {
+        const file = exportFiles[index];
+        if (!file) return;
+        confirmExportSave.disabled = exportLore.disabled = true;
+        exportSaveStatus.classList.remove("error");
+        try {
+            if (navigator.maxTouchPoints > 0 && navigator.canShare?.({ files: [file] })) {
+                try {
+                    await navigator.share({ files: [file] });
+                    if (exportFiles[index] === file) exportSaveDialog.close();
+                    return;
+                } catch (error) {
+                    if (error.name === "AbortError") return;
+                }
+            }
+            const url = URL.createObjectURL(file);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = file.name;
+            link.target = "_blank";
+            link.rel = "noopener";
+            document.body.append(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 60_000);
+            if (exportFiles[index] === file) exportSaveDialog.close();
+        } catch (error) {
+            if (exportFiles[index] === file) {
+                exportSaveStatus.textContent = "Could not export the file. Try again.";
+                exportSaveStatus.classList.add("error");
+            }
+        } finally {
+            confirmExportSave.disabled = !exportFiles.length;
+            exportLore.disabled = false;
+        }
+    });
+}
+exportSaveDialog.addEventListener("close", clearSaveExport);
 
 function setActions(group, visible, disabled) {
     group.hidden = !visible;
@@ -2452,6 +2592,9 @@ function getViewTitle({ character, outcome }) {
 
 function stop(message, failed) {
     stopped = true;
+    setImportPending(false);
+    if (importSaveDialog.open) importSaveDialog.close();
+    if (exportSaveDialog.open) exportSaveDialog.close();
     if (deleteSaveDialog.open) deleteSaveDialog.close();
     playingGame = inspectingChoice = false;
     inventoryView = undefined;
@@ -2613,6 +2756,7 @@ function handleWorkerMessage({ data }) {
             }
             playingGame = data.playing;
             request = data.request;
+            if (data.mode === "save-slots" && importSaveDialog.open && !importingSave) importRequest = request;
             context = data.context;
             if (!context.mapCell?.here) stairMenuTrigger = playerActionsTrigger = undefined;
             if (mode === "overview") context.overviewFrame = views.terminal.frame;
@@ -2750,6 +2894,31 @@ function handleWorkerMessage({ data }) {
         }
         case "file-download":
             downloadFile(data);
+            break;
+        case "save-exported":
+            prepareSaveExport(data);
+            break;
+        case "save-imported":
+            setImportPending(false);
+            importSaveDialog.close();
+            transferStatus.textContent = `Imported as ${data.slot}. Select it to continue.`;
+            transferStatus.hidden = false;
+            preferences.lastSave = data.slot;
+            savePreferences();
+            break;
+        case "save-transfer-error":
+            setImportPending(false);
+            if (data.request !== undefined) {
+                request = data.request;
+                updateControls();
+            }
+            if (importSaveDialog.open) {
+                showImportError(data.message);
+                importRequest = data.request;
+            } else if (exportSaveDialog.open) {
+                exportSaveStatus.textContent = data.message;
+                exportSaveStatus.classList.add("error");
+            } else deleteSaveError.textContent = data.message;
             break;
         case "saving": {
             clearTimeout(saveNoticeTimer);
@@ -3242,6 +3411,26 @@ main.addEventListener("click", (event) => {
     }
     if (input.type === "delete-save") {
         openDeleteSave(button, input.code);
+        return;
+    }
+    if (input.type === "import-save") {
+        if (mode !== "save-slots" || request === undefined) return;
+        importRequest = request;
+        importSaveForm.reset();
+        importLoreOptions.open = false;
+        resetImportLore();
+        importSaveStatus.textContent = "";
+        importSaveStatus.classList.remove("error");
+        setImportPending(false);
+        importSaveDialog.showModal();
+        return;
+    }
+    if (input.type === "export-save") {
+        if (mode !== "save-slots" || !sendInput(input)) return;
+        clearSaveExport();
+        exportSaveStatus.textContent = "Preparing files…";
+        exportSaveDialog.showModal();
+        updateControls();
         return;
     }
     if (input.type === "set-tiles") {
@@ -4050,7 +4239,12 @@ function renderMenu(state, description = state?.description ?? "") {
             remove.className = "delete-save";
             remove.setAttribute("aria-haspopup", "dialog");
             remove.replaceChildren(deleteSaveIcon.content.cloneNode(true));
-            controls.append(button, remove);
+            const exportSave = makeInput("export-save", row.index, `Export save: ${label}`);
+            exportSave.className = "export-save";
+            exportSave.title = "Export save";
+            exportSave.setAttribute("aria-haspopup", "dialog");
+            exportSave.replaceChildren(exportSaveIcon.content.cloneNode(true));
+            controls.append(button, exportSave, remove);
             choices.push(controls);
         } else {
             (ending ? endings : choices).push(button);
@@ -4076,6 +4270,11 @@ function renderMenu(state, description = state?.description ?? "") {
         }
         return button;
     }));
+    if (saveSlots) {
+        const importSave = makeInput("import-save", -1, "Import save");
+        importSave.setAttribute("aria-haspopup", "dialog");
+        menuActions.prepend(importSave);
+    }
     if (focusedAction && !differentList) {
         [...menuActions.children].find((button) => (button.dataset.key ?? button.dataset.input) === focusedAction)
             ?.focus({ preventScroll: true });
@@ -4826,7 +5025,7 @@ window.addEventListener("pageshow", () => {
 
 document.addEventListener("keydown", (event) => {
     cancelMapSwipe();
-    if (deleteSaveDialog.open || messageDialog.open || effectsDialog.open) return;
+    if (deleteSaveDialog.open || importSaveDialog.open || exportSaveDialog.open || messageDialog.open || effectsDialog.open) return;
     if (menu?.search || event.target === knowledgeSearch) {
         if (event.isComposing) return;
         if (event.key === "Escape") {

@@ -1,5 +1,6 @@
 import createAngband from "./angband.js";
 import { graphicsModes } from "./tiles.js";
+import { validateTransferFiles, validateImport, saveFilename } from "./save-transfer.js";
 
 const profileDirectory = "/__POCKETANGBAND_PROFILE__-profile";
 let preferredSaveSlot = new URL(self.location.href).searchParams.get("slot") || "";
@@ -61,6 +62,18 @@ self.addEventListener("message", ({ data }) => {
             deleteSaveError("The save slot selection changed. Try again.", waiting?.request);
             return;
         }
+        input.push(data);
+        wakeInput();
+        return;
+    }
+    if (data.type === "import-save" || data.type === "export-save") {
+        if (waiting?.mode !== "save-slots" || data.request !== waiting.request ||
+            (data.type === "export-save" && !waiting.menu?.rows.some((row) => row.index === data.code && row.enabled))) {
+            self.postMessage({ type: "save-transfer-error", message: "The save slot selection changed. Try again.",
+                request: waiting?.request });
+            return;
+        }
+        if (data.type === "import-save") data.code = -1;
         input.push(data);
         wakeInput();
         return;
@@ -183,12 +196,43 @@ async function deleteProfileFiles(idbfs, paths) {
     });
 }
 
+async function importProfileFiles(game, path, data, lorePath, lore, savedAt) {
+    const db = await new Promise((resolve, reject) => {
+        game.IDBFS.getDB(profileDirectory, (error, database) => {
+            if (error) reject(error);
+            else resolve(database);
+        });
+    });
+    const directories = [];
+    for (let directory = path.slice(0, path.lastIndexOf("/")); directory.length >= profileDirectory.length;
+        directory = directory.slice(0, directory.lastIndexOf("/"))) {
+        const stat = game.FS.stat(directory);
+        directories.push([directory, { timestamp: stat.mtime, mode: stat.mode }]);
+    }
+    await new Promise((resolve, reject) => {
+        const transaction = db.transaction(game.IDBFS.DB_STORE_NAME, "readwrite");
+        transaction.oncomplete = resolve;
+        transaction.onabort = () => reject(transaction.error || new Error("Import transaction aborted."));
+        try {
+            const store = transaction.objectStore(game.IDBFS.DB_STORE_NAME);
+            for (const [directory, entry] of directories) store.put(entry, directory);
+            const timestamp = new Date();
+            store.add({ timestamp: savedAt, mode: 0o100666, contents: data }, path);
+            if (lore) store.put({ timestamp, mode: 0o100666, contents: lore }, lorePath);
+        } catch (error) {
+            transaction.abort();
+            reject(error);
+        }
+    });
+}
+
 async function play(afterRun) {
     let world;
     let fileDownloadError;
     let pendingAction;
     let retryingCheckpoint = false;
     let lastError;
+    let exitCode;
     let finish;
     const exited = new Promise((resolve) => {
         finish = resolve;
@@ -324,6 +368,43 @@ async function play(afterRun) {
             self.postMessage({ type: "save-deleted", slot: path.split("/").pop() });
             return 1;
         },
+        async transferSaveFile(transfer, path, userDirectory) {
+            const fs = game.FS;
+            const lorePath = userDirectory + "/lore.txt";
+            try {
+                if (transfer.type === "export-save") {
+                    const data = fs.readFile(path);
+                    const savedAt = fs.stat(path).mtime;
+                    const lore = fs.analyzePath(lorePath).exists ? fs.readFile(lorePath) : undefined;
+                    const character = await validateImport(data, undefined, userDirectory);
+                    const filename = saveFilename(character, savedAt);
+                    self.postMessage({ type: "save-exported", filename, savedAt: savedAt.getTime(), data, lore },
+                        lore ? [data.buffer, lore.buffer] : [data.buffer]);
+                    return 0;
+                }
+                const file = transfer.file;
+                const loreFile = transfer.lore;
+                validateTransferFiles(file, loreFile);
+                if (loreFile && transfer.replaceLore !== true) throw new Error("Confirm replacing local monster memory.");
+                const data = new Uint8Array(await file.arrayBuffer());
+                const lore = loreFile ? new Uint8Array(await loreFile.arrayBuffer()) : undefined;
+                await validateImport(data, lore, userDirectory);
+                if (fs.analyzePath(path).exists) throw new Error("The save slot is already in use. Try again.");
+                try {
+                    await importProfileFiles(game, path, data, lorePath, lore, new Date(file.lastModified ?? Date.now()));
+                } catch (error) {
+                    console.error(error);
+                    throw new Error("Could not store the imported save. Check the available browser storage and try again.");
+                }
+                preferredSaveSlot = path.split("/").pop();
+                self.postMessage({ type: "save-imported", slot: preferredSaveSlot });
+                return 1;
+            } catch (error) {
+                console.error(error);
+                self.postMessage({ type: "save-transfer-error", message: error.message || "Could not transfer the save." });
+                return 0;
+            }
+        },
         async persistProfile(saved, outcome, automatic, loreSaved) {
             let ok = false;
             if (saved) {
@@ -351,6 +432,7 @@ async function play(afterRun) {
             console.error(message);
         },
         onExit(code) {
+            exitCode = code;
             readMessageRecall = undefined;
             clearTimeout(waiting?.retryTimer);
             waiting = undefined;
@@ -368,6 +450,11 @@ async function play(afterRun) {
         throw new Error("Could not open the Angband profile.");
     }
     game.callMain([afterRun === "new-game" ? "-n" : "-c", "-uPLAYER"]);
+    void game.Asyncify.whenDone().catch((error) => {
+        if (error?.name === "ExitStatus" && error.status === exitCode) return;
+        console.error(error);
+        finish({ type: "exit", code: 1, message: error.message || "Angband stopped unexpectedly." });
+    });
     return exited;
 }
 

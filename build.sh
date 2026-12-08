@@ -168,7 +168,7 @@ emcc -O2 -Isrc -DBUILD_ID="$angband_version" \
     -DPRIVATE_USER_PATH="\"/$profile_name-profile\"" -DUSE_PRIVATE_PATHS \
     -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=worker -sEXIT_RUNTIME=1 \
     -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sALLOW_MEMORY_GROWTH \
-    -sINVOKE_RUN=0 -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain -lidbfs.js \
+    -sINVOKE_RUN=0 -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain,Asyncify -lidbfs.js \
     -sEMIT_EMSCRIPTEN_LICENSE=1 --preload-file lib@/lib \
     "${sources[@]}" src/main.c src/main-web.c -o angband.js
 

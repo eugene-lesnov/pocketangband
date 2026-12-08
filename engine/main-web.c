@@ -718,8 +718,29 @@ EM_JS(void, set_splash_version, (const char *version), {
     Module['inputContext'] = { version: UTF8ToString(version) };
 });
 
+EM_JS(bool, web_validating_import, (void), {
+    return !!Module['validateImport'];
+});
+
+EM_JS(void, begin_import_save, (void), {
+    Module['checkingSave'] = true;
+});
+
+EM_JS(void, report_import_validation, (bool ok, const char *name, int level, const char *race, const char *class_name), {
+    self.postMessage({ ok: !!ok, character: ok ? {
+        name: UTF8ToString(name), level, race: UTF8ToString(race), className: UTF8ToString(class_name),
+    } : undefined });
+});
+
 void web_show_splash(bool startup)
 {
+    if (startup && web_validating_import()) {
+        begin_import_save();
+        bool ok = savefile_load("/import-save", false);
+        report_import_validation(ok, ok ? player->full_name : "", ok ? player->lev : 0,
+            ok ? player->race->name : "", ok ? player->class->name : "");
+        quit(NULL);
+    }
     if (startup && skip_splash()) return;
     enum web_input_mode previous = web_set_input_mode(WEB_INPUT_SPLASH);
     set_splash_version(buildver);
@@ -2348,7 +2369,7 @@ EM_JS(int, take_input, (int *code, int *x, int *y, int row, int preview, int sec
         int store_action, int aim_cell, int target_cell, int map_cell, int map_action,
         int buy_stat, int sell_stat, int tiles_event, int name_event, int history_event,
         int text_event, int delete_event, int run_direction, int character_event, int new_game, int quick_action, int button,
-        int aim_direction), {
+        int aim_direction, int transfer_event), {
     const event = Module['takeInput']();
     if (!event) return 0;
     if (event.mouseAvailable !== undefined) Module['mouseAvailable'] = event.mouseAvailable;
@@ -2383,6 +2404,10 @@ EM_JS(int, take_input, (int *code, int *x, int *y, int row, int preview, int sec
         case "menu-row": return row;
         case "menu-preview": return preview;
         case "delete-save": return delete_event;
+        case "import-save":
+        case "export-save":
+            Module['saveTransfer'] = event;
+            return transfer_event;
         case "new-game": return new_game;
         case "menu-section": return section;
         case "store-action": return store_action;
@@ -2500,6 +2525,12 @@ bool web_delete_save_file(const char *path, const char *panic)
     return delete_save_file(path, panic);
 }
 
+EM_ASYNC_JS(bool, web_transfer_save_file, (const char *path, const char *user_directory), {
+    const transfer = Module['saveTransfer'];
+    Module['saveTransfer'] = undefined;
+    return await Module['transferSaveFile'](transfer, UTF8ToString(path), UTF8ToString(user_directory));
+});
+
 void web_note_forced_turn(void)
 {
     if (!forced_turns) {
@@ -2603,7 +2634,8 @@ static errr queue_input(void)
         EVT_WEB_MENU_SECTION, EVT_WEB_STORE_ACTION, EVT_WEB_AIM_CELL, EVT_WEB_TARGET_CELL,
         EVT_WEB_MAP_CELL, EVT_WEB_MAP_ACTION, EVT_WEB_BUY_STAT, EVT_WEB_SELL_STAT, EVT_WEB_TILES,
         EVT_WEB_NAME, EVT_WEB_HISTORY, EVT_WEB_TEXT, EVT_WEB_DELETE, EVT_WEB_RUN_DIRECTION,
-        EVT_WEB_CHARACTER, EVT_WEB_NEW_GAME, EVT_WEB_QUICK_ACTION, EVT_BUTTON, EVT_WEB_AIM_DIRECTION);
+        EVT_WEB_CHARACTER, EVT_WEB_NEW_GAME, EVT_WEB_QUICK_ACTION, EVT_BUTTON, EVT_WEB_AIM_DIRECTION,
+        EVT_WEB_TRANSFER);
 
     if (type == EVT_NONE) return 1;
     bool opening_player_actions = type == EVT_WEB_MAP_CELL && player &&

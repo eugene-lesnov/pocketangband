@@ -165,6 +165,7 @@
             </div>
             <div id="menu-screen" class="menu-screen" hidden>
                 <p id="delete-save-error" role="alert"></p>
+                <p id="save-transfer-status" role="status" hidden></p>
                 <section id="outcome-summary" class="character-identity" aria-label="Run summary" hidden>
                     <h3 id="outcome-name"></h3>
                     <p id="outcome-class"></p>
@@ -595,6 +596,44 @@
         </form>
     </dialog>
     <p id="delete-save-status" role="status"></p>
+    <dialog id="import-save-dialog" class="save-transfer-dialog" aria-labelledby="import-save-title">
+        <form id="import-save-form" novalidate>
+            <h2 id="import-save-title">Import save</h2>
+            <p>Continue a game from PocketAngband or Angband 4.2.6. The character will be added to a new slot.</p>
+            <label>Save file<input id="import-save-file" type="file" required></label>
+            <details id="import-lore-options">
+                <summary>Monster memory (optional)</summary>
+                <p>The save is enough to continue playing. Add lore.txt only to transfer learned monster details too.</p>
+                <label>Monster memory file<input id="import-lore-file" type="file" accept=".txt"></label>
+                <label id="replace-lore-label" class="checkbox-label" hidden>
+                    <input id="replace-lore" type="checkbox">
+                    Replace monster memory shared by all characters on this device.
+                </label>
+                <button id="clear-import-lore" type="button" hidden>Remove file</button>
+            </details>
+            <p id="import-save-status" role="status" aria-live="polite"></p>
+            <div class="key-row">
+                <button id="cancel-import-save" type="button">Back</button>
+                <button id="confirm-import-save" class="confirm-action" type="submit">Import</button>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="export-save-dialog" class="save-transfer-dialog" aria-labelledby="export-save-title">
+        <h2 id="export-save-title">Export save</h2>
+        <p>Use this save in PocketAngband on another device or in Angband 4.2.6.</p>
+        <p id="export-save-filename"></p>
+        <p id="export-save-status" role="status" aria-live="polite">Preparing files…</p>
+        <details id="export-lore-options" hidden>
+            <summary>Monster memory (optional)</summary>
+            <p>The save is enough to continue playing. Export lore.txt separately to transfer learned monster details too. It is shared by all characters.</p>
+            <button id="export-lore" type="button">Export monster memory</button>
+            <p>On desktop Angband, put lore.txt in the user directory while the game is closed. Back up any existing lore.txt before replacing it.</p>
+        </details>
+        <form method="dialog" class="key-row">
+            <button>Back</button>
+            <button id="confirm-export-save" class="confirm-action" type="button" disabled>Export</button>
+        </form>
+    </dialog>
     <template id="menu-list-template">
         <div class="menu-summary" hidden></div>
         <fieldset class="menu-sections" aria-label="Item lists" hidden></fieldset>
@@ -607,6 +646,12 @@
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 7h16m-11 0V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/>
+        </svg>
+    </template>
+    <template id="export-save-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/>
         </svg>
     </template>
 </body>

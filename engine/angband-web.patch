@@ -365,12 +365,13 @@ index 317a820..a0f9798 100644
  	if (player->is_dead || new_game) {
  		character_generated = false;
  		textui_do_birth();
-@@ -761,6 +798,34 @@ static void cleanup_savefile_selection_strings(char **entries, int count)
+@@ -761,6 +798,35 @@ static void cleanup_savefile_selection_strings(char **entries, int count)
  	mem_free(entries);
  }
  
 +#ifdef __EMSCRIPTEN__
 +extern bool web_delete_save_file(const char *path, const char *panic);
++extern bool web_transfer_save_file(const char *path, const char *user_directory);
 +
 +static void web_find_free_slot(char *path, size_t len)
 +{
@@ -412,7 +413,7 @@ index 317a820..a0f9798 100644
 +static bool select_savefile(bool retry, bool *new_game)
  {
 +#ifdef __EMSCRIPTEN__
-+	const int notify = EVT_WEB_DELETE | EVT_WEB_NEW_GAME;
++	const int notify = EVT_WEB_DELETE | EVT_WEB_NEW_GAME | EVT_WEB_TRANSFER;
 +#else
 +	const int notify = 0;
 +#endif
@@ -434,7 +435,7 @@ index 317a820..a0f9798 100644
  
  	screen_save();
  	prt("Select the save to use (movement keys and enter or mouse) or quit",
-@@ -878,11 +957,38 @@ static void select_savefile(bool retry, bool *new_game)
+@@ -878,11 +957,50 @@ static void select_savefile(bool retry, bool *new_game)
  	prt("(escape or second mouse button).", 1, 0);
  	prt((retry) ? "The previously selected savefile was unusable." : "",
  		2, 0);
@@ -444,6 +445,18 @@ index 317a820..a0f9798 100644
 +#ifdef __EMSCRIPTEN__
 +		if (selection.type == EVT_SELECT) {
 +			m->cursor += first_save;
++		} else if (selection.type == EVT_WEB_TRANSFER) {
++			int row = selection.key.code;
++			char path[sizeof(savefile)];
++			if (row == -1) {
++				web_find_free_slot(path, sizeof(path));
++			} else if (row >= 0 && row < count - first_save) {
++				path_build(path, sizeof(path), ANGBAND_DIR_SAVE,
++					names[row + first_save]);
++			} else {
++				continue;
++			}
++			if (!web_transfer_save_file(path, ANGBAND_DIR_USER)) continue;
 +		} else if (selection.type == EVT_WEB_DELETE) {
 +			int row = selection.key.code;
 +			if (row < 0 || row >= count - first_save ||
@@ -474,9 +487,15 @@ index 317a820..a0f9798 100644
  			*new_game = true;
  		} else {
  			*new_game = false;
-@@ -897,8 +1003,14 @@ static void select_savefile(bool retry, bool *new_game)
+@@ -897,8 +1003,20 @@ static void select_savefile(bool retry, bool *new_game)
  	cleanup_savefile_selection_strings(entries, count);
  
++#ifdef __EMSCRIPTEN__
++	if (selection.type == EVT_WEB_TRANSFER) {
++		web_finish_run(false);
++		quit(NULL);
++	}
++#endif
  	if (selection.type == EVT_ESCAPE) {
 +#ifdef __EMSCRIPTEN__
 +		web_show_splash(false);
@@ -683,7 +702,7 @@ diff --git a/src/ui-event.h b/src/ui-event.h
 index 9f70577..2b9193d 100644
 --- a/src/ui-event.h
 +++ b/src/ui-event.h
-@@ -36,7 +36,30 @@ typedef enum
+@@ -36,7 +36,31 @@ typedef enum
  	EVT_ESCAPE	= 0x0010,	/* Get out of this menu */
  	EVT_MOVE	= 0x0020,	/* Menu movement */
  	EVT_SELECT	= 0x0040,	/* Menu selection */
@@ -691,6 +710,7 @@ index 9f70577..2b9193d 100644
 +	EVT_SWITCH	= 0x0080,	/* Menu switch */
 +#ifdef __EMSCRIPTEN__
 +	EVT_WEB_AIM_DIRECTION = 0x0400,
++	EVT_WEB_TRANSFER = 0x0800,
 +	EVT_WEB_SAVE	= 0x0200,
 +	EVT_WEB_TILES	= 0x1000,
 +	EVT_WEB_MENU_ROW = 0x2000,
@@ -9467,3 +9487,71 @@ index 273ffc5..bff6e62 100644
  struct monster *target_get_monster(void);
 +void target_change_monster_index(int old_index, int new_index);
  bool target_sighted(void);
+diff --git a/src/mon-init.c b/src/mon-init.c
+--- a/src/mon-init.c
++++ b/src/mon-init.c
+@@ -2243,9 +2243,16 @@
+  * Initialize monster lore
+  * ------------------------------------------------------------------------ */
+
++#ifdef __EMSCRIPTEN__
++extern bool web_validating_import(void);
++#endif
++
+ static enum parser_error parse_lore_name(struct parser *p) {
+ 	struct monster_race *race = lookup_monster(parser_getstr(p, "name"));
+ 	struct monster_lore *l = NULL;
++#ifdef __EMSCRIPTEN__
++	if (!race && web_validating_import()) return PARSE_ERROR_INVALID_MONSTER;
++#endif
+
+ 	/* Only set lore if we have a race, to allow for non-existent monsters */
+ 	if (race) {
+@@ -2340,7 +2347,15 @@
+ 	flags = string_make(parser_getstr(p, "flags"));
+ 	s = strtok(flags, " |");
+ 	while (s) {
+-		(void) grab_flag(l->flags, RF_SIZE, r_info_flags, s);
++		int error = grab_flag(l->flags, RF_SIZE, r_info_flags, s);
++#ifdef __EMSCRIPTEN__
++		if (error && web_validating_import()) {
++			mem_free(flags);
++			return PARSE_ERROR_INVALID_FLAG;
++		}
++#else
++		(void)error;
++#endif
+ 		s = strtok(NULL, " |");
+ 	}
+
+@@ -2359,7 +2374,15 @@
+ 	flags = string_make(parser_getstr(p, "spells"));
+ 	s = strtok(flags, " |");
+ 	while (s) {
+-		(void) grab_flag(l->spell_flags, RSF_SIZE, r_info_spell_flags, s);
++		int error = grab_flag(l->spell_flags, RSF_SIZE, r_info_spell_flags, s);
++#ifdef __EMSCRIPTEN__
++		if (error && web_validating_import()) {
++			mem_free(flags);
++			return PARSE_ERROR_INVALID_FLAG;
++		}
++#else
++		(void)error;
++#endif
+ 		s = strtok(NULL, " |");
+ 	}
+
+@@ -2555,7 +2578,12 @@
+
+ static errr run_parse_lore(struct parser *p) {
+ 	/* Failure is always an option */
+-	if (parse_file(p, "lore")) {
++	errr error = parse_file(p, "lore");
++#ifdef __EMSCRIPTEN__
++	if (error && error != PARSE_ERROR_NO_FILE_FOUND && web_validating_import())
++		return error;
++#endif
++	if (error) {
+ 		event_signal_message(EVENT_INITSTATUS, 0, "No monster lore file found");
+ 	}
+ 	return PARSE_ERROR_NONE;
