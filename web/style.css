@@ -1505,6 +1505,8 @@ button > .key-hint {
     text-align: start;
     overflow-wrap: anywhere;
 }
+#map-action-buttons.compact-cell { grid-auto-flow: column; grid-template-columns: 1fr; }
+#map-action-buttons.compact-cell > button { display: block; min-width: 3rem; text-align: center; }
 #map-action-buttons .key-hint { margin-top: 0; }
 .dpad-controls #map-action-buttons .stair-route {
     grid-template-columns: minmax(0, 1fr);

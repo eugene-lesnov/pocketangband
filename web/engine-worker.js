@@ -113,6 +113,13 @@ self.addEventListener("message", ({ data }) => {
         if (!["birth-stats", "birth-roll"].includes(waiting?.mode) || data.request !== waiting.request) return;
     } else if (data.type === "set-tiles") {
         if (waiting?.mode !== "command" || data.request !== waiting.request || !graphicsModes.has(data.code)) return;
+    } else if (data.type === "walk-to") {
+        if (waiting?.mode !== "command" || !waiting.context.worldView || data.request !== waiting.request) return;
+        const cell = waiting.context.mapCell;
+        if (!cell?.walkTo) return;
+        data.x = cell.x;
+        data.y = cell.y;
+        data.code = 2;
     } else if (["aim-cell", "target-cell", "map-cell", "map-action"].includes(data.type)) {
         if (!waiting || data.request !== waiting.request) return;
         if (data.type === "aim-cell" && !["aim", "direction", "run-direction"].includes(waiting.mode)) return;

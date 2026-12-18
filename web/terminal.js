@@ -460,7 +460,7 @@ let mapSwipe;
 const mapSwipeDistance = 24;
 const mapSwipeCancelDistance = 16;
 let exploring = false;
-let walkingToStairs = false;
+let walkingRoute = false;
 let stairMenuTrigger;
 let playerActionsTrigger;
 let commandState = "";
@@ -1384,7 +1384,7 @@ function updateControls() {
     updateKeyboardControls(disabled, canOpenKeyboard, showKeyboard, stopVisible);
     const compact = !usesDpad() && !showPad && !showKeyboard && !choosing && !openPanel &&
         main.classList.contains("in-world") && (mode === "command" || stopVisible);
-    const travelling = exploring || walkingToStairs;
+    const travelling = exploring || walkingRoute;
     main.classList.toggle("compact-controls", compact);
     main.classList.toggle("travelling-controls", travelling);
     if (compact && stopVisible && !travelling) {
@@ -1470,7 +1470,7 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     const mapCommandsAvailable = command && !openPanel && !stopVisible;
     const showPlayActions = mapCommandsAvailable && !showKeyboard && (usesDpad() || !mapDirectionAction);
     const inspectingCell = showPlayActions && !!context.mapCell?.actions;
-    const travelling = exploring || walkingToStairs;
+    const travelling = exploring || walkingRoute;
     const focusStop = travelling && (exploreControls.contains(document.activeElement) ||
         mapCellActions.contains(document.activeElement));
     vitals.disabled = disabled || !(command || context.character);
@@ -2311,9 +2311,9 @@ function appendControlsHelp(container) {
         "Swipe: choose Walk or Run, then drag to preview one of eight directions. Lift your finger to take one step or start running. Return to the circle to cancel without taking a turn.",
         "Holding a swipe does not move your character. Turn the swipe to change direction. Once running, press Stop or Walk to stop.",
         "In Swipe mode, drag with two fingers to move the map. Pinch to zoom.",
-        "Tap a map cell to see what is there or what you remember about it.",
+        "Tap a map cell to inspect it. Choose Walk to for a known route, or … for more actions.",
         "D-pad: choose Walk or Run, then press a direction. When aiming, a direction performs the action immediately; while looking, it moves the cursor.",
-        "Hold a map cell to open its actions. Tap Actions for available commands.",
+        "Hold a map cell to open all of its actions directly. Tap Actions for available commands.",
         "Swipe to aim and lift to act, or tap a target and confirm.",
         usesDpad() ? "Tap the message bar for Message recall. Tap the HP panel for Character." :
             "Tap Information (the i in a circle) below the map for Character, Effects, Message recall and visible lists."
@@ -3061,7 +3061,7 @@ function pendingPlayFocus() {
     if (runningFromPad && (active === walkMode || active === runModeButton)) return active;
     if (active === document.body && checkpointFocus) return checkpointFocus;
     if (active !== stopAction && !(active === document.body && (running || mode === "run-direction"))) return;
-    if (exploring || walkingToStairs) return exploreAction;
+    if (exploring || walkingRoute) return exploreAction;
     if (runningFromPad) return runMode ? runModeButton : walkMode;
     return heroActions;
 }
@@ -3075,7 +3075,7 @@ function clearPendingInput() {
     running = false;
     runningFromPad = false;
     exploring = false;
-    walkingToStairs = false;
+    walkingRoute = false;
     commandState = "";
     stopAction.hidden = true;
     stopAction.disabled = false;
@@ -3105,12 +3105,12 @@ function sendInput(input) {
         input.x === context.mapCell?.x && input.y === context.mapCell?.y;
     runningFromPad = input.type === "run-direction";
     exploring = mode === "command" && input.type === "key" && input.code === keyCode("p");
-    walkingToStairs = input.type === "map-action" &&
-        !!context.mapCell?.actions?.some(action => action.code === input.code && action.stairRoute);
+    walkingRoute = input.type === "walk-to" || (input.type === "map-action" &&
+        !!context.mapCell?.actions?.some(action => action.code === input.code && action.stairRoute));
     stairMenuTrigger = playerActionsTrigger = undefined;
     discoveryArrow.hidden = true;
     if (exploring) exploreCamera.reset();
-    running = runningFromPad || exploring || walkingToStairs ||
+    running = runningFromPad || exploring || walkingRoute ||
         (movingToCell && world && Math.max(Math.abs(input.x - world.x), Math.abs(input.y - world.y)) > 1) ||
         (mode === "run-direction" && (input.type === "aim-cell" ||
             (input.type === "key" && input.code !== keyCode("Escape"))));
@@ -3129,7 +3129,7 @@ function sendInput(input) {
     }
     if ((running || mode === "command" || mode === "rest" ||
         (mode === "menu" && !menu?.store && !menu?.birth && !context.outcome && !menu?.title)) &&
-        ["key", "quick-action", "menu-row", "aim-cell", "target-cell", "map-cell", "map-action", "run-direction",
+        ["key", "quick-action", "menu-row", "aim-cell", "target-cell", "map-cell", "map-action", "walk-to", "run-direction",
             "open-character"].includes(input.type)) {
         pendingInput = request;
     }
@@ -3575,13 +3575,24 @@ function makeStairRouteButton(symbol) {
 }
 
 function renderMapActions(state) {
-    const { actions, here } = context.mapCell;
+    const { actions, here, walkTo, compact } = context.mapCell;
     const buttons = [];
+    mapActionButtons.classList.toggle("compact-cell", !!compact);
+    if (walkTo) buttons.push(makeInput("walk-to", 0, "Walk to"));
     const footer = [closeMapCellActions];
     if (here && !stairMenuTrigger && state?.quickActions && !state.quickActions.commanding)
         footer.push(...makeCombatButtons(state));
     const menuActions = stairMenuTrigger ? [] : actions.filter(inMapActionMenu).sort((a, b) => a.code - b.code);
-    for (const { code, label, key, keySequence, targets, detail } of menuActions) {
+    if (compact && menuActions.length) {
+        const more = makeButton("…", "More cell actions");
+        more.addEventListener("click", () => {
+            context.mapCell.compact = false;
+            renderMapActions(state);
+            mapActionButtons.querySelector("button:enabled")?.focus({ preventScroll: true });
+        });
+        buttons.push(more);
+    }
+    for (const { code, label, key, keySequence, targets, detail } of compact ? [] : menuActions) {
         const direction = targets?.length === 1 ? mapDirections[targets[0].direction] : undefined;
         const button = makeInput("map-action", code, direction?.arrow ? `${label} ${direction.arrow}` : label);
         if (direction) button.setAttribute("aria-label", `${label}, ${direction.name}`);
@@ -3651,7 +3662,7 @@ main.addEventListener("pointerdown", (event) => {
         (context.mapCell.here && exploreControls.contains(event.target))) return;
     const onMap = views.map.viewport.contains(event.target);
     if (mapDirectionAction && (onMap || directionPad.contains(event.target))) return;
-    dismissedMapActionsOnPress = onMap;
+    dismissedMapActionsOnPress = onMap && !context.mapCell.compact;
     mapDirectionAction = undefined;
     dismissMapActions();
     if (dismissedMapActionsOnPress) {
