@@ -398,7 +398,14 @@ main:not(.dpad-controls) #message-recall:enabled:active { background: var(--pres
 #ac-value { min-inline-size: 5ch; }
 :is(#hp-value, #sp-value) > :last-child, #ac-value { color: color-mix(in srgb, var(--game-light-green) 70%, var(--text)); }
 #hp { --meter-color: var(--hp-color); }
+.vital-values:has(#hp-damage:not([hidden])) { grid-auto-columns: minmax(max-content, 1fr); }
+#hp-damage { color: var(--alert); font-weight: bold; }
+#hp.hit { background: var(--alert-panel); }
+#hp.hit .vital-meter {
+    background: linear-gradient(to right, var(--meter-color) var(--fill), var(--alert) var(--fill) var(--before-hit), var(--track) var(--before-hit));
+}
 #hp.low { --meter-color: var(--alert); color: var(--alert); background: var(--alert-panel); }
+#hp.low.hit .vital-meter { --meter-color: var(--game-red); }
 :is(#hp, #sp) .vital-value > :first-child { color: var(--meter-color); }
 #sp { --meter-color: var(--sp-color); }
 dt { color: var(--muted); }
