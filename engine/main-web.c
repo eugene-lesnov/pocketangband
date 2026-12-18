@@ -2098,29 +2098,6 @@ EM_JS(void, set_walk_options, (bool walk_to, bool compact), {
     cell.compact = !!compact;
 });
 
-EM_JS(void, add_store_route, (int number, const char *name, int x, int y, bool reachable), {
-    const cell = Module['inputContext'].mapCell;
-    if (!cell.stores) cell.stores = [];
-    cell.stores.push({ number, name: UTF8ToString(name), x, y, walkTo: !!reachable });
-});
-
-static void describe_store_routes(void)
-{
-    struct chunk *known = player->cave;
-    struct pfdistances *distances = prepare_walk_distances(player);
-    for (int y = 1; y < known->height - 1; y++) {
-        for (int x = 1; x < known->width - 1; x++) {
-            struct loc grid = loc(x, y);
-            int store = square_shopnum(known, grid);
-            if (store < 0) continue;
-            struct loc cell = overhead_cell(grid);
-            add_store_route(store + 1, square_feat(known, grid)->name, cell.x, cell.y,
-                pfdistances_to_turncount(distances, grid) > 0);
-        }
-    }
-    release_pfdistances(distances);
-}
-
 EM_JS(void, add_map_action, (int x, int y, int direction, int code, const char *label, int key,
         const char *keySequence, const char *detail, bool stair_route), {
     const actions = Module['inputContext'].mapCell.actions;
@@ -2189,8 +2166,6 @@ static void describe_map_cell(int x, int y, struct loc grid, bool menu, unsigned
     unsigned untargeted = actions & ~nearby[DIR_TARGET].actions;
     describe_map_actions(x, y, 0, untargeted);
     if (here) {
-        if (!player->depth && !player->timed[TMD_COMMAND] && !player->timed[TMD_IMAGE])
-            describe_store_routes();
         for (int dir = DIR_SW; dir <= DIR_NE; dir++) {
             const struct map_action_cell *cell = &nearby[dir];
             unsigned targeted = cell->actions & ~untargeted;
