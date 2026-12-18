@@ -4298,7 +4298,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
 +				int weight = obj->number * object_weight_one(obj);
 +				strnfmt(detail, sizeof(detail), "%d.%d lb", weight / 10, weight % 10);
 +			}
-+			if (olist_mode & OLIST_PRICE) {
++			if ((olist_mode & OLIST_PRICE) && !OPT(player, birth_no_selling)) {
 +				struct store *store = store_at(cave, player->grid);
 +				if (store)
 +					strnfmt(price, sizeof(price), "%d au total",

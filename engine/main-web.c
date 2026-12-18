@@ -643,7 +643,8 @@ void web_set_edit_value(const char *value, int cursor, bool initial)
     char name[512];
     object_copy_amt(&part, trade->item, amount ? amount : 1);
     object_desc(name, sizeof(name), &part, ODESC_PREFIX | ODESC_FULL | (buying ? ODESC_STORE : 0), player);
-    int price = home ? -1 : price_item(trade->store, &part, !trade->from_stock, part.number);
+    bool selling = !trade->from_stock && !home && !OPT(player, birth_no_selling);
+    int price = buying || selling ? price_item(trade->store, &part, selling, part.number) : -1;
     bool usable = !buying || !tval_is_book_k(part.kind) || obj_can_browse(&part);
     set_trade_quote(trade->verb, name, trade->maximum, amount, price,
         player->au, trade->shortfall, usable);
