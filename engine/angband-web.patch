@@ -1884,7 +1884,7 @@ index 956ef26..995f5d8 100644
 +bool web_can_equip_light(const struct object *obj);
 +bool web_get_map_aim_dir(int *dir, struct loc grid);
 +void web_set_monster_sort(bool by_exp);
-+void web_set_list_block(const void *block);
++void web_set_list_block(const void *block, bool items);
 +bool web_is_list_block(const void *block);
 +void web_add_list_row(const char *text, const char *location, int attr);
 +void web_set_list_entry(wchar_t symbol, int symbol_attr, int race, int object);
@@ -4475,12 +4475,12 @@ diff --git a/src/ui-mon-list.c b/src/ui-mon-list.c
  		 * that the location string is aligned to the right edge of the list.
  		 */
 +#ifdef __EMSCRIPTEN__
-+		web_set_list_block(tb);
++		web_set_list_block(tb, false);
 +#endif
  		monster_list_format_textblock(list, tb, (int) max_height, safe_width, NULL,
  									  NULL);
 +#ifdef __EMSCRIPTEN__
-+		web_set_list_block(NULL);
++		web_set_list_block(NULL, false);
 +#endif
  		region_erase_bordered(&r);
  
@@ -4555,12 +4555,12 @@ diff --git a/src/ui-obj-list.c b/src/ui-obj-list.c
  	 * that the location string is aligned to the right edge of the list.
  	 */
 +#ifdef __EMSCRIPTEN__
-+	web_set_list_block(tb);
++	web_set_list_block(tb, true);
 +#endif
  	object_list_format_textblock(list, tb, (int)max_height, safe_width, NULL,
  								 NULL);
 +#ifdef __EMSCRIPTEN__
-+	web_set_list_block(NULL);
++	web_set_list_block(NULL, false);
 +#endif
  	region_erase_bordered(&r);
 +#ifdef __EMSCRIPTEN__

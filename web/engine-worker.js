@@ -114,8 +114,14 @@ self.addEventListener("message", ({ data }) => {
     } else if (data.type === "set-tiles") {
         if (waiting?.mode !== "command" || data.request !== waiting.request || !graphicsModes.has(data.code)) return;
     } else if (data.type === "walk-to") {
-        if (waiting?.mode !== "command" || !waiting.context.worldView || data.request !== waiting.request) return;
-        const cell = waiting.context.mapCell;
+        if (!waiting?.playing || data.request !== waiting.request || !Number.isInteger(data.code)) return;
+        let cell;
+        if (waiting.mode === "details") {
+            const row = waiting.context.list?.[data.code];
+            if (row?.object) cell = row.cell;
+        } else if (waiting.mode === "command" && waiting.context.worldView) {
+            cell = waiting.context.mapCell;
+        }
         if (!cell?.walkTo) return;
         data.x = cell.x;
         data.y = cell.y;

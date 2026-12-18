@@ -2443,7 +2443,7 @@ function renderVisibleList(list) {
     renderedList = list;
     const tiles = graphicsModes.get(context.graphicsMode);
     const colors = textColors(context.palette);
-    visibleListScreen.replaceChildren(...list.map(({ text, location, symbol, symbolAttr, color, cell }, index) => {
+    visibleListScreen.replaceChildren(...list.map(({ text, location, symbol, symbolAttr, color, cell, object }, index) => {
         if (location === undefined) {
             const heading = document.createElement("p");
             heading.className = "visible-list-heading";
@@ -2470,9 +2470,10 @@ function renderVisibleList(list) {
                 if (inspectionExpanded) {
                     inspectionExpanded = false;
                     updateInspectionToggle();
-                    entry.scrollIntoView({ block: "nearest" });
                 }
                 selectListEntry(selection);
+                updateInspectionToggle();
+                row.scrollIntoView({ block: "nearest" });
             });
         }
         detailsButton.addEventListener("click", () => {
@@ -2496,7 +2497,18 @@ function renderVisibleList(list) {
         distance.className = "visible-list-location";
         distance.textContent = location;
         entry.append(glyph, name, distance);
-        row.append(entry, detailsButton);
+        row.append(entry);
+        if (object && cell) {
+            const actions = document.createElement("div");
+            actions.className = "visible-item-actions";
+            if (cell.walkTo) {
+                const walk = makeInput("walk-to", index, "Walk to");
+                walk.setAttribute("aria-label", `Walk to ${title}`);
+                actions.append(walk);
+            }
+            actions.append(detailsButton);
+            row.append(actions);
+        } else row.append(detailsButton);
         return row;
     }));
     visibleListScreen.scrollTop = 0;
@@ -3110,6 +3122,12 @@ function sendInput(input) {
     stairMenuTrigger = playerActionsTrigger = undefined;
     discoveryArrow.hidden = true;
     if (exploring) exploreCamera.reset();
+    if (input.type === "walk-to" && context.list) {
+        mode = "command";
+        context = { worldView: true };
+        centerPending = true;
+        updateView();
+    }
     running = runningFromPad || exploring || walkingRoute ||
         (movingToCell && world && Math.max(Math.abs(input.x - world.x), Math.abs(input.y - world.y)) > 1) ||
         (mode === "run-direction" && (input.type === "aim-cell" ||

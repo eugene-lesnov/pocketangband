@@ -541,6 +541,7 @@ EM_JS(void, web_set_monster_sort, (bool by_exp), {
 });
 
 static const void *list_block;
+static struct pfdistances *list_distances;
 
 static void web_text_color(char *buffer, size_t size, int attr)
 {
@@ -553,9 +554,11 @@ EM_JS(void, start_list, (int graphics_mode, const uint8_t *colors, int count), {
         palette: HEAPU8.slice(colors, colors + 4 * count) };
 });
 
-void web_set_list_block(const void *block)
+void web_set_list_block(const void *block, bool items)
 {
     list_block = block;
+    release_pfdistances(list_distances);
+    list_distances = block && items ? prepare_walk_distances(player) : NULL;
     if (block) start_list(use_graphics, &angband_color_table[0][0], MAX_COLORS);
 }
 
@@ -585,8 +588,8 @@ EM_JS(void, web_set_list_entry, (wchar_t symbol, int symbol_attr, int race, int 
     row.object = object;
 });
 
-EM_JS(void, set_list_row_cell, (int x, int y), {
-    Module['inputContext'].list.at(-1).cell = { x, y };
+EM_JS(void, set_list_row_cell, (int x, int y, bool walk_to), {
+    Module['inputContext'].list.at(-1).cell = { x, y, walkTo: !!walk_to };
 });
 
 static struct loc overhead_cell(struct loc grid)
@@ -597,8 +600,9 @@ static struct loc overhead_cell(struct loc grid)
 
 void web_set_list_row_cell(int dx, int dy)
 {
-    struct loc cell = overhead_cell(loc_offset(player->grid, dx, dy));
-    set_list_row_cell(cell.x, cell.y);
+    struct loc grid = loc_offset(player->grid, dx, dy);
+    struct loc cell = overhead_cell(grid);
+    set_list_row_cell(cell.x, cell.y, pfdistances_to_turncount(list_distances, grid) > 0);
 }
 
 EM_JS(void, set_detail_text, (const wchar_t *text, const uint8_t *attrs, size_t length,
@@ -2685,6 +2689,10 @@ static errr queue_input(void)
         case EVT_WEB_MAP_CELL:
         case EVT_WEB_MAP_ACTION:
         case EVT_WEB_TARGET_CELL: {
+            if (type == EVT_WEB_MAP_CELL && input_mode == WEB_INPUT_DETAILS && code == WEB_MAP_WALK_TO) {
+                queue_walk_to(web_map_grid(x, y));
+                return Term_keypress(ESCAPE, 0);
+            }
             const ui_event action = { .mouse = { .type = type, .x = x, .y = y,
                 .button = type == EVT_WEB_MAP_CELL || type == EVT_WEB_MAP_ACTION ? code : 1 } };
             return Term_event_push(&action);

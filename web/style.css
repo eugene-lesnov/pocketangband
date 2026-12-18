@@ -1895,6 +1895,10 @@ main.inscribing #text-title { font-size: 1rem; }
     text-align: start;
 }
 .visible-list-entry[aria-current="true"] { border-color: var(--accent); background: var(--pressed); }
+.visible-list-row:has(.visible-item-actions) { grid-template-columns: minmax(0, 1fr); }
+.visible-item-actions { display: none; gap: 0.25rem; }
+.visible-list-entry[aria-current="true"] + .visible-item-actions { display: flex; }
+.visible-item-actions button { flex: 1; }
 .visible-list-details { min-width: 4rem; padding-inline: 0.5rem; }
 .visible-list-symbol { font-family: var(--mono); }
 .visible-list-name { white-space: pre-wrap; }
