@@ -2311,9 +2311,9 @@ function appendControlsHelp(container) {
         "Swipe: choose Walk or Run, then drag to preview one of eight directions. Lift your finger to take one step or start running. Return to the circle to cancel without taking a turn.",
         "Holding a swipe does not move your character. Turn the swipe to change direction. Once running, press Stop or Walk to stop.",
         "In Swipe mode, drag with two fingers to move the map. Pinch to zoom.",
-        "Tap a map cell to inspect it. Choose Walk to for a known route, or … for more actions.",
+        "Tap or hold a map cell to inspect it and see all available actions. Walk to follows a known route to that cell.",
         "D-pad: choose Walk or Run, then press a direction. When aiming, a direction performs the action immediately; while looking, it moves the cursor.",
-        "Hold a map cell to open all of its actions directly. Tap Actions for available commands.",
+        "Tap Actions for available commands.",
         "Swipe to aim and lift to act, or tap a target and confirm.",
         usesDpad() ? "Tap the message bar for Message recall. Tap the HP panel for Character." :
             "Tap Information (the i in a circle) below the map for Character, Effects, Message recall and visible lists."
@@ -3593,24 +3593,14 @@ function makeStairRouteButton(symbol) {
 }
 
 function renderMapActions(state) {
-    const { actions, here, walkTo, compact } = context.mapCell;
+    const { actions, here, walkTo } = context.mapCell;
     const buttons = [];
-    mapActionButtons.classList.toggle("compact-cell", !!compact);
     if (walkTo) buttons.push(makeInput("walk-to", 0, "Walk to"));
     const footer = [closeMapCellActions];
     if (here && !stairMenuTrigger && state?.quickActions && !state.quickActions.commanding)
         footer.push(...makeCombatButtons(state));
     const menuActions = stairMenuTrigger ? [] : actions.filter(inMapActionMenu).sort((a, b) => a.code - b.code);
-    if (compact && menuActions.length) {
-        const more = makeButton("…", "More cell actions");
-        more.addEventListener("click", () => {
-            context.mapCell.compact = false;
-            renderMapActions(state);
-            mapActionButtons.querySelector("button:enabled")?.focus({ preventScroll: true });
-        });
-        buttons.push(more);
-    }
-    for (const { code, label, key, keySequence, targets, detail } of compact ? [] : menuActions) {
+    for (const { code, label, key, keySequence, targets, detail } of menuActions) {
         const direction = targets?.length === 1 ? mapDirections[targets[0].direction] : undefined;
         const button = makeInput("map-action", code, direction?.arrow ? `${label} ${direction.arrow}` : label);
         if (direction) button.setAttribute("aria-label", `${label}, ${direction.name}`);
@@ -3680,7 +3670,7 @@ main.addEventListener("pointerdown", (event) => {
         (context.mapCell.here && exploreControls.contains(event.target))) return;
     const onMap = views.map.viewport.contains(event.target);
     if (mapDirectionAction && (onMap || directionPad.contains(event.target))) return;
-    dismissedMapActionsOnPress = onMap && !context.mapCell.compact;
+    dismissedMapActionsOnPress = onMap;
     mapDirectionAction = undefined;
     dismissMapActions();
     if (dismissedMapActionsOnPress) {

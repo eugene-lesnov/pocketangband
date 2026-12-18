@@ -2096,10 +2096,8 @@ EM_JS(void, enable_map_route, (void), {
     Module['inputContext'].mapCell.canRoute = true;
 });
 
-EM_JS(void, set_walk_options, (bool walk_to, bool compact), {
-    const cell = Module['inputContext'].mapCell;
-    cell.walkTo = !!walk_to;
-    cell.compact = !!compact;
+EM_JS(void, enable_walk_to, (void), {
+    Module['inputContext'].mapCell.walkTo = true;
 });
 
 EM_JS(void, add_map_action, (int x, int y, int direction, int code, const char *label, int key,
@@ -2242,11 +2240,7 @@ bool web_map_cell(int x, int y, int gesture)
     if (can_move && gesture == WEB_MAP_MOUSE_REPEAT)
         return queue_map_command(adjacent ? CMD_WALK : CMD_PATHFIND, grid);
     describe_map_cell(x, y, grid, menu, actions, mon, objects, count, nearby);
-    if (!mouse && menu) {
-        bool compact = gesture == WEB_MAP_TAP && !here && !adjacent && !mon && !count &&
-            !square_isshop(known, grid);
-        set_walk_options(walk_to, compact);
-    }
+    if (walk_to) enable_walk_to();
     if (can_move) {
         bool reachable = adjacent ?
             !square_isknown(known, grid) || square_ispassable(known, grid) || square_iscloseddoor(known, grid) :
