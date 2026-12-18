@@ -2387,34 +2387,42 @@ function updateScreenContents() {
     return { fullScreen, inGamePanel, intro, character, outcome };
 }
 
-function appendControlsHelp(container) {
+function controlsHelp() {
+    const content = document.createDocumentFragment();
     const heading = document.createElement("h3");
     heading.textContent = "Touch controls";
-    container.append(heading);
-    for (const text of [
-        "Choose Swipe or D-pad in Menu → Controls.",
-        "Swipe: choose Walk or Run, then drag to preview one of eight directions. Lift your finger to take one step or start running. Return to the circle to cancel without taking a turn.",
-        "Holding a swipe does not move your character. Turn the swipe to change direction. Once running, press Stop or Walk to stop.",
-        "In Swipe mode, drag with two fingers to move the map. Pinch to zoom.",
-        "Tap or hold a map cell to inspect it and see all available actions. Walk to follows a known route to that cell.",
-        "D-pad: choose Walk or Run, then press a direction. When aiming, a direction performs the action immediately; while looking, it moves the cursor.",
-        "Tap Actions for available commands.",
-        "Swipe to aim and lift to act, or tap a target and confirm.",
-        usesDpad() ? "Tap the message bar for Message recall. Tap the HP panel for Character." :
-            "Tap the message bar for Message recall. Open Menu for Character, Effects, Message recall and visible lists."
-    ]) {
+    content.append(heading);
+    const dpad = usesDpad();
+    const instructions = dpad ? [
+        "Choose Walk or Run, then press a direction on the D-pad.",
+        "When aiming, press a direction to act immediately. When looking, press a direction to move the cursor."
+    ] : [
+        "In Swipe mode, choose Walk or Run, then drag on the map to preview one of eight directions. Lift your finger to take one step or start running.",
+        "Keep your finger down to change direction. Return to the circle and lift to cancel without taking a turn.",
+        "Swipe to aim and lift to act, or tap a target and confirm."
+    ];
+    instructions.push(
+        "Tap Stop or Walk to stop running.",
+        dpad ? "Pinch to zoom." : "Drag with two fingers to move the map. Pinch to zoom.",
+        "Tap or hold a map cell to inspect it and see available actions. Use “Walk to” to follow a known route to that cell.",
+        "Tap Actions for available commands. Tap the message bar for Message recall.",
+        dpad ? "Tap the HP panel for Character." :
+            "Open Menu for Character, Effects, Message recall and visible lists."
+    );
+    if (openPanel !== "controls") instructions.push("Choose Swipe or D-pad in Menu → Controls.");
+    for (const text of instructions) {
         const paragraph = document.createElement("p");
         paragraph.className = "controls-help";
         paragraph.textContent = text;
-        container.append(paragraph);
+        content.append(paragraph);
     }
+    return content;
 }
 
 function renderHelpFile(page) {
     const source = context.help?.[page];
     const commands = page === "commands";
     const content = document.createDocumentFragment();
-    if (commands) appendControlsHelp(content);
     for (const paragraph of (source?.trim() || "Help unavailable.").split(/\n\s*\n/)) {
         const lines = paragraph.split(/\r?\n/).map(line => line.trim());
         if (lines.length === 2 && /^(=+|-+)$/.test(lines[1])) {
@@ -2459,7 +2467,8 @@ function showHelpPage(page) {
     helpPage = page;
     helpIndex.hidden = !!page;
     helpContent.hidden = !page;
-    if (page) renderHelpFile(page);
+    if (page === "controls") helpContent.replaceChildren(controlsHelp());
+    else if (page) renderHelpFile(page);
     else helpContent.replaceChildren();
     helpScreen.scrollTop = 0;
     const previousButton = !page && helpButtons.find(button => button.dataset.helpPage === previous);
@@ -3911,7 +3920,7 @@ function renderActionsPanel() {
             };
             return button;
         });
-        actionsScreen.replaceChildren(heading, ...buttons);
+        actionsScreen.replaceChildren(heading, ...buttons, controlsHelp());
         return;
     }
     const currentGraphics = views.map.frame?.graphicsMode ?? 0;
@@ -5222,11 +5231,12 @@ document.addEventListener("keydown", (event) => {
         return;
     }
     if (mode === "help") {
-        const key = event.key.toLowerCase();
-        if (event.ctrlKey || event.metaKey || !["escape", "?", "a", "b"].includes(key)) return;
+        const key = event.key.toUpperCase();
+        const button = helpButtons.find(button => button.getAttribute("aria-keyshortcuts") === key);
+        if (event.ctrlKey || event.metaKey || (!button && key !== "ESCAPE" && key !== "?")) return;
         event.preventDefault();
         if (event.repeat) return;
-        if (key === "a" || key === "b") showHelpPage(key === "a" ? "commands" : "symbols");
+        if (button) showHelpPage(button.dataset.helpPage);
         else backFromHelp();
         return;
     }
