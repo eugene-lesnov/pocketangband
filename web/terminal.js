@@ -597,7 +597,10 @@ function draw() {
         const previousGrid = view.gridElement;
         const cursorCell = mode === "target" && cursor >= 0 ?
             { x: cursor % source.width, y: Math.floor(cursor / source.width) } : undefined;
-        const cell = map ? inspectionCell ?? (mode === "target" ? context.targetCell : undefined) ?? player :
+        const steadyMap = map && !!player && !usesDpad() && !inspectionCell && !isLooking();
+        const aimCell = mapDirectionAction ? selectedActionCell ?? player :
+            isTargeting() && !choosingDirection ? context.targetCell ?? context.target : undefined;
+        const cell = map ? inspectionCell ?? (mode === "target" && !steadyMap ? context.targetCell : undefined) ?? player :
             cursorCell ?? target ?? context.player;
         const focusChanged = cell?.x !== view.focusCell?.x || cell?.y !== view.focusCell?.y ||
             cell?.depth !== view.focusCell?.depth;
@@ -614,13 +617,19 @@ function draw() {
                     Boolean(graphicsModes.get(source.graphicsMode)?.atlas && source.terrainAttributes));
             }
             updateViewZoom(view);
-            if (cell && !frameStop && (centerPending || focusChanged || sizeChanged || graphicsChanged)) {
+            const recenter = centerPending || focusChanged || sizeChanged || graphicsChanged;
+            if (view.position && (!steadyMap || recenter || frameStop)) {
+                view.gridElement.parentElement.style.removeProperty("padding-block");
+            }
+            if (cell && !frameStop && recenter) {
                 const reading = !listDetailsScreen.hidden;
                 centerCell(view, selected?.actions ? selected : cell,
                     inspectionCell && reading ? player : undefined, inspectionCell && !reading);
             }
             if (showDiscoveries && discoveries?.size) exploreCamera.update(view, discoveries);
             else discoveryArrow.hidden = true;
+            if (steadyMap) keepMapPosition(view, player, aimCell, recenter || frameStop);
+            else view.position = undefined;
             region = visibleMapRegion(view);
         }
         const regionChanged = !sameRegion(region, view.region);
@@ -660,6 +669,45 @@ function draw() {
         centerPending = false;
         if (map) renderMapSwipe();
     });
+}
+
+function keepMapPosition(view, player, target, reset) {
+    const { viewport, gridElement, grid } = view;
+    const screen = viewport.getBoundingClientRect();
+    const previous = reset ? undefined : view.position;
+    const resized = previous && (previous.height !== screen.height || previous.top !== screen.top);
+    const changed = target?.x !== previous?.target?.x || target?.y !== previous?.target?.y;
+    const panned = previous && (viewport.scrollTop !== previous.scrollTop || viewport.scrollLeft !== previous.scrollLeft);
+    if (previous && !resized && !changed && !panned) return;
+
+    const bounds = gridElement.getBoundingClientRect();
+    const width = bounds.width / grid.columns, height = bounds.height / grid.rows;
+    const anchor = previous && (!panned || resized) ? previous : {
+        x: bounds.left, y: bounds.top,
+        playerVisible: bounds.top + player.y * height >= screen.top &&
+            bounds.top + (player.y + 1) * height <= screen.bottom,
+    };
+    if (resized || changed) {
+        const fit = (origin, start, end, size, hero, focus = hero) => {
+            const together = (Math.abs(focus - hero) + 1) * size <= end - start;
+            const first = together ? Math.min(hero, focus) : focus;
+            const last = together ? Math.max(hero, focus) : focus;
+            const margin = mapDirectionAction && end - start >= 3 * size ? size : 0;
+            return Math.max(start + margin - first * size, Math.min(origin, end - margin - (last + 1) * size));
+        };
+        const top = monsterHealth.hidden ? screen.top :
+            Math.max(screen.top, Math.min(monsterHealth.getBoundingClientRect().bottom, screen.bottom - height));
+        const x = target ? fit(anchor.x, screen.left, screen.right, width, player.x, target.x) : anchor.x;
+        const y = target || anchor.playerVisible ?
+            fit(anchor.y, top, screen.bottom, height, player.y, target?.y) : anchor.y;
+        const above = Math.ceil(y - screen.top);
+        const below = Math.ceil(screen.bottom - y - bounds.height);
+        const padding = value => value > screen.height / 2 ? `${value}px` : "50cqh";
+        gridElement.parentElement.style.paddingBlock = `${padding(above)} ${padding(below)}`;
+        viewport.scrollBy(bounds.left - x, gridElement.getBoundingClientRect().top - y);
+    }
+    view.position = { x: anchor.x, y: anchor.y, playerVisible: anchor.playerVisible, target,
+        height: screen.height, top: screen.top, scrollTop: viewport.scrollTop, scrollLeft: viewport.scrollLeft };
 }
 
 function visibleMapRegion({ viewport, gridElement, grid: { columns, rows } }) {
@@ -3502,7 +3550,8 @@ main.addEventListener("click", (event) => {
             choosingDirection = !usesDpad();
             selectedDirection = selectedActionCell = undefined;
             updateControls();
-            recenterView();
+            if (usesDpad()) recenterView();
+            else draw();
             const focus = usesDpad() ? directionPad.querySelector("button:enabled") : cancelTarget;
             focus?.focus({ preventScroll: true });
         } else {
@@ -3620,7 +3669,7 @@ function renderMapActions(state) {
     mapCellActions.setAttribute("aria-label", stairMenuTrigger ? "Staircase routes" : here ? "Actions" : "Cell actions");
     mapActionButtons.replaceChildren(...buttons);
     mapActionFooter.replaceChildren(...footer);
-    if (here && !stairMenuTrigger && actions.some((action) => action.targets)) centerPending = true;
+    if (usesDpad() && here && !stairMenuTrigger && actions.some((action) => action.targets)) centerPending = true;
 }
 
 function sendMapAction(action, target) {
@@ -4425,7 +4474,7 @@ function toggleKeyboard() {
         renderKeyboard();
     }
     updateControls();
-    centerPending = true;
+    if (usesDpad() || activeView !== views.map || isLooking()) centerPending = true;
     draw();
     if (mode === "command") {
         (keyboardOpen ? keyboard.querySelector("button") : mapKeyboardToggle)?.focus({ preventScroll: true });
@@ -5047,7 +5096,7 @@ for (const type of ["gesturestart", "gesturechange"]) {
 
 const viewResize = new ResizeObserver((entries) => {
     if (activeView.viewport.hidden || !entries.some(({ target }) => target === activeView.viewport)) return;
-    if (activeView === views.map && picker.hidden && inspectionPanel.hidden) draw();
+    if (activeView === views.map && (picker.hidden || !usesDpad()) && inspectionPanel.hidden) draw();
     else recenterView();
 });
 for (const { viewport } of Object.values(views)) viewResize.observe(viewport);
