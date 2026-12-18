@@ -2170,8 +2170,8 @@ main.choosing:not(.dpad-controls) .controls:has(> .key-panel:not([hidden])) {
     overflow: hidden;
 }
 main.choosing:not(.dpad-controls) .controls:has(> .key-panel:not([hidden])) > #picker { flex: 1 1 auto; }
-.choosing.item-list:not(.picker-expanded) .controls { height: 50%; }
-.item-list #picker-list { flex: 1; }
+.choosing.item-or-spell-list:not(.picker-expanded) .controls:not(:has(> .key-panel:not([hidden]))) { height: 50%; }
+.item-or-spell-list #picker-list { flex: 1; min-height: var(--button-min-height); }
 :is(.picker-expanded, .inspection-expanded):not(:has(#message-pause:not([hidden]))) :is(.view, #hud) { display: none; }
 main.picker-expanded .controls, .choosing .controls:has(#stat-method-character:not([hidden])) {
     flex: 1;

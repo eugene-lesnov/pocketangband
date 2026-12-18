@@ -1279,8 +1279,9 @@ function isChoosing() {
         !!menu?.burden || (!!menu?.choice && !isShopStockChoice(menu)) || promptModes.has(mode) || isTextPrompt() || inspectingChoice;
 }
 
-function isItemList() {
-    return !!menu?.burden || menu?.selectionTitle === "Use which item?";
+function isItemOrSpellList(state) {
+    return !!state?.sections || state?.rows[0]?.spellInfo !== undefined ||
+        !!(state?.choice && state.store && !isShopStockChoice(state));
 }
 
 function isTargeting() {
@@ -2178,7 +2179,7 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     const choosing = isChoosing();
     activeList = choosing ? pickerList : pageList;
     main.classList.toggle("choosing", choosing);
-    main.classList.toggle("item-list", choosing && isItemList());
+    main.classList.toggle("item-or-spell-list", choosing && isItemOrSpellList(menu));
     main.classList.toggle("picker-expanded", choosing && pickerExpanded);
     mainView.inert = hud.inert = choosing;
     const statMethod = !!menu?.birth && menu.choice;
@@ -2760,6 +2761,10 @@ function handleWorkerMessage({ data }) {
             const changedPicker = data.menu?.choice &&
                 (data.menu.selectionTitle !== menu?.selectionTitle ||
                     data.menu.prompt !== menu?.prompt || data.context.prompt !== context.prompt);
+            const listExpanded = isItemOrSpellList(menu) ? pickerExpanded : context.listExpanded;
+            if (inspectingChoice) data.context.listExpanded = listExpanded;
+            if (returningToInventory) pickerExpanded = inventoryView.expanded;
+            else if (changed || changedPicker) pickerExpanded = !!listExpanded && isItemOrSpellList(data.menu);
             const finishingNameEdit = !characterNameEditor.hidden;
             characterNameEditor.hidden = true;
             if (mode === "results-file") clearResultFile();
@@ -2813,8 +2818,6 @@ function handleWorkerMessage({ data }) {
                 knowledgeScroll = 0;
             }
             menu = data.menu;
-            if (returningToInventory) pickerExpanded = inventoryView.expanded;
-            else if (changed || changedPicker) pickerExpanded = false;
             deletingSave = false;
             launch.hidden = true;
             main.classList.remove("starting");
@@ -4492,7 +4495,7 @@ function updatePickerOverflow() {
     const moreRows = listOverflow - Math.max(0, list.scrollTop) > 1;
     const moreText = descriptionOverflow - Math.max(0, description.scrollTop) > 1;
     const showToggle = statMethodCharacter.hidden && picker.classList.contains("resizable") &&
-        (isItemList() || pickerExpanded || listOverflow > 1 || descriptionOverflow > 1);
+        (isItemOrSpellList(menu) || pickerExpanded || listOverflow > 1 || descriptionOverflow > 1);
     if (!showToggle && document.activeElement === pickerToggle) pickerHeading.focus({ preventScroll: true });
     pickerToggle.hidden = !showToggle;
     pickerListShadow.hidden = !moreRows;
