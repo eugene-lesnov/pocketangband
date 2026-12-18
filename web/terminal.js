@@ -508,6 +508,8 @@ let lastJournal;
 const preferencesKey = "__POCKETANGBAND_PROFILE__-touch";
 const preferences = loadPreferences();
 const finePointer = matchMedia("(any-pointer: fine)");
+const shortScreen = matchMedia("(max-height: 680px)");
+shortScreen.addEventListener("change", updateAimKeyboard);
 let preferencesWriteFailed = false;
 
 function loadPreferences() {
@@ -1808,6 +1810,7 @@ function updatePromptControls(disabled, stopVisible) {
 
 function updateKeyboardControls(disabled, canOpenKeyboard, showKeyboard, stopVisible) {
     setActions(keyboard, showKeyboard && !stopVisible, disabled);
+    updateAimKeyboard();
     setActions(keyboardUtilities, mode === "command" && showKeyboard && !stopVisible, disabled);
     keyboardToggle.hidden = !canOpenKeyboard ||
         (isLooking() && !showKeyboard) ||
@@ -1818,6 +1821,14 @@ function updateKeyboardControls(disabled, canOpenKeyboard, showKeyboard, stopVis
         toggle.setAttribute("aria-expanded", String(showKeyboard));
         toggle.setAttribute("aria-label", showKeyboard ? "Hide keyboard" : "Show keyboard");
     }
+}
+
+function updateAimKeyboard() {
+    const compact = shortScreen.matches && !targetControls.hidden && !keyboard.hidden &&
+        isTargeting() && !isLooking() && main.classList.contains("in-world");
+    main.classList.toggle("compact-aim", compact);
+    const parent = compact ? keyboard.lastElementChild : viewTitle.parentElement;
+    if (zoom.parentElement !== parent) parent.append(zoom, mapKeyboardToggle);
 }
 
 function renderAppUpdate() {
@@ -4439,6 +4450,7 @@ function renderKeyboard() {
     }
     showKeys(keyboard, rows);
     keyboard.lastElementChild.classList.toggle("keyboard-utility-row", !onMap);
+    updateAimKeyboard();
     return switchLayer;
 }
 
