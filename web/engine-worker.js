@@ -115,7 +115,8 @@ self.addEventListener("message", ({ data }) => {
         if (waiting?.mode !== "command" || data.request !== waiting.request || !graphicsModes.has(data.code)) return;
     } else if (data.type === "walk-to") {
         if (waiting?.mode !== "command" || !waiting.context.worldView || data.request !== waiting.request) return;
-        const cell = waiting.context.mapCell;
+        const selected = waiting.context.mapCell;
+        const cell = data.code === 0 ? selected : selected?.stores?.find(store => store.number === data.code);
         if (!cell?.walkTo) return;
         data.x = cell.x;
         data.y = cell.y;

@@ -2028,7 +2028,9 @@ function updatePrompt() {
     if (stairMenuTrigger && mapCell?.actions) {
         const currentStair = mapCell.onStairs && mapCell.actions.find((action) =>
             !action.stairRoute && [keyCode("<"), keyCode(">")].includes(action.key));
-        if (currentStair && !mapCell.actions.some((action) => action.stairRoute && action.key === currentStair.key)) {
+        if (mapCell.stores) {
+            cellDescription = "Walk to";
+        } else if (currentStair && !mapCell.actions.some((action) => action.stairRoute && action.key === currentStair.key)) {
             cellDescription = `You are already on the ${currentStair.key === keyCode("<") ? "up" : "down"} staircase.`;
         } else if (!mapCell.actions.some((action) => action.stairRoute)) {
             cellDescription = "No known staircases.";
@@ -2312,6 +2314,7 @@ function appendControlsHelp(container) {
         "Holding a swipe does not move your character. Turn the swipe to change direction. Once running, press Stop or Walk to stop.",
         "In Swipe mode, drag with two fingers to move the map. Pinch to zoom.",
         "Tap a map cell to inspect it. Choose Walk to for a known route, or … for more actions.",
+        "Tap the arrow beside Explore to walk to a staircase or, in town, a store or Home.",
         "D-pad: choose Walk or Run, then press a direction. When aiming, a direction performs the action immediately; while looking, it moves the cursor.",
         "Hold a map cell to open all of its actions directly. Tap Actions for available commands.",
         "Swipe to aim and lift to act, or tap a target and confirm.",
@@ -3608,8 +3611,23 @@ function renderMapActions(state) {
             footer.splice(1, 0, button);
         } else buttons.push(button);
     }
-    if (stairMenuTrigger) buttons.push(makeStairRouteButton("<"), makeStairRouteButton(">"));
-    mapCellActions.setAttribute("aria-label", stairMenuTrigger ? "Staircase routes" : here ? "Actions" : "Cell actions");
+    if (stairMenuTrigger) {
+        const { stores } = context.mapCell;
+        if (!stores) buttons.push(makeStairRouteButton("<"));
+        buttons.push(makeStairRouteButton(">"));
+        if (stores) {
+            const heading = document.createElement("strong");
+            heading.textContent = "Stores and Home";
+            buttons.push(heading);
+            for (const store of stores.sort((a, b) => a.number - b.number)) {
+                const button = makeInput("walk-to", store.number, `${store.number}  ${store.name}`);
+                button.disabled = !store.walkTo;
+                button.setAttribute("aria-label", `Walk to ${store.name}`);
+                buttons.push(button);
+            }
+        }
+    }
+    mapCellActions.setAttribute("aria-label", stairMenuTrigger ? "Walk to" : here ? "Actions" : "Cell actions");
     mapActionButtons.replaceChildren(...buttons);
     mapActionFooter.replaceChildren(...footer);
     if (here && !stairMenuTrigger && actions.some((action) => action.targets)) centerPending = true;
