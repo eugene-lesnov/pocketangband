@@ -582,6 +582,7 @@ function draw() {
         let region = view === views.target ? view.crop : view === views.terminal ? context.overview : undefined;
         const source = map ? view.frame : view === views.terminal ? context.overviewFrame : views.terminal.frame;
         if (!source) return;
+        if (map && world) renderDepth(world);
         const aiming = mode === "aim" && request !== undefined;
         const swipeAiming = mapSwipe?.aim && mapSwipe.activated;
         const target = aiming && !choosingDirection && !swipeAiming && context.target &&
@@ -997,8 +998,14 @@ function renderHudEffects(conditions) {
     if (effectsDialog.open) renderEffectLists();
 }
 
+function renderDepth(state) {
+    const mapDepth = activeView === views.map ? views.map.frame?.player?.depth : undefined;
+    if (mapDepth !== undefined && mapDepth !== state.depth) return;
+    if (depth.textContent !== state.depthLabel) depth.textContent = state.depthLabel;
+}
+
 function renderHudSummary(state, previousSpeed) {
-    depth.textContent = state.depthLabel;
+    renderDepth(state);
     const { feeling, light, terrain, terrainColor } = state.mapStatus;
     hudCell.textContent = hudCell.title = terrain;
     hudCell.style.color = gameTextColor(terrainColor);

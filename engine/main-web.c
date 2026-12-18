@@ -2741,10 +2741,10 @@ static errr web_xtra(int action, int value)
             bool tiles = use_graphics != GRAPHICS_NONE;
             bool map = Term == angband_term[WEB_MAP_TERM];
             int x = 0, y = 0, depth = -1;
-            if (map && player && character_dungeon) {
+            if (map && player && character_dungeon && cave) {
                 x = (player->grid.x - Term->offset_x) * tile_width;
                 y = (player->grid.y - Term->offset_y) * tile_height;
-                depth = player->depth;
+                depth = cave->depth;
             }
             send_frame(map, Term->wid, Term->hgt, screen->vc, screen->va,
                 tiles ? screen->vtc : NULL, tiles ? screen->vta : NULL,
