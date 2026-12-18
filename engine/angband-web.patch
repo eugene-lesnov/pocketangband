@@ -2953,7 +2953,7 @@ diff --git a/src/ui-display.c b/src/ui-display.c
  
  	/* No useful feeling in town */
 -	if (!player->depth) return 0;
-+	if (!player->depth) return false;
++	if (!cave || !cave->depth) return false;
  
  	/* Get feelings */
  	obj_feeling = cave->feeling / 10;
