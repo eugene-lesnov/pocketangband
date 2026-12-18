@@ -1013,9 +1013,9 @@ main:not(.dpad-controls) #map { pointer-events: none; }
     text-align: start;
     font: inherit;
 }
-main:not(.dpad-controls) #message-row { grid-template-columns: minmax(0, 1fr) 44px; }
+main:not(.dpad-controls) #message-row { grid-template-columns: minmax(0, 1fr) auto; }
 main:not(.dpad-controls) #message-row > :is(#journal, #command-prompt) { grid-area: 1 / 1; }
-main:not(.dpad-controls) #message-recall { grid-area: 1 / 2; }
+main:not(.dpad-controls) #message-recall { grid-area: 1 / 2; margin: 0.25rem 0.25rem 0.25rem 0; }
 .in-world:not(.dpad-controls) #message-row { grid-template-columns: minmax(0, 1fr); background: var(--map); border-radius: 0.4375rem 0.4375rem 0 0; }
 .in-world:not(.dpad-controls) #message-recall { display: none; }
 :is(#journal, #message-pause) { margin: 0.25rem; }
@@ -1058,17 +1058,20 @@ main:not(.dpad-controls) #message-recall { grid-area: 1 / 2; }
 .shop-view {
     --journal-track: var(--journal-height);
 }
-.shop-view :is(#journal, #message-pause) {
+main:not(.dpad-controls) .shop-view {
+    --journal-track: calc(var(--journal-height) + 0.5rem + 1px);
+}
+.shop-view :is(#message-row, #message-pause) {
     height: auto;
     grid-template-rows: minmax(0, 1fr);
     margin: 0;
-    padding-inline: 0.625rem;
     border: 0;
     border-top: 1px solid var(--border);
     border-radius: 0 0 0.4375rem 0.4375rem;
     background: var(--page);
 }
-.shop-view #journal { padding-block: 0.25rem; }
+.shop-view #journal { height: auto; margin: 0; padding: 0.25rem 0.625rem; }
+.shop-view #message-pause { padding-inline: 0.625rem; }
 .shop-view #paused-message { max-height: var(--journal-text-height); overscroll-behavior: contain; }
 
 .in-world #journal {
