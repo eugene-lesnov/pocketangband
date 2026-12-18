@@ -2394,7 +2394,7 @@ function controlsHelp() {
     content.append(heading);
     const dpad = usesDpad();
     const instructions = dpad ? [
-        "Choose Walk or Run, then press a direction on the D-pad.",
+        "Choose Walk or Run, then press a direction on the D\u2011pad.",
         "When aiming, press a direction to act immediately. When looking, press a direction to move the cursor."
     ] : [
         "In Swipe mode, choose Walk or Run, then drag on the map to preview one of eight directions. Lift your finger to take one step or start running.",
@@ -2409,7 +2409,7 @@ function controlsHelp() {
         dpad ? "Tap the HP panel for Character." :
             "Open Menu for Character, Effects, Message recall and visible lists."
     );
-    if (openPanel !== "controls") instructions.push("Choose Swipe or D-pad in Menu → Controls.");
+    if (openPanel !== "controls") instructions.push("Choose Swipe or D\u2011pad in Menu → Controls.");
     for (const text of instructions) {
         const paragraph = document.createElement("p");
         paragraph.className = "controls-help";
