@@ -1185,7 +1185,7 @@ main.swipe-message-pause #message-pause { grid-template-columns: minmax(0, 1fr);
 .control-mode-option small { display: block; margin-top: 0.25rem; color: var(--muted); font-weight: normal; }
 #actions-screen .control-mode-option[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--pressed); }
 .controls-help { margin: 0; padding: 0.25rem 0.625rem; font-size: 0.875rem; line-height: 1.45; }
-.controls:has(#inspection-panel:not([hidden])) { max-height: 50%; }
+main:not(.inspection-expanded) .controls:has(#inspection-panel:not([hidden])) { max-height: 50%; }
 .controls:has(#inspection-panel:not([hidden])) .game-controls-row { flex: none; }
 #inspection-panel {
     display: flex;
@@ -1196,7 +1196,11 @@ main.swipe-message-pause #message-pause { grid-template-columns: minmax(0, 1fr);
     background: var(--panel);
 }
 #inspection-panel .view-bar { flex: none; }
+#inspection-title { flex: 1; }
 #inspection-panel .menu-screen { min-height: 0; }
+main.inspection-expanded .controls,
+.inspection-expanded #inspection-panel,
+.inspection-expanded #inspection-panel .menu-screen { flex: 1; min-height: 0; }
 #picker {
     display: flex;
     flex: 1 1 auto;
@@ -1234,13 +1238,13 @@ main.swipe-message-pause #message-pause { grid-template-columns: minmax(0, 1fr);
 #trade-details summary { min-height: 44px; align-content: center; cursor: pointer; }
 #trade-details .detail-text { max-height: 22dvh; overflow: auto; overscroll-behavior: contain; }
 #picker-list { min-height: 0; }
-#picker-toggle {
+#picker-toggle, #inspection-toggle {
     display: grid;
     flex: 0 0 44px;
     place-items: center;
     color: var(--accent);
 }
-:is(#picker-toggle, #hud-summary, #hero-actions, #stair-menu-toggle)::after {
+:is(#picker-toggle, #inspection-toggle, #hud-summary, #hero-actions, #stair-menu-toggle)::after {
     content: "";
     width: 0.55rem;
     height: 0.55rem;
@@ -1248,7 +1252,7 @@ main.swipe-message-pause #message-pause { grid-template-columns: minmax(0, 1fr);
     border-left: 2px solid currentColor;
     transform: translateY(0.125rem) rotate(45deg);
 }
-:is(#picker-toggle, #hud-summary, #hero-actions, #stair-menu-toggle)[aria-expanded="true"]::after { transform: translateY(-0.125rem) rotate(225deg); }
+:is(#picker-toggle, #inspection-toggle, #hud-summary, #hero-actions, #stair-menu-toggle)[aria-expanded="true"]::after { transform: translateY(-0.125rem) rotate(225deg); }
 #picker .menu-rows button {
     padding-block: 0.25rem;
 }
@@ -2168,7 +2172,7 @@ main.choosing:not(.dpad-controls) .controls:has(> .key-panel:not([hidden])) {
 main.choosing:not(.dpad-controls) .controls:has(> .key-panel:not([hidden])) > #picker { flex: 1 1 auto; }
 .choosing.item-list:not(.picker-expanded) .controls { height: 50%; }
 .item-list #picker-list { flex: 1; }
-.picker-expanded:not(:has(#message-pause:not([hidden]))) :is(.view, #hud) { display: none; }
+:is(.picker-expanded, .inspection-expanded):not(:has(#message-pause:not([hidden]))) :is(.view, #hud) { display: none; }
 main.picker-expanded .controls, .choosing .controls:has(#stat-method-character:not([hidden])) {
     flex: 1;
     max-height: 100%;

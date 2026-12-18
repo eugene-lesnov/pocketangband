@@ -218,6 +218,7 @@ const helpButtons = [...helpIndex.querySelectorAll("button")];
 const visibleListScreen = document.querySelector("#visible-list-screen");
 const inspectionPanel = document.querySelector("#inspection-panel");
 const inspectionTitle = document.querySelector("#inspection-title");
+const inspectionToggle = document.querySelector("#inspection-toggle");
 const listDetailsScreen = document.querySelector("#list-details-screen");
 const splashScreen = document.querySelector("#splash-screen");
 const angbandVersion = document.querySelector("#angband-version");
@@ -489,6 +490,7 @@ let keyboardLayer = 0;
 let shifted = false;
 let controlKey = false;
 let pickerExpanded = false;
+let inspectionExpanded = false;
 let inspectingChoice = false;
 let inventoryView;
 const promptModes = new Set(["confirm", "key", "quantity", "option-number", "rest", "retire"]);
@@ -1305,6 +1307,7 @@ function closeInputPanel(closeKeyboard = true) {
     const selection = context.listSelection;
     if (selection?.reading) {
         selection.reading = false;
+        inspectionExpanded = selection.listExpanded;
         updateDetailsScreen();
         selection.detailsButton.focus({ preventScroll: true });
         return true;
@@ -1419,6 +1422,7 @@ function updateMenuControls(disabled, choosing) {
     }
     if (mode !== undefined && mode !== "save-slots") transferStatus.hidden = true;
     pickerToggle.disabled = disabled || !choosing;
+    inspectionToggle.disabled = disabled;
     monsterSort.disabled = disabled;
     monsterSort.setAttribute("aria-pressed", String(!!context.sortByExp));
 
@@ -2194,6 +2198,7 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     knowledgeSearchToggle.setAttribute("aria-expanded", String(!knowledgeSearch.hidden));
     knowledgeSearchToggle.setAttribute("aria-label", knowledgeSearch.hidden ? "Search Knowledge" : "Close search");
     if (choosing) {
+        if (!inspectionPanel.hidden) closeInspectionPanel();
         zoom.hidden = activeView.viewport.hidden;
         zoomIn.disabled = zoomOut.disabled = true;
         unavailableScreen.hidden = true;
@@ -2393,10 +2398,17 @@ function selectListEntry(selection) {
 
 function openListDetails(selection) {
     selectListEntry(selection);
+    selection.listExpanded = inspectionExpanded;
     selection.reading = true;
     if (selection.detail === undefined)
         worker.postMessage({ type: "list-details", row: selection.index, request });
     updateDetailsScreen();
+}
+
+function closeInspectionPanel() {
+    inspectionPanel.hidden = true;
+    inspectionExpanded = false;
+    main.classList.remove("inspection-expanded");
 }
 
 function updateDetailsScreen() {
@@ -2409,17 +2421,24 @@ function updateDetailsScreen() {
     listDetailsScreen.hidden = !reading;
     visibleListScreen.hidden = !list || reading;
     monsterSort.hidden = visibleListScreen.hidden || sortByExp === undefined;
-    inspectionPanel.hidden = visibleListScreen.hidden && listDetailsScreen.hidden;
+    if (visibleListScreen.hidden && listDetailsScreen.hidden) {
+        if (!inspectionPanel.hidden) closeInspectionPanel();
+        return;
+    }
+    inspectionPanel.hidden = false;
     if (mapDetail) inspectionTitle.textContent = `${mapDetail.monsterName ?? prompt} · ${mapDetail.location}`;
-    else if (!inspectionPanel.hidden) inspectionTitle.textContent = readingEntry?.title ?? prompt;
+    else inspectionTitle.textContent = readingEntry?.title ?? prompt;
     if (reading) {
         renderDescription(listDetailsScreen, readingEntry ? readingEntry.detail ?? "Loading…" : detail);
         if (opening) {
             listDetailsScreen.scrollTop = 0;
             listDetailsScreen.focus({ preventScroll: true });
         }
-    }
-    if (visibleListScreen.hidden || renderedList === list) return;
+    } else if (renderedList !== list) renderVisibleList(list);
+    updateInspectionToggle();
+}
+
+function renderVisibleList(list) {
     renderedList = list;
     const tiles = graphicsModes.get(context.graphicsMode);
     const colors = textColors(context.palette);
@@ -2446,7 +2465,13 @@ function updateDetailsScreen() {
             entry.type = "button";
             entry.setAttribute("aria-label", `Show on map: ${title}`);
             entry.addEventListener("click", () => {
-                if (request !== undefined && context.list === list) selectListEntry(selection);
+                if (request === undefined || context.list !== list) return;
+                if (inspectionExpanded) {
+                    inspectionExpanded = false;
+                    updateInspectionToggle();
+                    entry.scrollIntoView({ block: "nearest" });
+                }
+                selectListEntry(selection);
             });
         }
         detailsButton.addEventListener("click", () => {
@@ -2476,6 +2501,33 @@ function updateDetailsScreen() {
     visibleListScreen.scrollTop = 0;
 }
 
+function updateExpandButton(button, title, expanded) {
+    button.setAttribute("aria-expanded", String(expanded));
+    const action = expanded ? "Fit to contents" : "Expand to full screen";
+    button.setAttribute("aria-label", `${title} ${action}`);
+}
+
+function updateInspectionToggle() {
+    if (inspectionPanel.hidden) return;
+    main.classList.toggle("inspection-expanded", inspectionExpanded);
+    const screen = visibleListScreen.hidden ? listDetailsScreen : visibleListScreen;
+    const show = inspectionExpanded || screen.scrollHeight - screen.clientHeight > 1;
+    if (!show && document.activeElement === inspectionToggle) screen.focus({ preventScroll: true });
+    inspectionToggle.hidden = !show;
+    inspectionToggle.setAttribute("aria-controls", screen.id);
+    updateExpandButton(inspectionToggle, inspectionTitle.textContent, inspectionExpanded);
+}
+
+const inspectionResize = new ResizeObserver(updateInspectionToggle);
+inspectionResize.observe(visibleListScreen);
+inspectionResize.observe(listDetailsScreen);
+
+inspectionToggle.addEventListener("click", () => {
+    if (inspectionToggle.hidden || inspectionToggle.disabled) return;
+    inspectionExpanded = !inspectionExpanded;
+    updateInspectionToggle();
+});
+
 function renderPicker() {
     const trade = context.trade;
     const tradeTitle = trade && `${trade.verb} ${trade.item}?${trade.usable ? "" : " (Can't use!)"}`;
@@ -2498,11 +2550,7 @@ function renderPicker() {
     pickerWarning.hidden = !pickerWarning.textContent;
     pickerToggle.setAttribute("aria-controls", openPanel ? "actions-screen" :
         inspectingChoice ? "picker-description" : "picker-list");
-    if (resizable) {
-        pickerToggle.setAttribute("aria-expanded", String(pickerExpanded));
-        const action = pickerExpanded ? "Fit to contents" : "Expand to full screen";
-        pickerToggle.setAttribute("aria-label", `${title} ${action}`);
-    }
+    if (resizable) updateExpandButton(pickerToggle, title, pickerExpanded);
     renderMenu(openPanel ? undefined : menu, inspectingChoice ? context.detail : undefined);
     tradeDetails.hidden = !trade?.description?.codepoints.length;
     renderDescription(tradeDetails.lastElementChild, trade?.description ?? "");
@@ -4444,7 +4492,7 @@ function updatePickerOverflow() {
     const moreRows = listOverflow - Math.max(0, list.scrollTop) > 1;
     const moreText = descriptionOverflow - Math.max(0, description.scrollTop) > 1;
     const showToggle = statMethodCharacter.hidden && picker.classList.contains("resizable") &&
-        (menu?.burden || (!isItemList() && (pickerExpanded || listOverflow > 1 || descriptionOverflow > 1)));
+        (isItemList() || pickerExpanded || listOverflow > 1 || descriptionOverflow > 1);
     if (!showToggle && document.activeElement === pickerToggle) pickerHeading.focus({ preventScroll: true });
     pickerToggle.hidden = !showToggle;
     pickerListShadow.hidden = !moreRows;
