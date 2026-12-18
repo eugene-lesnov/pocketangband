@@ -2671,6 +2671,7 @@ function handleWorkerMessage({ data }) {
                     section: menu.sections.find((section) => section.active)?.id,
                     scroll: pickerList.scrollArea.scrollTop,
                     row: data.context.inventoryRow ?? menuCursor,
+                    expanded: pickerExpanded,
                 };
             }
             if (data.mode === "command" || !data.playing) inventoryView = undefined;
@@ -2764,7 +2765,8 @@ function handleWorkerMessage({ data }) {
                 knowledgeScroll = 0;
             }
             menu = data.menu;
-            if (changed || changedPicker) pickerExpanded = false;
+            if (returningToInventory) pickerExpanded = inventoryView.expanded;
+            else if (changed || changedPicker) pickerExpanded = false;
             deletingSave = false;
             launch.hidden = true;
             main.classList.remove("starting");
@@ -4441,8 +4443,8 @@ function updatePickerOverflow() {
     const descriptionOverflow = description.scrollHeight - description.clientHeight;
     const moreRows = listOverflow - Math.max(0, list.scrollTop) > 1;
     const moreText = descriptionOverflow - Math.max(0, description.scrollTop) > 1;
-    const showToggle = !isItemList() && statMethodCharacter.hidden && picker.classList.contains("resizable") &&
-        (pickerExpanded || listOverflow > 1 || descriptionOverflow > 1);
+    const showToggle = statMethodCharacter.hidden && picker.classList.contains("resizable") &&
+        (menu?.burden || (!isItemList() && (pickerExpanded || listOverflow > 1 || descriptionOverflow > 1)));
     if (!showToggle && document.activeElement === pickerToggle) pickerHeading.focus({ preventScroll: true });
     pickerToggle.hidden = !showToggle;
     pickerListShadow.hidden = !moreRows;
