@@ -558,7 +558,7 @@ function applyControlMode() {
     mapLists.after(openMenu);
     mapLists.append(mapInfoActions, mapListActions);
     updateMapListsDisclosure();
-    for (const [content, button] of [[hudHeader, vitals], [hudEffects, hudSummary], [journal, messageRecall]]) {
+    for (const [content, button] of [[hudHeader, vitals], [hudEffects, hudSummary]]) {
         if (dpad) button.prepend(content);
         else button.before(content);
     }
@@ -2131,6 +2131,9 @@ function updatePrompt() {
     const showResult = context.actionMessages?.length && !openPanel &&
         (context.newMessages || (!activeList.screen.hidden && (menu?.store || menu?.pickup)));
     const showJournal = !hud.hidden || showResult || mainView.classList.contains("shop-view");
+    const journalParent = dpad || !hud.hidden ? messageRecall : messageRow;
+    if (journal.parentElement !== journalParent) journalParent.prepend(journal);
+    messageRecall.hidden = !commandPrompt.hidden;
     const hasMessages = updateJournal(dpad && !hud.hidden ? commandText : "");
     journal.hidden = !commandPrompt.hidden || !inspectionPanel.hidden || !showJournal || saveNotice ||
         (menu?.title === "Screen dump" && !hasMessages);
@@ -2391,7 +2394,7 @@ function appendControlsHelp(container) {
         "Tap Actions for available commands.",
         "Swipe to aim and lift to act, or tap a target and confirm.",
         usesDpad() ? "Tap the message bar for Message recall. Tap the HP panel for Character." :
-            "Tap Information (the i in a circle) below the map for Character, Effects, Message recall and visible lists."
+            "Tap the message bar for Message recall. Open Menu for Character, Effects, Message recall and visible lists."
     ]) {
         const paragraph = document.createElement("p");
         paragraph.className = "controls-help";
@@ -2414,7 +2417,7 @@ function renderHelpFile(page) {
             if (commands && heading.tagName === "H3") {
                 const hint = document.createElement("p");
                 hint.textContent = usesDpad() ? "On the map, tap the HP panel to open Character." :
-                    "On the map, open Information and choose Character.";
+                    "On the map, open Menu and choose Character.";
                 content.append(hint);
             }
             continue;

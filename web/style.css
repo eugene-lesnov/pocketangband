@@ -222,7 +222,7 @@ a { color: var(--muted); font-size: 0.75rem; }
 }
 .hud-info-row { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 main:not(.dpad-controls) :is(#vitals, #hud-summary) { display: none; }
-.dpad-controls .info-action-icon { display: none; }
+:is(.dpad-controls, .in-world) .info-action-icon { display: none; }
 #hud-level {
     grid-column: 1 / -1;
     display: flex;
@@ -342,7 +342,7 @@ main:not(.dpad-controls) #hud-effects {
 }
 #vitals:disabled { opacity: 1; }
 #vitals:enabled:active { background: var(--pressed); }
-main:not(.dpad-controls) #message-recall {
+main:not(.dpad-controls, .in-world) #message-recall {
     display: grid;
     grid-template: 1fr / 1fr;
     place-items: center;
@@ -358,7 +358,7 @@ main:not(.dpad-controls) #message-recall {
     background: var(--button);
     color: var(--accent);
 }
-main:not(.dpad-controls) #message-recall:enabled:active { background: var(--pressed); }
+main:not(.dpad-controls, .in-world) #message-recall:enabled:active { background: var(--pressed); }
 .hud-header {
     min-height: var(--hud-vitals-height);
     padding: 3px 7px;
@@ -1021,9 +1021,8 @@ main:not(.dpad-controls) #map { pointer-events: none; }
 }
 main:not(.dpad-controls) #message-row { grid-template-columns: minmax(0, 1fr) auto; }
 main:not(.dpad-controls) #message-row > :is(#journal, #command-prompt) { grid-area: 1 / 1; }
-main:not(.dpad-controls) #message-recall { grid-area: 1 / 2; margin: 0.25rem 0.25rem 0.25rem 0; }
+main:not(.dpad-controls, .in-world) #message-recall { grid-area: 1 / 2; margin: 0.25rem 0.25rem 0.25rem 0; }
 .in-world:not(.dpad-controls) #message-row { grid-template-columns: minmax(0, 1fr); background: var(--map); border-radius: 0.4375rem 0.4375rem 0 0; }
-.in-world:not(.dpad-controls) #message-recall { display: none; }
 :is(#journal, #message-pause) { margin: 0.25rem; }
 #journal {
     display: grid;
@@ -1111,7 +1110,7 @@ main:not(.dpad-controls) .shop-view {
 }
 .in-world:not(.dpad-controls) #latest-message > .secondary:not(:last-child) { opacity: 0.75; }
 .in-world:not(.dpad-controls) #journal.history :is(#earlier-messages, .journal-text, .journal-repeat) { color: var(--game-slate); }
-.in-world.dpad-controls #journal:active { background: var(--pressed); }
+.in-world #message-recall:active #journal { background: var(--pressed); }
 
 #message-pause {
     position: absolute;
