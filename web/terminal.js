@@ -3691,19 +3691,11 @@ function makeInput(type, code, label) {
 
 function makeCombatButtons({ quickActions, roguelike }) {
     const commands = [["cast", spellCommands.cast], ["fire", fireCommand]];
-    return commands.filter(([action]) => quickActions[action]).map(([action, command]) => {
+    return commands.filter(([action]) => quickActions[action]).map(([, command]) => {
         const key = commandKey(command, roguelike);
         const button = makeKey(key, command[3], command[1]);
         button.classList.add("primary-action");
         setKeyHint(button);
-        const unavailable = quickActions[`${action}Unavailable`];
-        if (unavailable) {
-            button.disabled = true;
-            const detail = document.createElement("small");
-            detail.textContent = unavailable;
-            button.append(detail);
-            button.setAttribute("aria-description", unavailable);
-        }
         return button;
     });
 }
