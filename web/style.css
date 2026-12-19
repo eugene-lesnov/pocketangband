@@ -1442,6 +1442,12 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     grid-template-columns: minmax(0, 1fr) min(44px, 40%);
     margin-block-start: calc(-1 * var(--action-row-extra));
 }
+.compact-controls #explore-action {
+    grid-template-rows: auto auto;
+    align-content: center;
+    row-gap: 0.5rem;
+    padding-block: 0;
+}
 .compact-controls #pad-actions > #stop-action { grid-area: 1 / 1 / 3 / 13; }
 .compact-controls:not(.travelling-controls) .game-controls-row:has(#movement-mode:not([hidden])) #stop-action { grid-row-end: 2; }
 .compact-controls:not(.travelling-controls) .game-controls-row:has(#stop-action:not([hidden])) #movement-mode { grid-area: 2 / 1 / 3 / 13; }
