@@ -88,7 +88,7 @@ diff --git a/src/ui-curse.c b/src/ui-curse.c
  	m->flags = (MN_PVT_TAGS | MN_KEYMAP_ESC);
 +#ifdef __EMSCRIPTEN__
 +	m->web_render = web_render_curses;
-+	m->web_choice = true;
++	m->web_layout = WEB_MENU_LIST;
 +#else
  	m->browse_hook = curse_menu_browser;
 +#endif
@@ -105,7 +105,7 @@ diff --git a/src/ui-effect.c b/src/ui-effect.c
 +#ifdef __EMSCRIPTEN__
 +	m->web_title = prompt ? prompt : "Which effect?";
 +	m->web_no_keyboard = true;
-+	m->web_choice = true;
++	m->web_layout = WEB_MENU_LIST;
 +#endif
  	out = menu_select(m, 0, false);
  	if (out.type & EVT_SELECT) {
@@ -170,7 +170,7 @@ diff --git a/src/ui-player-properties.c b/src/ui-player-properties.c
 +#ifdef __EMSCRIPTEN__
 +	menu.web_render = web_render_abilities;
 +	menu.web_no_keyboard = true;
-+	menu.web_choice = true;
++	menu.web_layout = WEB_MENU_LIST;
 +#else
  	menu.flags = MN_DBL_TAP;
  	menu.browse_hook = view_ability_menu_browser;
@@ -2130,7 +2130,7 @@ index a934411..0ff7fc2 100644
  	menu_setpriv(m, 0, NULL);
 +#ifdef __EMSCRIPTEN__
 +	m->web_render = web_render_dynamic_menu;
-+	m->web_choice = true;
++	m->web_layout = WEB_MENU_CHOICE;
 +#endif
  	return m;
  }
@@ -2448,12 +2448,12 @@ diff --git a/src/ui-store.c b/src/ui-store.c
  	m->flags |= MN_NO_ACTION;
 +#ifdef __EMSCRIPTEN__
 +	const char *previous_title = m->web_title;
-+	m->web_choice = true;
++	m->web_layout = WEB_MENU_CHOICE;
 +	m->web_title = prompt;
 +#endif
  	e = menu_select(m, 0, true);
 +#ifdef __EMSCRIPTEN__
-+	m->web_choice = false;
++	m->web_layout = WEB_MENU_PAGE;
 +	m->web_title = previous_title;
 +#endif
 +	prt("", 0, 0);
@@ -2722,7 +2722,7 @@ index 4aa25c8..6c13c78 100644
  		} else {
  			char buf[80];
  
-@@ -757,6 +775,29 @@ static bool aux_trap(struct chunk *c, struct player *p,
+@@ -757,6 +775,30 @@ static bool aux_trap(struct chunk *c, struct player *p,
  	return true;
  }
  
@@ -2733,6 +2733,7 @@ index 4aa25c8..6c13c78 100644
 +	int pos;
 +
 +	m->title = "Floor";
++	m->web_layout = WEB_MENU_LIST;
 +	m->web_no_keyboard = true;
 +	for (int i = 0; i < count; i++) {
 +		char name[1024];
@@ -2752,7 +2753,7 @@ index 4aa25c8..6c13c78 100644
  /**
   * Help target_set_interactive_aux():  handle objects.
   */
-@@ -820,6 +861,9 @@ static bool aux_object(struct chunk *c, struct player *p,
+@@ -820,6 +862,9 @@ static bool aux_object(struct chunk *c, struct player *p,
  					auxst->grid.y)
  					|| (auxst->press.type == EVT_KBRD
  					&& auxst->press.key.code == 'r')) {
@@ -2762,7 +2763,7 @@ index 4aa25c8..6c13c78 100644
  				int pos;
  				while (1) {
  					/* Save screen */
-@@ -853,6 +897,7 @@ static bool aux_object(struct chunk *c, struct player *p,
+@@ -853,6 +898,7 @@ static bool aux_object(struct chunk *c, struct player *p,
  					}
  					break;
  				}
@@ -2770,7 +2771,7 @@ index 4aa25c8..6c13c78 100644
  
  				/*
  				 * Now that the user's done with the display
-@@ -1269,7 +1314,12 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1269,7 +1315,12 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  	int wid, hgt, help_prompt_loc;
  
  	bool done = false;
@@ -2783,7 +2784,7 @@ index 4aa25c8..6c13c78 100644
  	bool help = false;
  	keycode_t ignore_key = cmd_lookup_key(CMD_IGNORE,
  		(OPT(player, rogue_like_commands)) ?
-@@ -1341,8 +1391,25 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1341,8 +1392,25 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  					player->grid.y, player->grid.x);
  
  		/* Describe and Prompt */
@@ -2809,7 +2810,7 @@ index 4aa25c8..6c13c78 100644
  
  		/* Remove the path */
  		if (path_drawn) load_path(path_n, path_g, path_char, path_attr);
-@@ -1391,11 +1458,23 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1391,11 +1459,23 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  			}
  			done = true;
  
@@ -2834,7 +2835,7 @@ index 4aa25c8..6c13c78 100644
  			/* If they clicked on an edge of the map, drag the cursor further
  			   to trigger a panel scroll */
  			if (press.mouse.y <= 1) {
-@@ -1407,6 +1486,7 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1407,6 +1487,7 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  			} else if (press.mouse.x >= Term->wid - 2) {
  				x++;
  			}
@@ -2842,7 +2843,7 @@ index 4aa25c8..6c13c78 100644
  
  			/* Restrict cursor to inbounds */
  			x = MAX(0, MIN(x, cave->width - 1));
-@@ -1418,6 +1498,9 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1418,6 +1499,9 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  			 */
  			adjust_panel_help(y, x, help, player, mode, &targets,
  				&show_interesting, &target_index);
@@ -2852,7 +2853,7 @@ index 4aa25c8..6c13c78 100644
  
  		} else if (event_is_key(press, ESCAPE) || event_is_key(press, 'q')) {
  			/* Cancel */
-@@ -1425,12 +1508,26 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1425,12 +1509,26 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  
  		} else if (event_is_key(press, ' ') || event_is_key(press, '*')
  				|| event_is_key(press, '+')) {
@@ -3921,7 +3922,7 @@ index 182a73a..860a9d1 100644
 +	menu.title = "Screen dump";
 +	menu.selections = "hf";
 +	menu.flags = MN_CASELESS_TAGS;
-+	menu.web_choice = true;
++	menu.web_layout = WEB_MENU_CHOICE;
 +	menu.web_no_keyboard = true;
 +	menu_layout(&menu, &SCREEN_REGION);
 +	if (menu_select(&menu, 0, true).type == EVT_SELECT) {
@@ -4041,7 +4042,7 @@ index 372be5a..aebaa31 100644
 +	}
 +	menu.web_render = web_render_subcommands;
 +	menu.web_no_keyboard = true;
-+	menu.web_choice = true;
++	menu.web_layout = WEB_MENU_CHOICE;
 +	menu.title = title;
 +#endif
  
@@ -4117,7 +4118,7 @@ index 372be5a..aebaa31 100644
 +#ifdef __EMSCRIPTEN__
 +	command_menu->web_render = web_render_commands;
 +	command_menu->web_no_keyboard = true;
-+	command_menu->web_choice = true;
++	command_menu->web_layout = WEB_MENU_CHOICE;
 +#endif
  
  	while (cmds_all[len].len && cmds_all[len].menu_level == 0) {
@@ -4175,12 +4176,25 @@ diff --git a/src/ui-menu.h b/src/ui-menu.h
 +	const char *web_title;
 +	struct textblock *web_card;
 +	bool web_select_once;
-+	bool web_choice;
++	enum { WEB_MENU_PAGE, WEB_MENU_CHOICE, WEB_MENU_LIST } web_layout;
 +	bool web_no_keyboard;
 +#endif
  };
  
  
+diff --git a/src/game-input.h b/src/game-input.h
+--- a/src/game-input.h
++++ b/src/game-input.h
+@@ -37,6 +37,9 @@
+ #define QUIVER_TAGS   0x0200	/* 0-9 are quiver slots when selecting */
+ #define SHOW_RECHARGE 0x0400	/* Show item recharge failure in item lists */
+ #define SHOW_THROWING 0x0800	/* Show inventory/quiver/floor throwables*/
++#ifdef __EMSCRIPTEN__
++#define WEB_EXAMINE   0x1000
++#endif
+ 
+ 
+ extern bool (*get_string_hook)(const char *prompt, char *buf, size_t len);
 diff --git a/src/ui-object.c b/src/ui-object.c
 --- a/src/ui-object.c
 +++ b/src/ui-object.c
@@ -4258,17 +4272,23 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  
  		items[num_obj].object = NULL;
  		num_obj++;
-@@ -958,6 +961,9 @@ static bool get_item_action(struct menu *menu, const ui_event *event, int oid)
+@@ -958,6 +961,15 @@ static bool get_item_action(struct menu *menu, const ui_event *event, int oid)
  		if (choice[oid].object && get_item_allow(choice[oid].object, cmd_lookup_key(item_cmd, mode),
  						   item_cmd, is_harmless))
  			selection = choice[oid].object;
 +#ifdef __EMSCRIPTEN__
++		if (selection && (item_mode & WEB_EXAMINE)) {
++			track_object(player->upkeep, selection);
++			display_object_recall_interactive(selection);
++			selection = NULL;
++			return true;
++		}
 +		if (selection && (item_mode & SHOW_EMPTY)) web_set_inventory_selection(oid);
 +#endif
  	}
  
  	if (event->type == EVT_KBRD) {
-@@ -1002,6 +1008,72 @@ static bool get_item_action(struct menu *menu, const ui_event *event, int oid)
+@@ -1002,6 +1014,72 @@ static bool get_item_action(struct menu *menu, const ui_event *event, int oid)
  	return false;
  }
  
@@ -4341,19 +4361,19 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  /**
   * Show quiver missiles in full inventory
   */
-@@ -1159,6 +1231,11 @@ static struct object *item_menu(cmd_code cmd, int prompt_size, int mode)
+@@ -1159,6 +1237,11 @@ static struct object *item_menu(cmd_code cmd, int prompt_size, int mode)
  	m->context_hook = use_context_menu_list_switcher;
  	m->flags = (MN_PVT_TAGS | MN_INSCRIP_TAGS | MN_KEYMAP_ESC);
  	m->browse_hook = item_menu_browser;
 +#ifdef __EMSCRIPTEN__
 +	m->web_render = web_render_items;
-+	m->web_choice = !(mode & SHOW_EMPTY);
++	m->web_layout = (mode & SHOW_EMPTY) ? WEB_MENU_PAGE : WEB_MENU_LIST;
 +	m->web_no_keyboard = true;
 +#endif
  
  	/* Get inscriptions */
  	m->inscriptions = mem_zalloc(10 * sizeof(char));
-@@ -1222,6 +1299,14 @@ static struct object *item_menu(cmd_code cmd, int prompt_size, int mode)
+@@ -1222,6 +1305,14 @@ static struct object *item_menu(cmd_code cmd, int prompt_size, int mode)
  	mem_free(m);
  
  	/* Deal with menu switch */
@@ -4368,7 +4388,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  	if (evt.type == EVT_SWITCH && !newmenu) {
  		bool left = evt.key.code == ARROW_LEFT;
  
-@@ -1323,6 +1408,10 @@
+@@ -1323,6 +1414,10 @@
  bool textui_get_item(struct object **choice, const char *pmt, const char *str,
  					 cmd_code cmd, item_tester tester, int mode)
  {
@@ -4379,7 +4399,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  	bool use_inven = ((mode & USE_INVEN) ? true : false);
  	bool use_equip = ((mode & USE_EQUIP) ? true : false);
  	bool use_quiver = ((mode & USE_QUIVER) ? true : false);
-@@ -1371,7 +1460,7 @@ bool textui_get_item(struct object **choice, const char *pmt, const char *str,
+@@ -1371,7 +1466,7 @@ bool textui_get_item(struct object **choice, const char *pmt, const char *str,
  		olist_mode |= OLIST_RECHARGE;
  
  	/* Paranoia XXX XXX XXX */
@@ -4388,7 +4408,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  
  	/* Full inventory */
  	i1 = 0;
-@@ -1457,6 +1546,14 @@ bool textui_get_item(struct object **choice, const char *pmt, const char *str,
+@@ -1457,6 +1552,14 @@ bool textui_get_item(struct object **choice, const char *pmt, const char *str,
  	throwing_num = scan_items(throwing_list, throwing_max, player,
  		USE_INVEN | USE_QUIVER | USE_FLOOR, obj_is_throwing);
  
@@ -4403,7 +4423,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  	/* Require at least one legal choice */
  	if (allow_inven || allow_equip || allow_quiver || allow_floor) {
  		/* Use throwing menu if at all possible */
-@@ -1654,7 +1751,7 @@ void display_object_recall_interactive(struct object *obj)
+@@ -1654,7 +1757,7 @@ void display_object_recall_interactive(struct object *obj)
  	char header_buf[120];
  	textblock *tb;
  
@@ -4412,6 +4432,22 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  
  	tb = object_info(obj, OINFO_NONE);
  	object_desc(header_buf, sizeof(header_buf), obj,
+@@ -1674,10 +1777,14 @@ void textui_obj_examine(void)
+ 	region local_area = { 0, 0, 0, 0 };
+ 
+ 	struct object *obj;
++	int mode = USE_EQUIP | USE_INVEN | USE_QUIVER | USE_FLOOR | IS_HARMLESS;
++#ifdef __EMSCRIPTEN__
++	mode |= WEB_EXAMINE;
++#endif
+ 
+ 	/* Select item */
+ 	if (!get_item(&obj, "Examine which item?", "You have nothing to examine.",
+-			CMD_NULL, NULL, (USE_EQUIP | USE_INVEN | USE_QUIVER | USE_FLOOR | IS_HARMLESS)))
++			CMD_NULL, NULL, mode))
+ 		return;
+ 
+ 	/* Track object for object recall */
 diff --git a/src/ui-mon-list.c b/src/ui-mon-list.c
 --- a/src/ui-mon-list.c
 +++ b/src/ui-mon-list.c
@@ -5593,7 +5629,7 @@ index 554533d..06dbde3 100644
 +	menu_init(&m, MN_SKIN_SCROLL, menu_find_iter(MN_ITER_STRINGS));
 +	menu_setpriv(&m, num, names);
 +	m.title = "Identify symbol";
-+	m.web_choice = true;
++	m.web_layout = WEB_MENU_LIST;
 +	m.web_no_keyboard = true;
 +	menu_layout(&m, &SCREEN_REGION);
 +	while (menu_select(&m, 0, true).type == EVT_SELECT) {
@@ -5919,7 +5955,7 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
  	m->selections = all_letters_nohjkl;
 +#ifdef __EMSCRIPTEN__
 +	m->web_render = web_render_spell_choices;
-+	m->web_choice = true;
++	m->web_layout = WEB_MENU_LIST;
 +	m->web_no_keyboard = is_valid == spell_okay_to_cast;
 +#else
  	m->browse_hook = spell_menu_browser;
@@ -6483,7 +6519,7 @@ diff --git a/src/ui-options.c b/src/ui-options.c
 +#ifdef __EMSCRIPTEN__
 +	menu.web_render = web_render_quality_levels;
 +	menu.web_no_keyboard = true;
-+	menu.web_choice = true;
++	menu.web_layout = WEB_MENU_CHOICE;
 +	menu.title = quality_choices[oid].name;
 +	menu.cursor = ignore_level[oid];
 +#endif
@@ -8218,7 +8254,7 @@ index 0a1c95d..110687b 100644
 +#ifdef __EMSCRIPTEN__
 +	menu->web_render = web_render_wizard_items;
 +	menu->web_no_keyboard = true;
-+	menu->web_choice = true;
++	menu->web_layout = WEB_MENU_LIST;
 +#endif
  
  	object_base_name(buf, sizeof(buf), oid, true);
@@ -8230,7 +8266,7 @@ index 0a1c95d..110687b 100644
 +#ifdef __EMSCRIPTEN__
 +	menu->web_render = web_render_wizard_items;
 +	menu->web_no_keyboard = true;
-+	menu->web_choice = true;
++	menu->web_layout = WEB_MENU_LIST;
 +#endif
  
  	/* Make a list of all tvals for the filter */

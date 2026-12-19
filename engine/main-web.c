@@ -914,14 +914,15 @@ EM_JS(void, web_character_defense_source, (const char *name, const char *value),
     row.sources.push({ name: UTF8ToString(name), value: UTF8ToString(value) });
 });
 
-EM_JS(void, set_menu, (const struct menu *menu, int cursor, const char *prompt, bool no_keyboard, bool choice), {
+EM_JS(void, set_menu, (const struct menu *menu, int cursor, const char *prompt, bool no_keyboard, bool choice, bool list), {
     Module['inputMenu'] = { id: menu, cursor, prompt: prompt ? UTF8ToString(prompt) : "",
-        rows: [], actions: [], noKeyboard: !!no_keyboard, choice: !!choice };
+        rows: [], actions: [], noKeyboard: !!no_keyboard, choice: !!choice, listChoice: !!list };
 });
 
 void web_set_menu(const struct menu *menu, int cursor, const char *prompt)
 {
-    set_menu(menu, cursor, prompt, menu->web_no_keyboard, menu->web_choice);
+    set_menu(menu, cursor, prompt, menu->web_no_keyboard,
+        menu->web_layout != WEB_MENU_PAGE, menu->web_layout == WEB_MENU_LIST);
 }
 
 EM_JS(void, web_begin_search, (void), {
@@ -1116,7 +1117,7 @@ bool web_choose_use_item(struct object **choice, item_tester tester, int mode)
     menu.flags = MN_PVT_TAGS | MN_INSCRIP_TAGS | MN_KEYMAP_ESC;
     menu.switch_keys = "/|-";
     menu.web_render = render_use_items;
-    menu.web_choice = true;
+    menu.web_layout = WEB_MENU_LIST;
     menu.web_no_keyboard = true;
     char inscriptions[10] = { 0 };
     menu.inscriptions = inscriptions;

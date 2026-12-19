@@ -1213,7 +1213,7 @@ main.inspection-expanded .controls,
     overscroll-behavior: contain;
 }
 .picker-bar { display: flex; flex: none; align-items: center; justify-content: space-between; }
-.picker-bar:has(#picker-toggle:not([hidden])) { padding-block: 0.25rem; }
+.tabbed-picker .picker-bar, .picker-bar:has(#picker-toggle:not([hidden])) { padding-block: 0.25rem; }
 #picker-heading {
     min-width: 0;
     padding: 0.625rem;
@@ -1237,17 +1237,17 @@ main.inspection-expanded .controls,
 #picker #edit-value { margin: 0 0.25rem 0.25rem; }
 #trade-quantity-label, #trade-summary { margin: 0 0.625rem 0.375rem; font-size: 0.875rem; }
 #trade-summary { color: var(--accent); }
-#trade-details { margin: 0 0.625rem 0.375rem; }
-#trade-details summary { min-height: 44px; align-content: center; cursor: pointer; }
-#trade-details .detail-text { max-height: 22dvh; overflow: auto; overscroll-behavior: contain; }
+#trade-details { min-height: 44px; margin: 0 0.625rem 0.375rem; overflow: auto; overscroll-behavior: contain; }
+#trade-details summary { position: sticky; top: 0; min-height: 44px; background: var(--panel); cursor: pointer; }
 #picker-list { min-height: 0; }
-#picker-toggle, #inspection-toggle {
+#picker-toggle, #inspection-toggle, #birth-toggle {
     display: grid;
     flex: 0 0 44px;
     place-items: center;
     color: var(--accent);
 }
-:is(#picker-toggle, #inspection-toggle, #hud-summary, #hero-actions, #stair-menu-toggle)::after {
+:is(#picker-toggle, #inspection-toggle, #birth-toggle, #hud-summary, #hero-actions, #stair-menu-toggle)::after,
+details > summary::after {
     content: "";
     width: 0.55rem;
     height: 0.55rem;
@@ -1255,7 +1255,10 @@ main.inspection-expanded .controls,
     border-left: 2px solid currentColor;
     transform: translateY(0.125rem) rotate(45deg);
 }
-:is(#picker-toggle, #inspection-toggle, #hud-summary, #hero-actions, #stair-menu-toggle)[aria-expanded="true"]::after { transform: translateY(-0.125rem) rotate(225deg); }
+:is(#picker-toggle, #inspection-toggle, #birth-toggle, #hud-summary, #hero-actions, #stair-menu-toggle)[aria-expanded="true"]::after,
+details[open] > summary::after {
+    transform: translateY(-0.125rem) rotate(225deg);
+}
 #picker .menu-rows button {
     padding-block: 0.25rem;
 }
@@ -1765,6 +1768,19 @@ main:has(#option-digits:not([hidden])) #keyboard-toggle { display: none !importa
 .character-detail .character-rows + h3 { margin-top: 0.75rem; }
 #character-conditions { font: 0.875rem/1.4 var(--mono); }
 .character-detail { border: 1px solid var(--border); border-radius: 0.375rem; }
+details > summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.75rem;
+    list-style: none;
+}
+details > summary::-webkit-details-marker { display: none; }
+details > summary::after {
+    grid-area: 1 / -2;
+    margin-inline-end: 0.25rem;
+    color: var(--accent);
+}
 .character-detail summary {
     min-height: 44px;
     padding: 0.75rem 0.625rem;
@@ -1980,12 +1996,22 @@ main.inscribing #text-title { font-size: 1rem; }
     line-height: 1.4;
 }
 .menu-description { white-space: pre-line; overflow-wrap: anywhere; }
-#birth-preview { max-height: var(--menu-preview-max-height, min(56dvh, max(9rem, calc(100dvh - 17rem)))); }
+#birth-preview { max-height: var(--menu-preview-max-height, min(50dvh, max(9rem, calc(100dvh - 17rem)))); }
+#menu-screen.birth-menu:has(~ #birth-preview.expanded:not([hidden])) {
+    visibility: hidden;
+    height: 0;
+}
+#birth-preview.expanded {
+    grid-area: content-start / 1 / prompt-end / -1;
+    max-height: none;
+}
+#birth-preview.expanded > #birth-card { min-height: 100%; }
 #stat-method-character { padding: 0.25rem; }
 #birth-card { font-size: 0.875rem; line-height: 1.4; overflow-wrap: anywhere; }
+#birth-card > summary { grid-template-columns: minmax(0, 1fr) auto auto; }
 #birth-choice { color: var(--accent); font-size: 1rem; }
-.birth-details-label { float: right; color: var(--muted); }
-#birth-description { display: block; margin-top: 0.375rem; font-weight: 400; }
+.birth-details-label { color: var(--muted); }
+#birth-description { grid-column: 1 / -1; margin-top: 0.375rem; font-weight: 400; }
 #stat-method-character #birth-card:not([open]) #birth-description { display: none; }
 .birth-card-body { display: grid; gap: 0.375rem; }
 #birth-card h3 { margin: 0; color: var(--muted); font-size: 0.875em; }
@@ -2140,23 +2166,23 @@ main.choosing .view { min-height: 0; }
     overscroll-behavior: contain;
 }
 .choosing .controls > :not(#picker) { flex: none; }
-.choosing .controls:has(> .key-panel:not([hidden])) > #picker { flex: none; }
-main.choosing:not(.dpad-controls) .controls:has(> .key-panel:not([hidden])) {
+.choosing .controls:has(> .key-panel:not([hidden])) > #picker:not(.resizable) { flex: none; }
+main.choosing:not(.dpad-controls) .controls:has(> .key-panel:not([hidden])):has(> #picker:not(.resizable)) {
     flex-shrink: 1;
     max-height: none;
     overflow: hidden;
 }
 main.choosing:not(.dpad-controls) .controls:has(> .key-panel:not([hidden])) > #picker { flex: 1 1 auto; }
-.choosing.item-or-spell-list:not(.picker-expanded) .controls:not(:has(> .key-panel:not([hidden]))) { height: 50%; }
-.item-or-spell-list #picker-list { flex: 1; min-height: var(--button-min-height); }
+.tabbed-picker:not(.picker-expanded) .controls { height: var(--tab-height, auto); }
+.tabbed-picker #picker-list { flex: 1 1 auto; }
+.choosing .controls > #picker.resizable { min-height: var(--button-min-height); }
 :is(.picker-expanded, .inspection-expanded):not(:has(#message-pause:not([hidden]))) :is(.view, #hud) { display: none; }
 main.picker-expanded .controls, .choosing .controls:has(#stat-method-character:not([hidden])) {
     flex: 1;
     max-height: 100%;
 }
 .picker-expanded :is(#picker-list, #actions-screen) { flex: 1; }
-.picker-expanded #picker-description { max-height: none; }
-#picker-list:not([hidden]) ~ #picker-description { max-height: 22dvh; }
+#picker-description { max-height: none; }
 .picker-expanded #picker-list:not([hidden]) ~ #picker-description { max-height: 50%; }
 :root:has(#message-dialog[open]) { overflow: hidden; }
 #message-dialog {
