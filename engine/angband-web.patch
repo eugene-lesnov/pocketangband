@@ -45,7 +45,23 @@ diff --git a/src/ui-curse.c b/src/ui-curse.c
  #include "ui-menu.h"
  #include "ui-output.h"
  
-@@ -61,6 +64,7 @@ static bool get_curse_action(struct menu
+@@ -54,13 +57,18 @@
+ static bool get_curse_action(struct menu *menu, const ui_event *event, int oid)
+ {
+-	struct curse_menu_data *choice = menu_priv(menu);
+-	if (event->type == EVT_SELECT) {
+-		selection = choice[oid].index;
+-	}
+-
++#ifdef __EMSCRIPTEN__
++	if (event->type == EVT_SELECT) return true;
++	if (event->type != EVT_KBRD || event->key.code != '!') return false;
++#else
++	if (event->type != EVT_SELECT) return false;
++#endif
++	struct curse_menu_data *choice = menu_priv(menu);
++	selection = choice[oid].index;
++
  	return false;
  }
  
@@ -53,7 +69,7 @@ diff --git a/src/ui-curse.c b/src/ui-curse.c
  /**
   * Show spell long description when browsing
   */
-@@ -84,6 +88,28 @@ static void curse_menu_browser(int oid,
+@@ -84,6 +92,29 @@ static void curse_menu_browser(int oid,
  	text_out_pad = 0;
  	text_out_indent = 0;
  }
@@ -70,6 +86,7 @@ diff --git a/src/ui-curse.c b/src/ui-curse.c
 +	}
 +	if (m->cursor >= 0 && m->cursor < m->count) {
 +		char description[80];
++		web_menu_action('!', format("Remove %s", curses[choices[m->cursor].index].name));
 +		my_strcpy(description, curses[choices[m->cursor].index].desc, sizeof(description));
 +		my_strcap(description);
 +		textblock *text = textblock_new();
@@ -82,12 +99,12 @@ diff --git a/src/ui-curse.c b/src/ui-curse.c
  
  /**
   * Display list of curses to choose from
-@@ -124,7 +150,13 @@ static int curse_menu(struct object *obj
+@@ -124,7 +155,13 @@ static int curse_menu(struct object *obj
  	m->header = header;
  	m->selections = all_letters_nohjkl;
  	m->flags = (MN_PVT_TAGS | MN_KEYMAP_ESC);
 +#ifdef __EMSCRIPTEN__
-+	m->flags |= MN_DBL_TAP;
++	m->switch_keys = "!";
 +	m->web_render = web_render_curses;
 +	m->web_layout = WEB_MENU_LIST;
 +#else
@@ -5793,7 +5810,7 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
  
  	if (e->type == EVT_SELECT) {
 +#ifdef __EMSCRIPTEN__
-+		if (!d->browse && d->show_description)
++		if (!spell_menu_valid(m, oid) || (d->is_valid == spell_okay_to_cast && d->show_description))
 +			return true;
 +#endif
  		d->selected_spell = d->spells[oid];
@@ -5801,7 +5818,7 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
  	}
  	else if (e->type == EVT_KBRD) {
 +#ifdef __EMSCRIPTEN__
-+		if (e->key.code == '!' && !d->browse && d->show_description && spell_menu_valid(m, oid))
++		if (e->key.code == '!' && m->switch_keys && spell_menu_valid(m, oid))
 +			d->selected_spell = d->spells[oid];
 +#endif
  		if (e->key.code == '?') {
@@ -5928,7 +5945,7 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
  
  static const menu_iter spell_menu_iter = {
  	NULL,	/* get_tag = NULL, just use lowercase selections */
-@@ -215,6 +242,78 @@ static const menu_iter spell_menu_iter = {
+@@ -215,6 +242,81 @@ static const menu_iter spell_menu_iter = {
  	NULL	/* no resize hook */
  };
  
@@ -5960,15 +5977,18 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
 +static void web_render_spell_choices(struct menu *m)
 +{
 +	struct spell_menu_data *d = menu_priv(m);
-+	bool select = !d->browse && d->show_description && spell_menu_valid(m, m->cursor);
++	bool cast = d->is_valid == spell_okay_to_cast && d->show_description && spell_menu_valid(m, m->cursor);
 +
 +	web_set_menu(m, m->cursor, NULL);
 +	web_set_menu_title(d->web_title);
 +	web_menu_action('?', d->show_description ? "Hide description" : "Show description");
-+	m->switch_keys = select ? "!" : NULL;
-+	if (select) {
-+		const char *verb = d->is_valid == spell_okay_to_cast ? "Cast" : "Study";
-+		web_menu_action('!', format("%s %s", verb, spell_by_index(player, d->spells[m->cursor])->name));
++	if (d->is_valid == spell_okay_to_study && d->show_description)
++		m->flags |= MN_DBL_TAP;
++	else
++		m->flags &= ~MN_DBL_TAP;
++	m->switch_keys = cast ? "!" : NULL;
++	if (cast) {
++		web_menu_action('!', format("Cast %s", spell_by_index(player, d->spells[m->cursor])->name));
 +	}
 +	for (int i = 0; i < d->n_spells; ++i) {
 +		int index = d->spells[i];
@@ -6007,7 +6027,7 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
  /**
   * Create and initialise a spell menu, given an object and a validity hook
   */
-@@ -249,7 +348,13 @@ static struct menu *spell_menu_new(const struct object *obj,
+@@ -249,7 +351,13 @@ static struct menu *spell_menu_new(const struct object *obj,
  	m->header = "Name                             Lv Mana Fail Info";
  	m->flags = MN_CASELESS_TAGS | MN_KEYMAP_ESC;
  	m->selections = all_letters_nohjkl;
@@ -6021,7 +6041,7 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
  	m->cmd_keys = "?";
  
  	/* Set size */
-@@ -287,6 +392,10 @@ static int spell_menu_select(struct menu *m, const char *noun, const char *verb)
+@@ -287,6 +395,10 @@ static int spell_menu_select(struct menu *m, const char *noun, const char *verb)
  	my_strcap(buf);
  	prt(buf, 0, 0);
  
@@ -6032,7 +6052,7 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
  	menu_select(m, 0, true);
  	screen_load();
  
-@@ -306,6 +415,10 @@ static void spell_menu_browse(struct menu *m, const char *noun)
+@@ -306,6 +418,10 @@ static void spell_menu_browse(struct menu *m, const char *noun)
  	prt(format("Browsing %ss. ('?' to toggle description)", noun), 0, 0);
  
  	d->browse = true;
