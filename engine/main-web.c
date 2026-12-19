@@ -2090,9 +2090,8 @@ static unsigned map_actions(struct loc grid, struct monster *mon, struct object 
     return actions;
 }
 
-EM_JS(void, set_map_cell, (int x, int y, const char *description, bool here, bool menu, bool on_stairs), {
+EM_JS(void, set_map_cell, (int x, int y, const char *description, bool here, bool menu), {
     const mapCell = { x, y, here: !!here, description: UTF8ToString(description) };
-    if (on_stairs) mapCell.onStairs = true;
     if (menu) mapCell.actions = [];
     Module['inputContext'] = { mapCell };
 });
@@ -2124,6 +2123,8 @@ EM_JS(void, add_map_action, (int x, int y, int direction, int code, const char *
 
 static void describe_map_actions(int x, int y, int direction, unsigned enabled)
 {
+    if (enabled & (1U << MAP_GO_UP)) enabled |= 1U << MAP_NAVIGATE_UP;
+    if (enabled & (1U << MAP_GO_DOWN)) enabled |= 1U << MAP_NAVIGATE_DOWN;
     for (int code = 0; code < MAP_ACTION_COUNT; code++) {
         if (!(enabled & (1U << code))) continue;
         const char *key_sequence = code == MAP_INSPECT ? "I -" : NULL;
@@ -2168,7 +2169,7 @@ static void describe_map_cell(int x, int y, struct loc grid, bool menu, unsigned
     char coordinates[32], description[224];
     coords_desc(coordinates, sizeof(coordinates), grid.y, grid.x);
     strnfmt(description, sizeof(description), "%s%s%s, %s.", phrase, article, name, coordinates);
-    set_map_cell(x, y, description, here, menu, here && square_isstairs(player->cave, grid));
+    set_map_cell(x, y, description, here, menu);
     if (!menu) return;
     unsigned untargeted = actions & ~nearby[DIR_TARGET].actions;
     describe_map_actions(x, y, 0, untargeted);
@@ -2287,7 +2288,14 @@ bool web_act_on_map_cell(int x, int y, int action)
     struct object *objects[z_info->floor_size];
     int count = scan_distant_floor(objects, N_ELEMENTS(objects), player, grid);
     struct map_action_cell nearby[DIR_NE + 1] = { 0 };
-    if (!(map_actions(grid, mon, objects, count, false, nearby) & (1U << action))) return false;
+    unsigned actions = map_actions(grid, mon, objects, count, false, nearby);
+    if (!(actions & (1U << action))) {
+        if ((action == MAP_NAVIGATE_UP && (actions & (1U << MAP_GO_UP))) ||
+                (action == MAP_NAVIGATE_DOWN && (actions & (1U << MAP_GO_DOWN)))) {
+            msg("You are already on the %s.", square_apparent_name(player->cave, grid));
+        }
+        return false;
+    }
     if (action == MAP_RETURN_TO_NORMAL) {
         player_resume_normal_shape(player);
         web_map_cell(x, y, WEB_MAP_HOLD);

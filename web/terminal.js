@@ -2121,16 +2121,7 @@ function updatePrompt() {
     if (!messagePause.hidden) return;
     const dpad = usesDpad();
     const mapCell = context.mapCell;
-    let cellDescription = playerActionsTrigger ? "" : mapCell?.description;
-    if (stairMenuTrigger && mapCell?.actions) {
-        const currentStair = mapCell.onStairs && mapCell.actions.find((action) =>
-            !action.stairRoute && [keyCode("<"), keyCode(">")].includes(action.key));
-        if (currentStair && !mapCell.actions.some((action) => action.stairRoute && action.key === currentStair.key)) {
-            cellDescription = `You are already on the ${currentStair.key === keyCode("<") ? "up" : "down"} staircase.`;
-        } else if (!mapCell.actions.some((action) => action.stairRoute)) {
-            cellDescription = "No known staircases.";
-        }
-    }
+    const cellDescription = playerActionsTrigger ? "" : mapCell?.description;
     let text = cellDescription || context.prompt || (menu?.options ? undefined : menu?.prompt);
     if (dpad && mapDirectionAction) text = mapActionDirection.textContent;
     if (dpad && isTargeting()) text = dpadTargetPrompt();
@@ -3705,7 +3696,7 @@ function inMapActionMenu(action) {
 }
 
 function makeStairRouteButton(symbol) {
-    const { actions, onStairs } = context.mapCell;
+    const { actions } = context.mapCell;
     const key = keyCode(symbol);
     const route = actions.find((action) => action.stairRoute && action.key === key);
     const label = symbol === "<" ? "Up staircase" : "Down staircase";
@@ -3714,10 +3705,7 @@ function makeStairRouteButton(symbol) {
     button.disabled = !route;
     button.setAttribute("aria-label", `Walk to the nearest ${label.toLowerCase()}`);
     setKeyHint(button, symbol);
-    if (!route) {
-        const standingHere = onStairs && actions.some((action) => !action.stairRoute && action.key === key);
-        button.setAttribute("aria-description", standingHere ? "You are here" : "No known staircase");
-    }
+    if (!route) button.setAttribute("aria-description", "No known staircase");
     return button;
 }
 
