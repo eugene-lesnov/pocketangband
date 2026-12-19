@@ -702,7 +702,7 @@ diff --git a/src/ui-event.h b/src/ui-event.h
 index 9f70577..2b9193d 100644
 --- a/src/ui-event.h
 +++ b/src/ui-event.h
-@@ -36,7 +36,31 @@ typedef enum
+@@ -36,7 +36,30 @@ typedef enum
  	EVT_ESCAPE	= 0x0010,	/* Get out of this menu */
  	EVT_MOVE	= 0x0020,	/* Menu movement */
  	EVT_SELECT	= 0x0040,	/* Menu selection */
@@ -725,7 +725,6 @@ index 9f70577..2b9193d 100644
 +	EVT_WEB_MAP_ACTION = 0x400000,
 +	EVT_WEB_NAME = 0x800000,
 +	EVT_WEB_RUN_DIRECTION = 0x1000000,
-+	EVT_WEB_HISTORY = 0x2000000,
 +	EVT_WEB_TEXT = 0x4000000,
 +	EVT_WEB_CHARACTER = 0x8000000,
 +	EVT_WEB_MENU_PREVIEW = 0x10000000,
@@ -735,7 +734,7 @@ index 9f70577..2b9193d 100644
  } ui_event_type;
  
  
-@@ -196,6 +219,14 @@ struct keypress {
+@@ -196,6 +218,14 @@ struct keypress {
  	uint8_t mods;
  };
  
@@ -750,7 +749,7 @@ index 9f70577..2b9193d 100644
  /**
   * Null keypress constant, for safe initializtion.
   */
-@@ -221,6 +252,9 @@ struct mouseclick {
+@@ -221,6 +251,9 @@ struct mouseclick {
   */
  typedef union {
  	ui_event_type type;
@@ -760,7 +759,7 @@ index 9f70577..2b9193d 100644
  	struct mouseclick mouse;
  	struct keypress key;
  } ui_event;
-@@ -257,7 +291,7 @@ void keypress_to_text(char *buf, size_t len, const struct keypress *src,
+@@ -257,7 +290,7 @@ void keypress_to_text(char *buf, size_t len, const struct keypress *src,
  /**
   * Convert a textual representation of keypresses into actual keypresses
   */
@@ -816,7 +815,7 @@ index 375413f..4e11092 100644
 +	bool race = menu == &race_menu;
 +	bool method = menu == &roller_menu;
 +	const char *title = race ? "Choose race" :
-+		method ? "Choose stat method" : "Choose class";
++		method ? "Stat rollers" : "Choose class";
 +	const struct player_race *r = race ? player_id2race(menu->cursor) : player->race;
 +	const struct player_class *c = menu == &class_menu ?
 +		player_id2class(menu->cursor) : method ? player->class : NULL;
@@ -827,8 +826,8 @@ index 375413f..4e11092 100644
 +		const char *detail = NULL;
 +		if (method) {
 +			detail = i == BR_POINTBASED ?
-+				"Start with the recommended stats for your class. Spend or redistribute points to adjust them." :
-+				"Roll a random set of stats. You can reroll or return to the previous roll before accepting.";
++				"Buy stats with points." :
++				"Roll stats randomly.";
 +		}
 +		web_add_menu_row(i, data->items[i], detail, NULL, 0, true);
 +	}
@@ -859,7 +858,7 @@ index 375413f..4e11092 100644
  
  	/* Copy across the game's suggested initial selection, etc. */
  	menu->cursor = initial_choice;
-@@ -865,6 +908,36 @@ static enum birth_stage menu_question(enum birth_stage current,
+@@ -865,6 +908,35 @@ static enum birth_stage menu_question(enum birth_stage current,
   * ------------------------------------------------------------------------
   * The rolling bit of the roller.
   * ------------------------------------------------------------------------ */
@@ -868,35 +867,34 @@ index 375413f..4e11092 100644
 +static void publish_birth_stats(int cursor);
 +static char web_birth_name[PLAYER_NAME_LEN];
 +
-+static bool web_choose_birth_name(ui_event in)
++static bool web_accept_birth(ui_event in)
 +{
 +	if (in.key.code == 1) {
 +		player_random_name(web_birth_name, sizeof(web_birth_name));
 +		return false;
 +	}
-+	if (!web_read_text(web_birth_name, sizeof(web_birth_name))) return false;
++	char history[WEB_BIRTH_HISTORY_SIZE];
++	int fields = web_read_text_fields(web_birth_name, sizeof(web_birth_name),
++		history, sizeof(history));
++	if (!fields) return false;
 +	if (web_birth_name[strspn(web_birth_name, " ")] == '\0')
 +		player_random_name(web_birth_name, sizeof(web_birth_name));
 +	if (!savefile[0] && savefile_name_already_used(web_birth_name, true, true) &&
 +		!get_check("A savefile for that name exists.  Overwrite it? ")) return false;
++	if (fields == 2) {
++		cmdq_push(CMD_HISTORY_CHOICE);
++		cmd_set_arg_string(cmdq_peek(), "history", history);
++	}
 +	cmdq_push(CMD_NAME_CHOICE);
 +	cmd_set_arg_string(cmdq_peek(), "name", web_birth_name);
 +	return true;
-+}
-+
-+static void web_choose_birth_history(void)
-+{
-+	char history[WEB_BIRTH_HISTORY_SIZE];
-+	if (!web_read_text(history, sizeof(history))) return;
-+	cmdq_push(CMD_HISTORY_CHOICE);
-+	cmd_set_arg_string(cmdq_peek(), "history", history);
 +}
 +#endif
 +
  static enum birth_stage roller_command(bool first_call)
  {
  	enum {
-@@ -906,7 +979,23 @@ static enum birth_stage roller_command(bool first_call)
+@@ -906,7 +978,19 @@ static enum birth_stage roller_command(bool first_call)
  	 * events to look like keystrokes.
  	 */
  	while (1) {
@@ -909,28 +907,24 @@ index 375413f..4e11092 100644
 +#ifdef __EMSCRIPTEN__
 +		web_set_input_mode(previous);
 +		if (in.type == EVT_WEB_NAME) {
-+			if (web_choose_birth_name(in)) return BIRTH_FINAL_CONFIRM;
++			if (web_accept_birth(in)) return BIRTH_FINAL_CONFIRM;
 +			continue;
-+		}
-+		if (in.type == EVT_WEB_HISTORY) {
-+			web_choose_birth_history();
-+			return BIRTH_ROLLER;
 +		}
 +#endif
  		if (in.type == EVT_KBRD || in.type == EVT_MOUSE) {
  			break;
  		}
-@@ -1026,6 +1115,34 @@ static enum birth_stage roller_command(bool first_call)
+@@ -1026,6 +1110,37 @@ static enum birth_stage roller_command(bool first_call)
   */
  static int buysell[STAT_MAX];
  
 +#ifdef __EMSCRIPTEN__
 +static int birth_points_left;
-+static int birth_next_cost[STAT_MAX];
++static int birth_points_spent[STAT_MAX];
 +
 +static void publish_birth_stats(int cursor)
 +{
-+	static const char *const labels[STAT_MAX] = {
++	static const char *const names[STAT_MAX] = {
 +		[STAT_STR] = "Strength",
 +		[STAT_INT] = "Intelligence",
 +		[STAT_WIS] = "Wisdom",
@@ -938,6 +932,8 @@ index 375413f..4e11092 100644
 +		[STAT_CON] = "Constitution",
 +	};
 +	bool allocating = cursor >= 0;
++	if (!web_birth_name[0])
++		player_random_name(web_birth_name, sizeof(web_birth_name));
 +	web_set_birth_stats(player->race->name, player->class->name,
 +		allocating ? birth_points_left : 0, cursor);
 +	web_set_birth_name(web_birth_name, sizeof(web_birth_name));
@@ -945,8 +941,9 @@ index 375413f..4e11092 100644
 +	for (int i = 0; i < STAT_MAX; i++) {
 +		char value[8];
 +		cnv_stat(player->state.stat_top[i], value, sizeof(value));
-+		web_add_birth_stat(labels[i], player->stat_birth[i], value,
-+			allocating ? birth_next_cost[i] : 0,
++		web_add_birth_stat(format("%.3s", stat_names[i]), names[i],
++			player->stat_birth[i], player->race->r_adj[i], player->class->c_adj[i],
++			player->state.stat_add[i], value, allocating ? birth_points_spent[i] : 0,
 +			allocating && (buysell[i] & 1), allocating && (buysell[i] & 2));
 +	}
 +}
@@ -955,19 +952,19 @@ index 375413f..4e11092 100644
  /**
   * This is called whenever a stat changes.  We take the easy road, and just
   * redisplay them all using the standard function.
-@@ -1062,6 +1179,11 @@ static void point_based_points(game_event_type type, game_event_data *data,
+@@ -1062,6 +1177,11 @@ static void point_based_points(game_event_type type, game_event_data *data,
  	const int *inc = data->birthpoints.inc_points;
  	int remaining = data->birthpoints.remaining;
  
 +#ifdef __EMSCRIPTEN__
 +	birth_points_left = remaining;
-+	memcpy(birth_next_cost, inc, sizeof(birth_next_cost));
++	memcpy(birth_points_spent, spent, sizeof(birth_points_spent));
 +#endif
 +
  	/* Display the costs header */
  	put_str("Cost", COSTS_ROW - 1, COSTS_COL);
  	
-@@ -1071,7 +1193,7 @@ static void point_based_points(game_event_type type, game_event_data *data,
+@@ -1071,7 +1191,7 @@ static void point_based_points(game_event_type type, game_event_data *data,
  		if (spent[i] > 0) {
  			buysell[i] |= 1;
  		}
@@ -976,7 +973,7 @@ index 375413f..4e11092 100644
  			buysell[i] |= 2;
  		}
  		/* Display cost */
-@@ -1139,7 +1261,30 @@ static enum birth_stage point_based_command(void)
+@@ -1139,7 +1259,26 @@ static enum birth_stage point_based_command(void)
  	 * to look like keystrokes.
  	 */
  	while (1) {
@@ -988,12 +985,8 @@ index 375413f..4e11092 100644
 +#ifdef __EMSCRIPTEN__
 +		web_set_input_mode(previous);
 +		if (in.type == EVT_WEB_NAME) {
-+			if (web_choose_birth_name(in)) return BIRTH_FINAL_CONFIRM;
++			if (web_accept_birth(in)) return BIRTH_FINAL_CONFIRM;
 +			continue;
-+		}
-+		if (in.type == EVT_WEB_HISTORY) {
-+			web_choose_birth_history();
-+			return BIRTH_POINTBASED;
 +		}
 +		if (in.type == EVT_WEB_BUY_STAT || in.type == EVT_WEB_SELL_STAT) {
 +			if (in.key.code >= STAT_MAX)
@@ -1007,7 +1000,7 @@ index 375413f..4e11092 100644
  		if (in.type == EVT_KBRD || in.type == EVT_MOUSE) {
  			break;
  		}
-@@ -1385,7 +1530,24 @@ static int edit_text(char *buffer, int buflen) {
+@@ -1385,7 +1524,24 @@ static int edit_text(char *buffer, int buflen) {
  		get_screen_loc(cursor, &x, &y, n_lines, line_starts, line_lengths);
  		Term_gotoxy(1 + x, 19 + y);
  
@@ -1032,7 +1025,7 @@ index 375413f..4e11092 100644
  		switch (ke.code) {
  			case ESCAPE:
  				return -1;
-@@ -1533,7 +1695,16 @@ static enum birth_stage get_history_command(void)
+@@ -1533,7 +1689,16 @@ static enum birth_stage get_history_command(void)
  
  	/* Ask for some history */
  	prt("Accept character history? [y/n]", 0, 0);
@@ -1049,7 +1042,7 @@ index 375413f..4e11092 100644
  
  	/* Quit, go back, change history, or accept */
  	if (ke.code == KTRL('X')) {
-@@ -1564,18 +1735,28 @@ static enum birth_stage get_history_command(void)
+@@ -1564,18 +1729,28 @@ static enum birth_stage get_history_command(void)
   * ------------------------------------------------------------------------
   * Final confirmation of character.
   * ------------------------------------------------------------------------ */
@@ -1083,7 +1076,7 @@ index 375413f..4e11092 100644
  	
  	/* Start over */
  	if (ke.code == 'S' || ke.code == 's') {
-@@ -1633,6 +1814,16 @@ int textui_do_birth(void)
+@@ -1633,6 +1808,16 @@ int textui_do_birth(void)
  			case BIRTH_RESET:
  			{
  				cmdq_push(CMD_BIRTH_RESET);
@@ -1100,7 +1093,7 @@ index 375413f..4e11092 100644
  
  				roller = BIRTH_RESET;
  				
-@@ -1676,8 +1867,13 @@ int textui_do_birth(void)
+@@ -1676,8 +1861,13 @@ int textui_do_birth(void)
  
  				next = menu_question(current_stage, menu, command);
  
@@ -1115,7 +1108,7 @@ index 375413f..4e11092 100644
  
  				/* Make sure the character gets reset before quickstarting */
  				if (next == BIRTH_QUICKSTART) 
-@@ -1739,8 +1935,13 @@ int textui_do_birth(void)
+@@ -1739,8 +1929,13 @@ int textui_do_birth(void)
  					display_player(0);
  
  				next = get_history_command();
@@ -1130,7 +1123,7 @@ index 375413f..4e11092 100644
  
  				break;
  			}
-@@ -1753,6 +1954,13 @@ int textui_do_birth(void)
+@@ -1753,6 +1948,13 @@ int textui_do_birth(void)
 -				next = get_confirm_command();
 -				if (next == BIRTH_BACK)
 +				next = get_confirm_command(prev == BIRTH_RESET);
@@ -1811,7 +1804,7 @@ diff --git a/src/ui-input.h b/src/ui-input.h
 index 956ef26..995f5d8 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
-@@ -24,6 +24,165 @@
+@@ -24,6 +24,167 @@
  #include "ui-event.h"
  #include "ui-term.h"
  
@@ -1871,6 +1864,7 @@ index 956ef26..995f5d8 100644
 +void web_set_text_value(const char *value, size_t size, bool multiline, int x, int y);
 +void web_set_name_value(const char *value, size_t size);
 +bool web_read_text(char *buf, size_t size);
++int web_read_text_fields(char *buf, size_t size, char *history, size_t history_size);
 +void web_set_direction_center(bool available);
 +void web_set_target_options(bool free_aim, int count, bool can_select,
 +	bool can_inspect, bool attack, bool looking, int x, int y);
@@ -1919,8 +1913,9 @@ index 956ef26..995f5d8 100644
 +void web_set_birth_name(const char *name, size_t size);
 +void web_set_birth_history(const char *history, size_t size);
 +void web_set_birth_roll(bool previous, int hp, int mana);
-+void web_add_birth_stat(const char *label, int base, const char *value, int cost,
-+	bool can_decrease, bool can_increase);
++void web_add_birth_stat(const char *label, const char *name, int base,
++	int race_bonus, int class_bonus, int equipment_bonus,
++	const char *value, int cost, bool can_decrease, bool can_increase);
 +void web_set_character(const char *name, const char *race, const char *class_name, const char *title,
 +	int level, const char *history, int hp, int max_hp, int sp, int max_sp, bool magic);
 +void web_character_row(int section, const char *label, const char *value);
@@ -1977,7 +1972,7 @@ index 956ef26..995f5d8 100644
  /**
   * Holds a generic command.  If hook is not NULL, that function
   * will be called.  Otherwise, if cmd is not CMD_NULL, that command
-@@ -67,6 +226,10 @@ struct command_list
+@@ -67,6 +228,10 @@ struct command_list
  	int keymap;
  };
  
@@ -1988,7 +1983,7 @@ index 956ef26..995f5d8 100644
  #define SCAN_INSTANT ((uint32_t) -1)
  #define SCAN_OFF 0
  
-@@ -92,6 +255,7 @@ ui_event inkey_m(void);
+@@ -92,6 +257,7 @@ ui_event inkey_m(void);
  void display_message(game_event_type unused, game_event_data *data, void *user);
  void bell_message(game_event_type unused, game_event_data *data, void *user);
  void message_flush(game_event_type unused, game_event_data *data, void *user);
@@ -1996,7 +1991,7 @@ index 956ef26..995f5d8 100644
  void clear_from(int row);
  bool askfor_aux_keypress(char *buf, size_t buflen, size_t *curs, size_t *len,
  						 struct keypress keypress, bool firsttime);
-@@ -102,6 +266,7 @@ bool askfor_aux_ext(char *buf, size_t len,
+@@ -102,6 +268,7 @@ bool askfor_aux_ext(char *buf, size_t len,
  	bool (*keypress_h)(char *, size_t, size_t *, size_t *, struct keypress, bool),
  	int (*mouse_h)(char *, size_t, size_t *, size_t *, struct mouseclick, bool));
  bool get_character_name(char *buf, size_t buflen);

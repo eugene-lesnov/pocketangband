@@ -102,11 +102,9 @@ self.addEventListener("message", ({ data }) => {
             !Number.isInteger(data.code) || data.code < 1 || data.code > 9 || data.code === 5) return;
     } else if (data.type === "submit-name") {
         const renaming = waiting?.mode === "character" && waiting.playing && waiting.context.nameMaxBytes !== undefined;
-        if (!(renaming || ["name", "birth-stats", "birth-roll"].includes(waiting?.mode)) ||
-            data.request !== waiting.request || typeof data.value !== "string") return;
-    } else if (data.type === "submit-history") {
-        if (!["birth-stats", "birth-roll"].includes(waiting?.mode) ||
-            data.request !== waiting.request || typeof data.value !== "string") return;
+        const birth = ["birth-stats", "birth-roll"].includes(waiting?.mode);
+        if (!(renaming || waiting?.mode === "name" || birth) || data.request !== waiting.request ||
+            typeof data.value !== "string" || (data.history !== undefined && (!birth || typeof data.history !== "string"))) return;
     } else if (data.type === "submit-text") {
         if (waiting?.mode !== "text" || data.request !== waiting.request || typeof data.value !== "string") return;
     } else if (data.type === "random-name") {

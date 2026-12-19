@@ -510,14 +510,24 @@ EM_JS(void, web_set_name_value, (const char *value, size_t size), {
     Module['inputContext'] = { value: UTF8ToString(value), nameMaxBytes: size - 1 };
 });
 
-EM_JS(bool, web_read_text, (char *buf, size_t size), {
-    const value = Module['submittedText'];
+EM_JS(int, web_read_text_fields, (char *buf, size_t size, char *history, size_t history_size), {
+    const input = Module['submittedText'];
     Module['submittedText'] = undefined;
-    if (typeof value !== "string" || value.includes(String.fromCharCode(0)) ||
-            lengthBytesUTF8(value) >= size) return false;
-    stringToUTF8(value, buf, size);
-    return true;
+    const fits = (value, limit) => typeof value === "string" && !value.includes(String.fromCharCode(0)) &&
+        lengthBytesUTF8(value) < limit;
+    if (!fits(input?.value, size)) return 0;
+    if (input.history !== undefined) {
+        if (!history || !fits(input.history, history_size)) return 0;
+        stringToUTF8(input.history, history, history_size);
+    }
+    stringToUTF8(input.value, buf, size);
+    return input.history === undefined ? 1 : 2;
 });
+
+bool web_read_text(char *buf, size_t size)
+{
+    return web_read_text_fields(buf, size, NULL, 0) == 1;
+}
 
 EM_JS(void, web_set_direction_center, (bool available), {
     Module['inputContext'] = { center: !!available };
@@ -1386,10 +1396,12 @@ EM_JS(void, web_set_birth_history, (const char *history, size_t size), {
     Module['inputContext'].birthStats.historyMaxBytes = size - 1;
 });
 
-EM_JS(void, web_add_birth_stat, (const char *label, int base, const char *value, int cost,
-        bool can_decrease, bool can_increase), {
-    Module['inputContext'].birthStats.rows.push({ label: UTF8ToString(label), base,
-        value: UTF8ToString(value).trim(), cost, canDecrease: !!can_decrease, canIncrease: !!can_increase });
+EM_JS(void, web_add_birth_stat, (const char *label, const char *name, int base,
+        int race_bonus, int class_bonus, int equipment_bonus,
+        const char *value, int cost, bool can_decrease, bool can_increase), {
+    Module['inputContext'].birthStats.rows.push({ label: UTF8ToString(label), name: UTF8ToString(name), base,
+        raceBonus: race_bonus, classBonus: class_bonus, equipmentBonus: equipment_bonus,
+        best: UTF8ToString(value).trim(), cost, canDecrease: !!can_decrease, canIncrease: !!can_increase });
 });
 
 void web_set_tiles(uint8_t id)
@@ -2406,7 +2418,7 @@ void web_poll_interrupt(void)
 
 EM_JS(int, take_input, (int *code, int *x, int *y, int row, int preview, int section,
         int store_action, int aim_cell, int target_cell, int map_cell, int map_action,
-        int buy_stat, int sell_stat, int tiles_event, int name_event, int history_event,
+        int buy_stat, int sell_stat, int tiles_event, int name_event,
         int text_event, int delete_event, int run_direction, int character_event, int new_game, int quick_action, int button,
         int aim_direction, int transfer_event), {
     const event = Module['takeInput']();
@@ -2428,14 +2440,11 @@ EM_JS(int, take_input, (int *code, int *x, int *y, int row, int preview, int sec
         case "quick-action": return quick_action;
         case "open-character": return character_event;
         case "submit-name":
-            Module['submittedText'] = event.value;
+            Module['submittedText'] = event;
             HEAP32[code >>> 2] = 0;
             return name_event;
-        case "submit-history":
-            Module['submittedText'] = event.value;
-            return history_event;
         case "submit-text":
-            Module['submittedText'] = event.value;
+            Module['submittedText'] = event;
             return text_event;
         case "random-name":
             HEAP32[code >>> 2] = 1;
@@ -2673,7 +2682,7 @@ static errr queue_input(void)
     ui_event_type type = take_input(&code, &x, &y, EVT_WEB_MENU_ROW, EVT_WEB_MENU_PREVIEW,
         EVT_WEB_MENU_SECTION, EVT_WEB_STORE_ACTION, EVT_WEB_AIM_CELL, EVT_WEB_TARGET_CELL,
         EVT_WEB_MAP_CELL, EVT_WEB_MAP_ACTION, EVT_WEB_BUY_STAT, EVT_WEB_SELL_STAT, EVT_WEB_TILES,
-        EVT_WEB_NAME, EVT_WEB_HISTORY, EVT_WEB_TEXT, EVT_WEB_DELETE, EVT_WEB_RUN_DIRECTION,
+        EVT_WEB_NAME, EVT_WEB_TEXT, EVT_WEB_DELETE, EVT_WEB_RUN_DIRECTION,
         EVT_WEB_CHARACTER, EVT_WEB_NEW_GAME, EVT_WEB_QUICK_ACTION, EVT_BUTTON, EVT_WEB_AIM_DIRECTION,
         EVT_WEB_TRANSFER);
 
