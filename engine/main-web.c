@@ -20,6 +20,7 @@
 #include "obj-info.h"
 #include "obj-knowledge.h"
 #include "obj-pile.h"
+#include "obj-properties.h"
 #include "obj-tval.h"
 #include "obj-util.h"
 #include "object.h"
@@ -1532,10 +1533,10 @@ static void publish_quick_actions(void)
 enum { LOW_LIGHT_FUEL = 50 };
 
 EM_JS(void, send_world, (int depth, const char *depth_label, int hp, int max_hp, const char *hp_color,
-        int sp, int max_sp, const char *sp_color, int ac, bool low_hp,
+        int sp, int max_sp, const char *sp_color, int ac, int level, bool low_hp,
         bool magic, const char *speed, const char *speed_color, int x, int y,
         const char *last_message, int repeat_count, bool roguelike, bool commands, int damage, unsigned damage_id), {
-    Module['sendWorld']({ depth, depthLabel: UTF8ToString(depth_label), hp, maxHp: max_hp, sp, maxSp: max_sp, ac, lowHp: !!low_hp,
+    Module['sendWorld']({ depth, depthLabel: UTF8ToString(depth_label), hp, maxHp: max_hp, sp, maxSp: max_sp, ac, level, lowHp: !!low_hp,
         damage, damageId: damage_id,
         hpColor: UTF8ToString(hp_color), spColor: UTF8ToString(sp_color),
         magic: !!magic, speed: UTF8ToString(speed), speedColor: UTF8ToString(speed_color),
@@ -1587,9 +1588,11 @@ EM_JS(void, set_world_map_status, (int light, const char *terrain, const char *t
     };
 });
 
-EM_JS(void, add_world_condition, (const char *label, const char *color, const char *group, int priority, bool critical), {
+EM_JS(void, add_world_condition, (const char *label, const char *color, const char *group, int priority,
+        bool critical, const char *full_label), {
     Module['worldConditions'].push({ label: UTF8ToString(label), color: UTF8ToString(color),
-        group: UTF8ToString(group), hudPriority: priority, critical: !!critical });
+        group: UTF8ToString(group), hudPriority: priority, critical: !!critical,
+        fullLabel: full_label ? UTF8ToString(full_label) : undefined });
 });
 
 EM_JS(void, start_explore_discoveries, (int x, int y), {
@@ -1602,12 +1605,12 @@ EM_JS(void, add_explore_discovery, (int cell), {
 
 enum hud_priority { HUD_REMINDER, HUD_STUDY, HUD_NORMAL, HUD_BENEFIT, HUD_URGENT, HUD_CRITICAL };
 
-static void publish_condition(const char *label, int attr, enum hud_priority priority)
+static void publish_condition(const char *label, int attr, enum hud_priority priority, const char *full_label)
 {
     char color[8];
     web_text_color(color, sizeof(color), attr);
     const char *group = priority >= HUD_URGENT ? "warnings" : priority == HUD_BENEFIT ? "benefits" : "other";
-    add_world_condition(label, color, group, priority, priority == HUD_CRITICAL);
+    add_world_condition(label, color, group, priority, priority == HUD_CRITICAL, full_label);
 }
 
 static void publish_map_status(void)
@@ -1659,29 +1662,52 @@ static enum hud_priority effect_hud_priority(int effect)
     return HUD_BENEFIT;
 }
 
+static const char *effect_full_label(int effect)
+{
+    switch (effect) {
+        case TMD_CUT:
+        case TMD_STUN:
+        case TMD_FOOD:
+        case TMD_BLOODLUST:
+        case TMD_BLIND:
+        case TMD_PARALYZED:
+        case TMD_CONFUSED:
+        case TMD_AFRAID:
+        case TMD_POISONED:
+            return NULL;
+        case TMD_BLESSED: return "Blessing";
+        case TMD_HEAL: return "Rapid Regeneration";
+        case TMD_COVERTRACKS: return "Cover Tracks";
+        default: return timed_effects[effect].desc;
+    }
+}
+
 static void publish_conditions(void)
 {
     char title[80];
-    if (fmt_title(title, sizeof(title), true)) publish_condition(title, COLOUR_L_BLUE, HUD_NORMAL);
+    if (fmt_title(title, sizeof(title), true)) publish_condition(title, COLOUR_L_BLUE, HUD_NORMAL, NULL);
 
     int moves = player->state.num_moves;
     if (moves)
-        publish_condition(format("Moves %+d", moves), COLOUR_L_TEAL, HUD_NORMAL);
-    if (player->unignoring) publish_condition("Unignoring", COLOUR_WHITE, HUD_NORMAL);
-    if (player->word_recall) publish_condition("Recall", COLOUR_WHITE, HUD_NORMAL);
-    if (player->deep_descent) publish_condition("Descent", COLOUR_WHITE, HUD_NORMAL);
+        publish_condition(format("Moves %+d", moves), COLOUR_L_TEAL, HUD_NORMAL, NULL);
+    if (player->unignoring) publish_condition("Unignoring", COLOUR_WHITE, HUD_NORMAL, NULL);
+    if (player->word_recall) publish_condition("Recall", COLOUR_WHITE, HUD_NORMAL, "Word of Recall");
+    if (player->deep_descent) publish_condition("Descent", COLOUR_WHITE, HUD_NORMAL, "Deep Descent");
     if (player->upkeep->new_spells) {
         bool has_book = player_book_has_unlearned_spells(player);
-        publish_condition(format("Study (%d)", player->upkeep->new_spells),
-            has_book ? COLOUR_WHITE : COLOUR_L_DARK, has_book ? HUD_STUDY : HUD_REMINDER);
+        char study[32];
+        strnfmt(study, sizeof(study), "Study (%d)", player->upkeep->new_spells);
+        publish_condition(study, has_book ? COLOUR_WHITE : COLOUR_L_DARK, has_book ? HUD_STUDY : HUD_REMINDER,
+            format("%s · %s", study, has_book ? "Book available" : "No suitable book"));
     }
     for (int effect = 0; effect < TMD_MAX; ++effect) {
         uint8_t attr;
         const char *label = timed_effect_status(effect, &attr);
-        if (label) publish_condition(label, attr, effect_hud_priority(effect));
+        if (label) publish_condition(label, attr, effect_hud_priority(effect), effect_full_label(effect));
     }
     if (square_isdtrap(cave, player->grid))
-        publish_condition("DTrap", square_dtrap_edge(cave, player->grid) ? COLOUR_YELLOW : COLOUR_L_GREEN, HUD_NORMAL);
+        publish_condition("DTrap", square_dtrap_edge(cave, player->grid) ? COLOUR_YELLOW : COLOUR_L_GREEN,
+            HUD_NORMAL, "Trap-detected area");
 }
 
 EM_JS(void, start_world_status, (void), {
@@ -1728,7 +1754,12 @@ static void publish_stats(void)
         if (player->stat_max[stat] == 18 + 100) label[3] = '!';
         cnv_stat(player->state.stat_use[stat], value, sizeof(value));
         add_world_stat(label, value, reduced);
-        if (reduced) publish_condition(format("%.3s ↓", stat_names[stat]), COLOUR_YELLOW, HUD_URGENT);
+        if (reduced) {
+            char warning[16];
+            strnfmt(warning, sizeof(warning), "%.3s ↓", stat_names[stat]);
+            publish_condition(warning, COLOUR_YELLOW, HUD_URGENT,
+                format("Reduced %s", lookup_obj_property(OBJ_PROPERTY_STAT, stat)->name));
+        }
     }
 }
 
@@ -1771,7 +1802,7 @@ static void publish_world(bool commands)
     web_text_color(hp_color, sizeof(hp_color), hp_attr);
     web_text_color(sp_color, sizeof(sp_color), player_sp_attr(player));
     send_world(player->depth, depth, player->chp, player->mhp, hp_color, player->csp, player->msp, sp_color,
-        player->known_state.ac + player->known_state.to_a, hp_attr == COLOUR_RED,
+        player->known_state.ac + player->known_state.to_a, player->lev, hp_attr == COLOUR_RED,
         magic, speed, speed_color,
         player->grid.x - map->offset_x, player->grid.y - map->offset_y,
         messages_num() ? message_str(0) : NULL, message_count(0),

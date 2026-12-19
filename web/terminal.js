@@ -40,13 +40,17 @@ const zoomOut = document.querySelector("#zoom-out");
 const zoomIn = document.querySelector("#zoom-in");
 const hud = document.querySelector("#hud");
 const vitals = document.querySelector("#vitals");
-const hudHeader = document.querySelector("#hud .hud-header");
-const hudSummary = document.querySelector("#hud-summary");
+const hudStatus = document.querySelector("#hud-status");
+const vitalValues = document.querySelector("#hud-vitals");
+const hudCharacterLevel = document.querySelector("#hud-character-level");
 const hudEffects = document.querySelector("#hud-effects");
+const hudMore = document.querySelector("#hud-more");
 const hudCell = document.querySelector("#hud-cell");
 const hudCellLight = document.querySelector("#hud-cell-light");
-const effectsDialog = document.querySelector("#effects-dialog");
-const effectsTitle = document.querySelector("#effects-title");
+const characterPanel = document.querySelector("#character-panel");
+const hudDetails = document.querySelector("#hud-details");
+const hudTabs = document.querySelector("#hud-tabs");
+const effectsTab = hudTabs.querySelector('[aria-controls="effect-lists"]');
 const effectLists = document.querySelector("#effect-lists");
 const depth = document.querySelector("#depth");
 const levelFeeling = document.querySelector("#level-feeling");
@@ -72,15 +76,13 @@ const characterNameFields = document.querySelector("#character-name-fields");
 const characterNameValue = document.querySelector("#character-name-value");
 const characterDump = document.querySelector("#character-dump");
 const characterClass = document.querySelector("#character-class");
-const characterSummary = document.querySelector("#character-summary");
 const characterAttributes = document.querySelector("#character-attributes");
 const birthStartOver = document.querySelector("#birth-start-over");
 const birthReroll = document.querySelector("#birth-reroll");
-const characterConditions = document.querySelector("#character-conditions");
 const characterCombat = document.querySelector("#character-combat");
-const characterDefenses = document.querySelector("#character-defenses");
+const defenseList = document.querySelector("#defense-list");
+const defenseToggle = document.querySelector("#defense-toggle");
 const characterProgress = document.querySelector("#character-progress");
-const characterProgressLabel = document.querySelector("#character-progress-label");
 const journal = document.querySelector("#journal");
 const messageRow = document.querySelector("#message-row");
 const messageRecall = document.querySelector("#message-recall");
@@ -307,11 +309,17 @@ const birthStatFields = document.querySelector("#birth-stat-fields");
 const birthStatTable = birthStatFields.querySelector("table");
 const birthStatRows = birthStatTable.tBodies[0];
 const characterStatTable = birthStatTable.cloneNode(true);
+const statHeaders = characterStatTable.tHead.rows[0].cells;
+statHeaders[2].textContent = "Race";
+statHeaders[3].textContent = "Class";
+statHeaders[4].textContent = "Equip";
 const currentStatHeader = characterStatTable.querySelector(".birth-cost");
 currentStatHeader.className = "stat-current";
-currentStatHeader.textContent = "";
+currentStatHeader.textContent = "Current";
 currentStatHeader.setAttribute("aria-label", "Current stat");
 characterAttributes.append(characterStatTable);
+const hudStatTable = characterStatTable.cloneNode(true);
+document.querySelector("#hud-stats").prepend(hudStatTable);
 const birthRollActions = document.querySelector("#birth-roll-actions");
 const previousRoll = document.querySelector("#previous-roll");
 const birthHistoryValue = document.querySelector("#birth-history-value");
@@ -450,7 +458,7 @@ const openMenuGroups = new Set();
 let openPanel;
 let menuView;
 let panelTrigger;
-let characterTrigger;
+let characterEntry;
 let menuAfterLook = false;
 let pendingInput;
 let checkpointFocus;
@@ -561,10 +569,6 @@ function applyControlMode() {
     mapLists.after(openMenu);
     mapLists.append(mapInfoActions, mapListActions);
     updateMapListsDisclosure();
-    for (const [content, button] of [[hudHeader, vitals], [hudEffects, hudSummary]]) {
-        if (dpad) button.prepend(content);
-        else button.before(content);
-    }
     worker?.postMessage({ type: "control-mode", mode: preferences.controlMode });
 }
 applyControlMode();
@@ -857,139 +861,33 @@ function renderResource(element, value, current, maximum, color) {
     element.style.setProperty("--fill", `${fill}%`);
 }
 
-function renderStatusList(list, statuses) {
-    list.replaceChildren(...statuses.map(({ label, color }) => {
-        const item = document.createElement("li");
-        item.textContent = label;
-        item.style.color = gameTextColor(color);
-        return item;
-    }));
+function statusLabel(tag, { label, group, color, critical }, text = label) {
+    const item = document.createElement(tag);
+    item.textContent = text;
+    item.dataset.group = group;
+    item.classList.toggle("critical", critical);
+    if (group === "other") item.style.color = gameTextColor(color);
+    return item;
 }
 
 let hudConditions = [];
-const hudEffectGroups = [
-    { group: "warnings", label: "Negative", shortLabel: "Neg" },
-    { group: "benefits", label: "Positive", shortLabel: "Pos" },
-    { group: "other", label: "Other", shortLabel: "Other" },
-];
 
-function renderEffectLists() {
-    if (!hudConditions.length) {
-        effectsDialog.close();
-        return;
-    }
-    effectsTitle.textContent = `Effects (${hudConditions.length})`;
-    for (const list of effectLists.querySelectorAll(".status-list")) {
-        renderStatusList(list, hudConditions.filter(effect => effect.group === list.dataset.group));
-    }
-}
-
-function positionEffectsDialog() {
-    if (!effectsDialog.open) return;
-    const dpad = usesDpad();
-    const box = (dpad ? hud : views.map.viewport).getBoundingClientRect();
-    const height = document.documentElement.clientHeight;
-    const above = dpad && box.top >= height - box.bottom;
-    const style = effectsDialog.style;
-    style.left = dpad ? `${box.left}px` : `calc(${box.left}px + 0.5rem)`;
-    style.width = dpad ? `${box.width}px` : `calc(${box.width}px - 1rem)`;
-    style.top = !dpad || above ? "auto" : `${box.bottom + 4}px`;
-    style.bottom = dpad ? (above ? `${height - box.top + 4}px` : "auto") : `calc(${height - box.bottom}px + 0.5rem)`;
-    style.maxHeight = dpad ? `${Math.min(height * 0.55, Math.max(box.top, height - box.bottom) - 8)}px` : `calc(${box.height}px - 1rem)`;
-}
-
-function updateEffectsDisclosure() {
-    hudSummary.setAttribute("aria-expanded", String(effectsDialog.open));
-    updateMapListsDisclosure();
-}
-
-function updateHudSummaryAvailability() {
-    hudSummary.disabled = vitals.disabled || !stopAction.hidden || hudSummary.classList.contains("no-effects");
-    infoEffects.disabled = hudSummary.disabled;
-    if (effectsDialog.open && (hudSummary.disabled || hud.hidden || hud.inert)) effectsDialog.close();
-}
-
-function openEffects() {
-    effectsDialog.showModal();
-    renderEffectLists();
-    updateEffectsDisclosure();
-    positionEffectsDialog();
-    effectLists.scrollTop = 0;
-}
-hudSummary.addEventListener("click", openEffects);
-infoEffects.addEventListener("click", () => {
-    closeInputPanel(false);
-    openEffects();
-});
-effectsDialog.addEventListener("close", updateEffectsDisclosure);
-effectsDialog.addEventListener("click", event => {
-    if (event.target !== effectsDialog) return;
-    const box = effectsDialog.getBoundingClientRect();
-    if (event.clientX < box.left || event.clientX >= box.right ||
-        event.clientY < box.top || event.clientY >= box.bottom) effectsDialog.close();
-});
-window.addEventListener("resize", positionEffectsDialog);
-new ResizeObserver(positionEffectsDialog).observe(hud);
-
-function fitHudEffects(items, compact = false) {
-    hudEffects.classList.toggle("compact", compact);
-    const labels = items.map(({ label, shortLabel, color, group, empty }) => {
-        const span = document.createElement("span");
-        span.textContent = compact && shortLabel ? shortLabel : label;
-        span.dataset.group = group;
-        span.classList.toggle("empty", !!empty);
-        if (color) span.style.color = gameTextColor(color);
-        return span;
-    });
-    hudEffects.replaceChildren(...labels);
-    const first = labels[0];
-    const last = labels[labels.length - 1];
-    if (last.offsetTop - first.offsetTop > first.offsetHeight + 1 ||
-        hudEffects.scrollWidth > hudEffects.clientWidth) return false;
-
-    for (let i = 1; i < labels.length; i++) {
-        const different = items[i].group !== items[i - 1].group || items[i].critical || items[i - 1].critical;
-        if (different && labels[i].offsetTop === labels[i - 1].offsetTop) labels[i].classList.add("separated");
-    }
-    return true;
-}
-
-function updateHudSummaryLayout() {
-    infoEffectsCount.textContent = String(hudConditions.length);
-    hudSummary.classList.toggle("no-effects", !hudConditions.length);
-    if (hudConditions.length) {
-        hudSummary.setAttribute("aria-label", `Show all effects: ${hudConditions.map(effect => effect.label).join(", ")}`);
-    } else {
-        hudSummary.setAttribute("aria-label", "Show all effects");
-    }
-    updateHudSummaryAvailability();
+function fitHudEffects() {
     if (!hudEffects.clientWidth) return;
-
-    const critical = hudConditions.filter(effect => effect.critical);
-    const groups = [];
-    const counts = [];
-    for (const { group, label, shortLabel } of hudEffectGroups) {
-        const effects = hudConditions.filter(effect => effect.group === group);
-        const remaining = effects.filter(effect => !effect.critical);
-        const count = remaining.length;
-        const summary = { group, label: `${label} ${count}`, shortLabel: `${shortLabel} ${count}`, empty: !effects.length };
-        if (count === 1) groups.push(remaining[0]);
-        else if (count || !effects.length) groups.push(summary);
-        if (count) counts.push(summary);
+    const visible = hudConditions.slice(0, 3).map(effect => statusLabel("span", effect));
+    hudEffects.replaceChildren(...visible);
+    const updateCount = () => {
+        const more = hudConditions.length - hudEffects.childElementCount;
+        hudMore.textContent = more ? `+${more}` : "";
+    };
+    updateCount();
+    while (hudEffects.childElementCount > 1 && hudEffects.scrollWidth > hudEffects.clientWidth + 1) {
+        hudEffects.lastElementChild.remove();
+        updateCount();
     }
-    const items = [...critical, ...groups];
-    if (fitHudEffects(items) || fitHudEffects(items, true)) return;
-
-    const active = items.filter(effect => !effect.empty);
-    if (active.length && (fitHudEffects(active) || fitHudEffects(active, true))) return;
-
-    if (critical.length) counts.unshift({ group: "warnings", label: `Critical ${critical.length}` });
-    if (!counts.length || !fitHudEffects(counts, true)) hudEffects.textContent = `Effects (${hudConditions.length})`;
 }
 
-const hudSummaryObserver = new ResizeObserver(updateHudSummaryLayout);
-hudSummaryObserver.observe(hudSummary);
-hudSummaryObserver.observe(hudSummary.parentElement);
+new ResizeObserver(fitHudEffects).observe(hudStatus);
 
 function renderHudEffects(conditions) {
     const entries = [...conditions].sort((a, b) => b.hudPriority - a.hudPriority);
@@ -997,9 +895,23 @@ function renderHudEffects(conditions) {
         label === hudConditions[i].label && color === hudConditions[i].color &&
         group === hudConditions[i].group && critical === hudConditions[i].critical)) return;
     hudConditions = entries;
-    updateHudSummaryLayout();
-    if (effectsDialog.open) renderEffectLists();
+    infoEffectsCount.textContent = String(entries.length);
+    hudStatus.setAttribute("aria-label", ["Effects", ...entries.map(effect => effect.label)].join(", "));
+    fitHudEffects();
 }
+
+function selectHudSection(button) {
+    for (const tab of hudTabs.children) {
+        const selected = tab === button;
+        tab.setAttribute("aria-pressed", String(selected));
+        document.getElementById(tab.getAttribute("aria-controls")).inert = !selected;
+    }
+}
+
+hudTabs.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (button) selectHudSection(button);
+});
 
 function renderDepth(state) {
     const mapDepth = activeView === views.map ? views.map.frame?.player?.depth : undefined;
@@ -1054,11 +966,12 @@ function renderWorld(state, previousSpeed) {
     renderResource(sp, spValue, state.sp, state.maxSp, state.spColor);
     sp.hidden = !state.magic;
     acValue.textContent = state.ac;
+    hudCharacterLevel.textContent = state.level;
     renderMonsterHealth(state.monsterHealth);
-    vitals.setAttribute("aria-label", ["Open Character", `HP ${hpValue.textContent}`,
+    vitals.setAttribute("aria-label", ["Character stats", `HP ${hpValue.textContent}`,
         state.damage && `${state.damage} damage`,
         state.magic && `SP ${spValue.textContent}`,
-        `Armor class ${state.ac}`]
+        `Armor class ${state.ac}`, `Level ${state.level}`]
         .filter(Boolean).join(", "));
 
     updateJournal();
@@ -1255,8 +1168,15 @@ function formatModifier(label, value) {
     }
 }
 
-function renderDefenses(defenses) {
-    characterDefenses.replaceChildren();
+function renderDefenses(defenses, showAll = false) {
+    const present = entry => !!entry.temporary || (entry.value !== "None" && entry.value !== "Unknown");
+    const entries = showAll ? defenses : defenses.filter(present);
+    document.querySelector("#defense-count").textContent = showAll ? `All properties (${entries.length})` :
+        entries.length ? `Active properties (${entries.length})` : "No active properties";
+    defenseToggle.textContent = showAll ? "Show active" : "Show all";
+    defenseToggle.onclick = () => renderDefenses(defenses, !showAll);
+    defenseList.parentElement.scrollTop = 0;
+    defenseList.replaceChildren();
     let selected;
     let details;
     function toggleDefense(button, row) {
@@ -1268,7 +1188,9 @@ function renderDefenses(defenses) {
         }
         selected = button;
         button.setAttribute("aria-expanded", "true");
-        details = characterRows([row, ...row.sources.map(({ name, value }) => ({ label: name, value }))]);
+        const sources = row.sources.map(({ name, value }) => ({ label: name, value }));
+        if (showAll || !row.knownRune || !sources.length || row.temporary) sources.unshift(row);
+        details = characterRows(sources);
         button.after(details);
         details.scrollIntoView({ block: "nearest" });
     }
@@ -1276,13 +1198,13 @@ function renderDefenses(defenses) {
     for (const [group, title] of [["resistances", "Resistances"],
         ["abilities", "Abilities"], ["hindrances", "Hindrances"],
         ["modifiers", "Modifiers"], ["sustains", "Sustains"]]) {
-        const rows = defenses.filter((row) => row.group === group);
+        const rows = entries.filter(row => row.group === group);
         if (!rows.length) continue;
         const heading = document.createElement("h3");
         heading.textContent = title;
         const grid = document.createElement("div");
-        grid.className = "defense-grid";
-        if (group === "sustains") grid.classList.add("sustains");
+        grid.className = showAll ? "defense-grid" : "defense-rows";
+        if (showAll && group === "sustains") grid.classList.add("sustains");
         for (const entry of rows) {
             const { label, shortLabel, knownRune } = entry;
             const format = (value) => group === "modifiers" ? formatModifier(label, value) : value;
@@ -1294,115 +1216,135 @@ function renderDefenses(defenses) {
             const button = document.createElement("button");
             button.type = "button";
             const name = document.createElement("span");
-            name.textContent = shortLabel;
-            name.style.color = gameTextColor(entry.labelColor);
+            name.textContent = showAll ? shortLabel : label;
+            if (showAll) name.style.color = gameTextColor(entry.labelColor);
             button.setAttribute("aria-expanded", "false");
-            button.setAttribute("aria-label", [title, shortLabel !== label && shortLabel, label, value,
+            button.setAttribute("aria-label", [title, showAll && shortLabel !== label && shortLabel, label, value,
                 temporary && `${temporary} (temporary)`, !knownRune && "Rune not yet learned"].filter(Boolean).join(", "));
             const symbol = document.createElement("strong");
-            symbol.textContent = cancelled ? "±" : entry.symbol;
-            symbol.style.color = gameTextColor(entry.symbolColor);
+            if (showAll) {
+                const numeric = group === "modifiers" && !entry.temporary && /^[+-]\d+$/.test(entry.value);
+                symbol.textContent = cancelled ? "±" : numeric ? entry.value : entry.symbol;
+                symbol.style.color = gameTextColor(entry.symbolColor);
+                button.classList.toggle("present", present(entry));
+            } else {
+                symbol.textContent = value;
+                if (temporary) {
+                    if (entry.value === "None") symbol.textContent = "";
+                    const timed = document.createElement("small");
+                    timed.textContent = `${temporary} (temporary)`;
+                    symbol.append(timed);
+                }
+                if (group === "hindrances" || value === "Vulnerable") symbol.classList.add("warning");
+            }
             button.append(name, symbol);
             button.addEventListener("click", () => toggleDefense(button, { label, value, temporary, sources, knownRune }));
             grid.append(button);
         }
-        characterDefenses.append(heading, grid);
+        defenseList.append(heading, grid);
     }
+}
+
+function renderHudStats(sheet, progress, drained) {
+    document.querySelector("#hud-name").textContent = sheet.name;
+    document.querySelector("#hud-class").textContent = `${sheet.race} ${sheet.className} · ${sheet.title}`;
+    characterPanel.style.setProperty("--level-color", gameTextColor(progress.get("Level").color));
+    const values = ["Cur Exp", "Adv Exp", "Gold"].map(label => {
+        const { value, color } = progress.get(label);
+        return { label, color: drained && label === "Cur Exp" ? color : undefined,
+            value: /^\d+$/.test(value) ? resultNumber.format(Number(value)) : value };
+    });
+    document.querySelector("#hud-experience").replaceChildren(characterRows(values));
 }
 
 function renderCharacter() {
     const sheet = context.character;
-    const reviewing = mode === "birth-review";
     if (!sheet) return;
-    characterName.textContent = sheet.name;
-    characterNameEdit.firstElementChild.textContent = sheet.name || "Change name";
-    characterNameEdit.setAttribute("aria-label", sheet.name ? `Change name for ${sheet.name}` : "Change name");
-
+    const reviewing = mode === "birth-review";
+    const combatPanel = reviewing ? characterCombat : document.querySelector("#hud-combat");
+    const progressPanel = reviewing ? characterProgress : document.querySelector("#hud-progress");
     const rowsFor = (section) => sheet.rows.filter((row) => row.section === section);
-    const vitals = [
-        { label: "HP", value: `${sheet.hp}/${sheet.maxHp}` },
-        ...(reviewing || sheet.magic ? [{ label: "SP", value: `${sheet.sp}/${sheet.maxSp}` }] : []),
-    ];
     const stats = rowsFor(0);
-    const showCurrent = stats.some((stat) => stat.reduced);
-    currentStatHeader.hidden = !showCurrent;
-    characterStatTable.tBodies[0].replaceChildren(...stats.map((stat) => statRow(stat, showCurrent)));
-
+    const background = rowsFor(1);
     const progress = new Map(rowsFor(2).map((row) => [row.label, row]));
-    const level = document.createElement("span");
-    level.textContent = sheet.level;
-    level.style.color = gameTextColor(progress.get("Level").color);
-    characterClass.replaceChildren(`${sheet.race} ${sheet.className} · ${sheet.title} · Level `, level);
-
     const combat = rowsFor(3);
+    const armor = combat.filter(({ label }) => label === "Armor");
+    const attacks = combat.filter(({ label }) => label !== "Armor");
     const experience = progress.get("Cur Exp");
     const maxExperience = progress.get("Max Exp");
-    const drained = !reviewing && Number(experience.value) < Number(maxExperience.value);
-    const nextLevel = progress.get("Adv Exp");
-    const background = rowsFor(1);
-    const turnCounters = ["Game", "Standard", "Resting"];
-    const summary = [
-        ...vitals,
-        ...combat.filter(({ label }) => label === "Armor"),
-        progress.get("Gold"),
+    const progressRows = [
+        ...(reviewing ? [experience, maxExperience, progress.get("Adv Exp")] : [maxExperience]),
+        progress.get("Max Depth"), progress.get("Burden"), progress.get("Overweight"),
     ];
-    characterSummary.hidden = reviewing;
-    if (!reviewing) {
-        summary.push(experience);
-        if (drained) summary.push(maxExperience);
-        if (/^\d+$/.test(nextLevel.value)) summary.push(nextLevel);
-        characterSummary.classList.toggle("no-sp", !sheet.magic);
-        characterSummary.replaceChildren(characterRows(summary));
-    }
-    renderStatusList(characterConditions, !reviewing && world ? world.conditions : []);
-
-    characterCombat.replaceChildren();
-    const attacks = combat.filter(({ label }) => label !== "Armor");
+    const turnCounters = ["Game", "Standard", "Resting"];
+    const table = reviewing ? characterStatTable : hudStatTable;
+    const showCurrent = stats.some(stat => stat.reduced);
+    table.querySelector("th.stat-current").hidden = !showCurrent;
+    table.tBodies[0].replaceChildren(...stats.map(stat => statRow(stat, showCurrent)));
+    combatPanel.replaceChildren();
+    progressPanel.replaceChildren();
     if (reviewing) {
-        appendCharacterGroup(characterCombat, "Before receiving starting equipment", summary);
-        appendCharacterGroup(characterCombat, "Combat", attacks);
+        characterName.textContent = sheet.name;
+        const level = document.createElement("span");
+        level.textContent = sheet.level;
+        level.style.color = gameTextColor(progress.get("Level").color);
+        characterClass.replaceChildren(`${sheet.race} ${sheet.className} · ${sheet.title} · Level `, level);
+        appendCharacterGroup(combatPanel, "Before receiving starting equipment", [
+            { label: "HP", value: `${sheet.hp}/${sheet.maxHp}` },
+            { label: "SP", value: `${sheet.sp}/${sheet.maxSp}` },
+            ...armor, progress.get("Gold"),
+        ]);
+        appendCharacterGroup(combatPanel, "Combat", attacks);
     } else {
-        appendCharacterGroup(characterCombat, null, attacks, "character-attacks");
+        renderHudStats(sheet, progress, Number(experience.value) < Number(maxExperience.value));
+        const overview = document.querySelector("#hud-overview");
+        overview.replaceChildren();
+        appendCharacterGroup(overview, "Progress", progressRows, "character-pairs");
+        appendCharacterGroup(overview, "Combat", armor);
+        appendCharacterGroup(overview, null, attacks, "character-attacks");
+        appendCharacterGroup(combatPanel, null, armor);
+        appendCharacterGroup(combatPanel, null, attacks, "character-attacks");
+        const conditions = [...(world?.conditions ?? [])].sort((a, b) => b.hudPriority - a.hudPriority);
+        for (const list of effectLists.querySelectorAll("ul")) {
+            const entries = conditions.filter(effect => effect.group === list.dataset.group);
+            list.replaceChildren(...entries.map(effect => statusLabel("li", effect, effect.fullLabel)));
+        }
+        effectsTab.hidden = !conditions.length;
+        renderDefenses(sheet.defenses);
     }
-    appendCharacterGroup(characterCombat, "Skills", rowsFor(4));
-
-    renderDefenses(sheet.defenses);
-
-    characterProgressLabel.textContent = reviewing ? "Background, progress & history" : "Progress & history";
-    characterProgress.replaceChildren();
-    appendCharacterGroup(characterProgress, null, [
-        ...(reviewing ? [experience] : []),
-        ...(drained ? [] : [maxExperience]),
-        ...(reviewing ? [nextLevel] : []),
-        progress.get("Max Depth"),
-        progress.get("Burden"),
-        progress.get("Overweight"),
-    ], reviewing ? null : "character-pairs");
+    appendCharacterGroup(combatPanel, "Skills", rowsFor(4));
+    appendCharacterGroup(progressPanel, reviewing ? null : "Progress", progressRows, reviewing ? null : "character-pairs");
     const turns = background.filter(({ label }) => turnCounters.includes(label));
     const measurements = background.filter(({ label }) => !turnCounters.includes(label));
     if (reviewing) {
-        appendCharacterGroup(characterProgress, "Turns used:", turns);
-        appendCharacterGroup(characterProgress, "Background", measurements);
+        appendCharacterGroup(progressPanel, "Turns used:", turns);
+        appendCharacterGroup(progressPanel, "Background", measurements);
     } else {
-        appendCharacterGroup(characterProgress, null, measurements, "character-trio");
-        appendCharacterGroup(characterProgress, "Turns used:", turns, "character-trio");
+        appendCharacterGroup(progressPanel, "Background", measurements);
+        appendCharacterGroup(progressPanel, "Turns used:", turns);
     }
     if (sheet.history) {
-        if (reviewing) {
-            const heading = document.createElement("h3");
-            heading.textContent = "History";
-            characterProgress.append(heading);
-        }
+        const heading = document.createElement("h3");
+        heading.textContent = "History";
+        progressPanel.append(heading);
         const history = document.createElement("p");
         history.className = "character-history";
         history.textContent = sheet.history;
-        characterProgress.append(history);
+        progressPanel.append(history);
     }
 }
 
-function focusCharacter() {
+function focusCharacter(effects = false) {
+    if (!characterPanel.hidden) selectHudSection(effects && !effectsTab.hidden ? effectsTab : hudTabs.firstElementChild);
     characterScreen.scrollTop = 0;
+    for (const section of hudDetails.children) section.scrollTop = 0;
     characterScreen.focus({ preventScroll: true });
+}
+
+for (const detail of characterScreen.querySelectorAll("details")) {
+    detail.addEventListener("toggle", () => {
+        if (detail.open) detail.scrollIntoView({ block: "nearest" });
+    });
 }
 
 function isTextEntry(state) {
@@ -1488,7 +1430,7 @@ function closeInputPanel(closeKeyboard = true) {
     return true;
 }
 
-function showPanel(panel, trigger) {
+function showPanel(panel, trigger, effects = false) {
     const returning = panel === "menu" && openPanel && menuView;
     if (openPanel === "menu" && panel) {
         menuView = { expanded: pickerExpanded, scroll: actionsScreen.scrollTop };
@@ -1503,7 +1445,7 @@ function showPanel(panel, trigger) {
     }
     updateView();
     updateControls();
-    if (panel === "character") focusCharacter();
+    if (panel === "character") focusCharacter(effects);
     else if (panel) actionsScreen.querySelector("button:enabled")?.focus({ preventScroll: true });
     if (returning) actionsScreen.scrollTop = returning.scroll;
 }
@@ -1524,7 +1466,7 @@ function updateControls() {
     const swipeTargeting = !usesDpad() && (isTargeting() || mode === "direction" || mode === "locate" || !!mapDirectionAction) &&
         !openPanel && !stopVisible;
 
-    characterName.hidden = editableName || !context.character?.name;
+    characterName.hidden = !context.character?.name;
     characterNameEdit.hidden = !editableName || editingName;
     characterNameEdit.disabled = characterNameFields.disabled = disabled;
     characterDump.hidden = !liveCharacter;
@@ -1630,10 +1572,10 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     const travelling = exploring || walkingRoute;
     const focusStop = travelling && (exploreControls.contains(document.activeElement) ||
         mapCellActions.contains(document.activeElement));
-    vitals.disabled = disabled || !(command || context.character);
+    vitals.disabled = disabled || stopVisible || !(command || context.character);
     infoCharacter.disabled = vitals.disabled;
+    hudStatus.disabled = infoEffects.disabled = vitals.disabled || !hudConditions.length;
     stopAction.hidden = !stopVisible;
-    updateHudSummaryAvailability();
     setActions(playKeys, showPlayActions || runningFromPad || travelling, travelling || (disabled && !stopVisible));
     const commanding = !!world?.quickActions?.commanding;
     const showQuickActions = (showPlayActions || travelling) && !commanding;
@@ -2129,7 +2071,6 @@ function refreshWorldDuringCommand(state) {
 
 function showMessagePause(data) {
     discoveryArrow.hidden = true;
-    if (effectsDialog.open) effectsDialog.close();
 
     if (messagePause.hidden) messagePauseTrigger = document.activeElement;
     if (messageDialog.open) messageDialog.close();
@@ -2399,10 +2340,7 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     main.classList.toggle("in-store", !!menu?.store);
     mainView.classList.toggle("shop-view", !!menu?.store && !menu.store.home && !menu.store.inspectOnly);
     hud.hidden = !showWorld || !world;
-    if (hud.hidden) {
-
-        monsterHealth.hidden = true;
-    }
+    if (hud.hidden) monsterHealth.hidden = true;
     viewTitle.textContent = getViewTitle({ character, outcome });
     zoom.hidden = activeView.viewport.hidden;
     for (const control of [openMenu, openMapLists, mapKeyboardToggle]) {
@@ -2435,7 +2373,10 @@ function updateScreenContents() {
     splashScreen.hidden = !intro;
     if (splash) angbandVersion.textContent = context.version;
     characterScreen.hidden = !character;
-    characterScreen.classList.toggle("birth-review", reviewing);
+    document.querySelector("#birth-review").hidden = !reviewing;
+    characterPanel.hidden = !character || reviewing;
+    if (!characterPanel.hidden && vitalValues.parentElement !== characterPanel) hudTabs.before(vitalValues);
+    else if (characterPanel.hidden && vitalValues.parentElement !== vitals) vitals.append(vitalValues);
     victoryScreen.hidden = !victory;
     outcomeSummary.hidden = !outcome;
     resultsList.hidden = mode !== "results-list";
@@ -2478,8 +2419,8 @@ function controlsHelp() {
         dpad ? "Pinch to zoom." : "Drag with two fingers to move the map. Pinch to zoom.",
         "Tap or hold a map cell to inspect it and see available actions. Use “Walk to” to follow a known route to that cell.",
         "Tap Actions for available commands. Tap the message bar for Message recall.",
-        dpad ? "Tap the HP panel for Character." :
-            "Open Menu for Character, Effects, Message recall and visible lists."
+        "Tap HP to view your stats or tap an effect to see all active effects. Use the tabs to switch sections. Tap Back to return to the map.",
+        "Open Menu → Character to change your name or save a character dump."
     );
     if (openPanel !== "controls") instructions.push("Choose Swipe or D\u2011pad in Menu → Controls.");
     for (const text of instructions) {
@@ -2503,8 +2444,7 @@ function renderHelpFile(page) {
             content.append(heading);
             if (commands && heading.tagName === "H3") {
                 const hint = document.createElement("p");
-                hint.textContent = usesDpad() ? "On the map, tap the HP panel to open Character." :
-                    "On the map, open Menu and choose Character.";
+                hint.textContent = "On the map, tap the HP panel for character details or open Menu → Character.";
                 content.append(hint);
             }
             continue;
@@ -2819,7 +2759,7 @@ function stop(message, failed) {
     world = menu = undefined;
     context = {};
     mapDirectionAction = undefined;
-    openPanel = panelTrigger = characterTrigger = undefined;
+    openPanel = panelTrigger = characterEntry = undefined;
     menuAfterLook = false;
     clearPendingInput();
     closeMessagePause();
@@ -3088,11 +3028,11 @@ function handleWorkerMessage({ data }) {
                 }
             }
             if (mode === "character" && finishingNameEdit) characterNameEdit.focus({ preventScroll: true });
-            else if (changed && !isChoosing() && !characterScreen.hidden) focusCharacter();
+            else if (changed && !isChoosing() && !characterScreen.hidden) focusCharacter(characterEntry?.effects);
             if (changed && !visibleListScreen.hidden) visibleListScreen.focus({ preventScroll: true });
-            if (mode === "command" && characterTrigger) {
-                characterTrigger.focus({ preventScroll: true });
-                characterTrigger = undefined;
+            if (mode === "command" && characterEntry) {
+                characterEntry.trigger.focus({ preventScroll: true });
+                characterEntry = undefined;
             }
             if (changed && (mode === "direction" || mode === "run-direction"))
                 activeView.viewport.focus({ preventScroll: true });
@@ -3221,7 +3161,7 @@ function handleWorkerMessage({ data }) {
             if (messageDialog.open) messageDialog.close();
             context = {};
             mapDirectionAction = undefined;
-            openPanel = panelTrigger = characterTrigger = undefined;
+            openPanel = panelTrigger = characterEntry = undefined;
             keyboardOpen = false;
             if (!outcomeSaveFailed) saveStatus.hidden = true;
             outcomeSaveFailed = false;
@@ -4036,7 +3976,8 @@ function renderActionsPanel() {
         const controls = makeButton(`Controls: ${preferences.controlMode === "dpad" ? "D-pad" : "Swipe"}`);
         controls.onclick = () => showPanel("controls", openMenu);
         rows.unshift(commands, controls, tilesMenu, themeMenu);
-        if (!usesDpad()) rows.unshift(mapInfoActions, mapListActions);
+        if (!usesDpad()) rows.unshift(mapListActions);
+        rows.unshift(mapInfoActions);
     }
     if (openPanel === "commands") {
         const grouped = [];
@@ -4657,18 +4598,29 @@ openMenu.addEventListener("click", () => {
         menuAfterLook = sendInput({ type: "key", code: keyCode("Escape") });
     }
 });
-function openCharacter(trigger) {
+function openCharacter(trigger, effects = false) {
+    if (request === undefined || vitals.disabled || hud.hidden || hud.inert || !messagePause.hidden || messageDialog.open) return;
+    cancelMapSwipe();
     if (mode === "command") {
-        if (sendInput({ type: "open-character" })) characterTrigger = trigger;
-    } else if (request !== undefined && context.character) {
-        showPanel("character", trigger);
+        if (sendInput({ type: "open-character" })) characterEntry = { trigger, effects };
+    } else if (context.character) {
+        showPanel("character", trigger, effects);
     }
 }
+
 vitals.addEventListener("click", () => openCharacter(vitals));
-infoCharacter.addEventListener("click", () => {
-    closeInputPanel(false);
-    openCharacter(openMenu);
-});
+hudStatus.addEventListener("touchstart", event => {
+    if (event.cancelable && event.changedTouches[0].clientY >= hudStatus.getBoundingClientRect().bottom) {
+        event.preventDefault();
+    }
+}, { passive: false });
+hudStatus.addEventListener("click", () => openCharacter(hudStatus, true));
+for (const button of [infoCharacter, infoEffects]) {
+    button.addEventListener("click", () => {
+        closeInputPanel(false);
+        openCharacter(openMenu, button === infoEffects);
+    });
+}
 
 function updatePickerOverflow() {
     if (picker.hidden) return;
@@ -4875,7 +4827,7 @@ function mapSwipeEnabled() {
     return preferences.controlMode === "swipe" && (mode === "command" || mode === "aim" || mode === "direction") && activeView === views.map && !views.map.viewport.hidden &&
         !!context.worldView && !openPanel && !menu &&
         mapCellActions.hidden && mapLists.hidden && !keyboardOpen &&
-        messagePause.hidden && !messageDialog.open && !effectsDialog.open && !document.hidden &&
+        messagePause.hidden && !messageDialog.open && !document.hidden &&
         !saving && !deletingSave && !stopped && !applyingUpdate;
 }
 
@@ -5261,7 +5213,7 @@ window.addEventListener("pageshow", () => {
 
 document.addEventListener("keydown", (event) => {
     cancelMapSwipe();
-    if (deleteSaveDialog.open || importSaveDialog.open || exportSaveDialog.open || messageDialog.open || effectsDialog.open) return;
+    if (deleteSaveDialog.open || importSaveDialog.open || exportSaveDialog.open || messageDialog.open) return;
     if (menu?.search || event.target === knowledgeSearch) {
         if (event.isComposing) return;
         if (event.key === "Escape") {

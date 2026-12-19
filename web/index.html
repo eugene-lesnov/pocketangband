@@ -128,7 +128,7 @@
                         </svg>
                         <span>Character</span>
                     </button>
-                    <button id="info-effects" type="button" aria-haspopup="dialog" aria-controls="effects-dialog">
+                    <button id="info-effects" type="button" aria-controls="character-screen">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M2 12h5l3-8 4 16 3-8h5"/>
@@ -232,38 +232,69 @@
                 </form>
             </section>
             <section id="character-screen" class="menu-screen" aria-labelledby="view-title" tabindex="-1" hidden>
-                <div class="character-identity">
-                    <h3 id="character-name"></h3>
-                    <button id="character-name-edit" type="button" aria-controls="character-name-editor"
-                        aria-keyshortcuts="C" hidden><span></span><span aria-hidden="true">✎</span></button>
-                    <form id="character-name-editor" hidden>
-                        <fieldset id="character-name-fields" disabled>
-                            <label for="character-name-value">Character name</label>
-                            <input id="character-name-value" type="text" autocomplete="off" autocapitalize="words"
-                                autocorrect="off" spellcheck="false" enterkeyhint="done" required>
-                            <div class="key-row">
-                                <button id="character-name-cancel" type="button">Cancel</button>
-                                <button id="character-name-done" class="confirm-action" type="submit">Done</button>
-                            </div>
-                        </fieldset>
-                    </form>
-                    <p id="character-class"></p>
+                <div id="birth-review">
+                    <div class="character-identity">
+                        <h3 id="character-name"></h3>
+                        <p id="character-class"></p>
+                    </div>
+                    <section id="character-attributes" aria-label="Stats"></section>
+                    <details class="character-detail">
+                        <summary>Combat &amp; skills</summary>
+                        <div id="character-combat"></div>
+                    </details>
+                    <details class="character-detail">
+                        <summary>Background, progress &amp; history</summary>
+                        <div id="character-progress"></div>
+                    </details>
                 </div>
-                <div id="character-summary"></div>
-                <ul id="character-conditions" class="status-list" aria-label="Status"></ul>
-                <section id="character-attributes" aria-label="Stats"></section>
-                <details class="character-detail">
-                    <summary>Combat &amp; skills</summary>
-                    <div id="character-combat"></div>
-                </details>
-                <details id="character-defenses-section" class="character-detail">
-                    <summary>Defenses</summary>
-                    <div id="character-defenses"></div>
-                </details>
-                <details class="character-detail">
-                    <summary id="character-progress-label">Progress &amp; history</summary>
-                    <div id="character-progress"></div>
-                </details>
+                <div id="character-panel" hidden>
+                    <header>
+                        <div class="hud-identity"><strong id="hud-name"></strong><span id="hud-class"></span></div>
+                        <button id="character-name-edit" type="button" aria-controls="character-name-editor"
+                            aria-keyshortcuts="C" aria-label="Change name" hidden>✎</button>
+                        <form id="character-name-editor" hidden>
+                            <fieldset id="character-name-fields" disabled>
+                                <label for="character-name-value">Character name</label>
+                                <input id="character-name-value" type="text" autocomplete="off" autocapitalize="words"
+                                    autocorrect="off" spellcheck="false" enterkeyhint="done" required>
+                                <div class="key-row">
+                                    <button id="character-name-cancel" type="button">Cancel</button>
+                                    <button id="character-name-done" class="confirm-action" type="submit">Done</button>
+                                </div>
+                            </fieldset>
+                        </form>
+                    </header>
+                    <div id="hud-tabs" role="group" aria-label="Character sections">
+                        <button type="button" aria-controls="hud-stats" aria-pressed="true">Stats</button>
+                        <button type="button" aria-controls="effect-lists" aria-pressed="false">Effects</button>
+                        <button type="button" aria-controls="hud-combat" aria-pressed="false" aria-label="Combat and skills">Combat</button>
+                        <button type="button" aria-controls="hud-defenses" aria-pressed="false">Defenses</button>
+                        <button type="button" aria-controls="hud-progress" aria-pressed="false" aria-label="Progress and history">History</button>
+                    </div>
+                    <div id="hud-details">
+                        <section id="hud-stats" tabindex="0" aria-label="Stats">
+                            <div id="hud-experience"></div>
+                            <div id="hud-overview"></div>
+                        </section>
+                        <section id="effect-lists" tabindex="0" aria-label="Effects" inert>
+                            <h3>Negative effects</h3>
+                            <ul class="status-list" data-group="warnings"></ul>
+                            <h3>Positive effects</h3>
+                            <ul class="status-list" data-group="benefits"></ul>
+                            <h3>Status</h3>
+                            <ul class="status-list" data-group="other"></ul>
+                        </section>
+                        <section id="hud-combat" tabindex="0" aria-label="Combat and skills" inert></section>
+                        <section id="hud-defenses" tabindex="0" aria-label="Defenses" inert>
+                            <div class="defense-filter">
+                                <span id="defense-count"></span>
+                                <button id="defense-toggle" type="button" aria-controls="defense-list">Show all</button>
+                            </div>
+                            <div id="defense-list"></div>
+                        </section>
+                        <section id="hud-progress" tabindex="0" aria-label="Progress and history" inert></section>
+                    </div>
+                </div>
             </section>
             <form id="name-screen" class="menu-screen" aria-labelledby="view-title" hidden>
                 <fieldset id="name-fields" disabled>
@@ -336,37 +367,34 @@
         </section>
 
         <section id="hud" aria-label="Character status" hidden>
-            <div class="hud-info-row">
-                <button id="vitals" type="button" aria-label="Open Character" aria-controls="character-screen"
-                    aria-describedby="hud-level" title="Open Character">
-                    <span class="hud-header">
-                        <span class="vital-values">
-                            <span id="hp">
-                                <span class="vital-value"><span>HP</span><span id="hp-value"><span></span>/<span></span></span><span id="hp-damage" hidden></span></span>
-                                <span class="vital-meter" aria-hidden="true"></span>
-                            </span>
-                            <span id="sp" hidden>
-                                <span class="vital-value"><span>SP</span><span id="sp-value"><span></span>/<span></span></span></span>
-                                <span class="vital-meter" aria-hidden="true"></span>
-                            </span>
-                        </span>
-                        <span id="hud-level">
-                            <span id="depth"></span>
-                            <span id="hud-cell"></span>
-                            <span id="level-feeling" role="img" hidden>LF:<span id="feeling-danger"></span>-<span id="feeling-treasure"></span></span>
-                            <span id="speed" hidden></span>
-                            <span id="hud-cell-light"></span>
-                        </span>
-                        <span id="ac" class="vital-value"><span>Cur AC</span><span id="ac-value"></span></span>
+            <button id="vitals" type="button" aria-controls="character-screen">
+                <span id="hud-vitals" class="vital-values">
+                    <span id="hp">
+                        <span class="vital-value"><span>HP</span><span id="hp-value"><span></span> / <span></span></span><span id="hp-damage" hidden></span></span>
+                        <span class="vital-meter" aria-hidden="true"></span>
                     </span>
-                </button>
-            </div>
-            <div id="hud-effects-row" class="hud-info-row">
-                <button id="hud-summary" type="button" aria-label="Show all effects" aria-haspopup="dialog" aria-controls="effects-dialog"
-                    aria-expanded="false" disabled>
-                    <span id="hud-effects"></span>
-                </button>
-            </div>
+                    <span id="sp" hidden>
+                        <span class="vital-value"><span>SP</span><span id="sp-value"><span></span> / <span></span></span></span>
+                        <span class="vital-meter" aria-hidden="true"></span>
+                    </span>
+                    <span class="vital-stat">AC<strong id="ac-value"></strong></span>
+                    <span class="vital-stat">Level<strong id="hud-character-level"></strong></span>
+                </span>
+            </button>
+            <button id="hud-status" type="button" aria-controls="character-screen">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2 12h5l3-8 4 16 3-8h5"/>
+                </svg>
+                <span id="hud-effects"></span><span id="hud-more"></span>
+            </button>
+            <span id="hud-level">
+                <span id="depth"></span>
+                <span id="hud-cell"></span>
+                <span id="level-feeling" role="img" hidden>LF: <span id="feeling-danger"></span>–<span id="feeling-treasure"></span></span>
+                <span id="speed" hidden></span>
+                <span id="hud-cell-light"></span>
+            </span>
         </section>
 
         <div class="controls">
@@ -546,20 +574,6 @@
             <ol id="messages" class="menu-screen" tabindex="0" aria-label="Angband messages" autofocus></ol>
         </section>
         <form method="dialog"><button>Close</button></form>
-    </dialog>
-    <dialog id="effects-dialog" aria-labelledby="effects-title">
-        <header>
-            <h2 id="effects-title">Effects</h2>
-            <form method="dialog"><button>Close effects</button></form>
-        </header>
-        <div id="effect-lists" tabindex="0" autofocus>
-            <h3>Negative</h3>
-            <ul class="status-list" aria-label="Negative effects" data-group="warnings"></ul>
-            <h3>Positive</h3>
-            <ul class="status-list" aria-label="Positive effects" data-group="benefits"></ul>
-            <h3>Other</h3>
-            <ul class="status-list" aria-label="Other effects" data-group="other"></ul>
-        </div>
     </dialog>
     <dialog id="delete-save-dialog" aria-labelledby="delete-save-title" aria-describedby="delete-save-label delete-save-warning">
         <form method="dialog">
