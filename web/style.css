@@ -1937,19 +1937,8 @@ main.inscribing #text-title { font-size: 1rem; }
     gap: 0.25rem 0.5rem;
 }
 .in-store .menu-rows button:has(> kbd) { grid-template-columns: auto minmax(0, 1fr) fit-content(40%); }
-.in-store .menu-rows button > kbd { grid-area: 1 / 1; }
+.in-store .menu-rows button > kbd { grid-area: 1 / 1; min-width: 1.375rem; text-align: center; }
 .in-store .menu-rows button:has(> kbd) > .price { grid-area: 1 / 3; font-variant-numeric: tabular-nums; }
-.in-store :is(.menu-rows, #menu-actions, #terminal-keys, #quantity) button > kbd {
-    justify-self: center;
-    min-width: 1.375rem;
-    padding: 0.0625rem 0.25rem;
-    border: 1px solid var(--border);
-    border-bottom-width: 2px;
-    border-radius: 0.25rem;
-    font: 0.75rem/1.125 monospace;
-    text-align: center;
-}
-.in-store .menu-rows button > kbd:empty { visibility: hidden; }
 .birth-menu .menu-rows button:has(> .key-hint), #outcome-actions button:has(> .key-hint) { grid-template-columns: minmax(0, 1fr); }
 .birth-menu .menu-rows button > .key-hint { grid-area: auto; }
 .save-slot-row { display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px; gap: 0.25rem; }
