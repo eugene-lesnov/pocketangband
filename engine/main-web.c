@@ -638,6 +638,7 @@ EM_JS(void, set_detail_text, (const wchar_t *text, const uint8_t *attrs, size_t 
         attributes: HEAPU8.slice(attrs, attrs + length), palette: HEAPU8.slice(colors, colors + 4 * color_count),
         graphicsMode: graphics_mode };
     if (target === "card") Module['inputMenu'].card = detail;
+    else if (target === "menu") Module['inputMenu'].description = detail;
     else if (target === "list") Module['listDetail'] = detail;
     else if (target === "trade") context.trade.description = detail;
     else if (target === "results") context.resultsList.description = detail;
@@ -918,6 +919,7 @@ EM_JS(void, web_character_stat_breakdown, (const char *base, int race_bonus, int
         equipmentBonus: equipment_bonus, best: UTF8ToString(best).trim() };
 });
 
+EM_JS_DEPS(character_defense, "$UTF32ToString");
 EM_JS(void, add_character_defense, (const char *group, const wchar_t *label, const wchar_t *short_label,
         const char *value, const char *temporary, bool known_rune, int symbol,
         const char *label_color, const char *symbol_color), {
@@ -1273,10 +1275,10 @@ void web_leave_store_menu(void)
     leave_store_menu();
 }
 
-EM_JS_DEPS(menu_description, "$UTF32ToString");
-EM_JS(void, web_set_menu_description, (const wchar_t *description), {
-    Module['inputMenu'].description = UTF32ToString(description);
-});
+void web_set_menu_description(textblock *tb)
+{
+    if (textblock_length(tb)) publish_details(tb, "menu");
+}
 
 EM_JS(void, web_add_menu_row, (int index, const char *name, const char *detail,
         const char *price, char key, bool enabled), {

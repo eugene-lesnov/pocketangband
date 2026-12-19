@@ -91,7 +91,7 @@ diff --git a/src/ui-curse.c b/src/ui-curse.c
 +		my_strcap(description);
 +		textblock *text = textblock_new();
 +		textblock_append(text, "%s.", description);
-+		web_set_menu_description(textblock_text(text));
++		web_set_menu_description(text);
 +		textblock_free(text);
 +	}
 +}
@@ -163,7 +163,7 @@ diff --git a/src/ui-player-properties.c b/src/ui-player-properties.c
 +	if (m->cursor >= 0 && m->cursor < m->count) {
 +		textblock *text = textblock_new();
 +		textblock_append(text, "%s", choices[m->cursor].desc);
-+		web_set_menu_description(textblock_text(text));
++		web_set_menu_description(text);
 +		textblock_free(text);
 +	}
 +}
@@ -1981,7 +1981,7 @@ index 956ef26..995f5d8 100644
 +	const char *price, char key, bool enabled);
 +void web_set_menu_row_color(int attr, bool unaffordable);
 +void web_set_menu_spell(const char *info, int attr);
-+void web_set_menu_description(const wchar_t *description);
++void web_set_menu_description(struct textblock *tb);
 +void web_menu_action(int key, const char *label);
 +void web_set_tiles(uint8_t id);
 +void web_resize_map(void);
@@ -5954,7 +5954,7 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
 +
 +static void web_spell_text_out(uint8_t attr, const char *text)
 +{
-+	textblock_append(web_spell_text, "%s", text);
++	textblock_append_c(web_spell_text, attr, "%s", text);
 +}
 +
 +static void web_spell_cost(char *detail, size_t len, const struct class_spell *spell)
@@ -6016,7 +6016,7 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
 +			text_out_hook = web_spell_text_out;
 +			spell_describe(index);
 +			text_out_hook = previous_hook;
-+			web_set_menu_description(textblock_text(web_spell_text));
++			web_set_menu_description(web_spell_text);
 +			textblock_free(web_spell_text);
 +			web_spell_text = NULL;
 +		}

@@ -4253,7 +4253,7 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
         state.options !== previous.options || state.prompt !== previous.prompt;
     const previousScroll = activeList.scrollArea.scrollTop;
     const changingDescription = !differentList && state.listChoice && (state.description || previous.description) &&
-        (state.cursor !== previous.cursor || state.description !== previous.description);
+        (state.cursor !== previous.cursor || !!state.description !== !!previous.description);
     const previousTops = changingDescription ? Array.from(menuRows.children, row => row.getBoundingClientRect().top) : null;
     menuSections.hidden = (state.sections?.length ?? 0) <= 1;
     const scrollItems = saveSlots || !!state.store || !menuSections.hidden;
@@ -4407,7 +4407,7 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
             choice.className = "described-choice";
             const text = document.createElement("p");
             text.id = menuScreen.id + "-row-description";
-            text.textContent = state.description;
+            renderDescription(text, state.description);
             button.setAttribute("aria-describedby", text.id);
             choice.append(button, text);
             choices.push(choice);
