@@ -82,11 +82,12 @@ diff --git a/src/ui-curse.c b/src/ui-curse.c
  
  /**
   * Display list of curses to choose from
-@@ -124,7 +150,12 @@ static int curse_menu(struct object *obj
+@@ -124,7 +150,13 @@ static int curse_menu(struct object *obj
  	m->header = header;
  	m->selections = all_letters_nohjkl;
  	m->flags = (MN_PVT_TAGS | MN_KEYMAP_ESC);
 +#ifdef __EMSCRIPTEN__
++	m->flags |= MN_DBL_TAP;
 +	m->web_render = web_render_curses;
 +	m->web_layout = WEB_MENU_LIST;
 +#else

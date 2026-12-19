@@ -2274,9 +2274,12 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     const choosing = isChoosing();
     activeList = choosing ? pickerList : pageList;
     main.classList.toggle("choosing", choosing);
-    const tabbed = choosing && (menu?.burden || menu?.useItems !== undefined);
-    main.classList.toggle("tabbed-picker", !!tabbed);
-    if (!tabbed) controls.style.removeProperty("--tab-height");
+    const describedList = menu?.listChoice && !!menu.description;
+    const stableHeight = choosing && (menu?.burden || menu?.useItems !== undefined || describedList);
+    main.classList.toggle("stable-picker", !!stableHeight);
+    if (!stableHeight || (describedList && pickerList.state?.id !== menu.id)) {
+        controls.style.removeProperty("--picker-height");
+    }
     main.classList.toggle("picker-expanded", choosing && pickerExpanded);
     mainView.inert = hud.inert = choosing;
     const statMethod = !!menu?.birth && menu.choice;
@@ -2842,7 +2845,7 @@ function handleWorkerMessage({ data }) {
                     scroll: pickerList.scrollArea.scrollTop,
                     row: data.context.inventoryRow ?? menuCursor,
                     expanded: pickerExpanded,
-                    height: controls.style.getPropertyValue("--tab-height"),
+                    height: controls.style.getPropertyValue("--picker-height"),
                 };
             }
             if (data.mode === "command" || !data.playing) inventoryView = undefined;
@@ -2900,7 +2903,7 @@ function handleWorkerMessage({ data }) {
                 } : context.listView;
             } else if (returningToInventory) {
                 pickerExpanded = inventoryView.expanded;
-                controls.style.setProperty("--tab-height", inventoryView.height);
+                controls.style.setProperty("--picker-height", inventoryView.height);
             } else if (returningList) pickerExpanded = returningList.expanded;
             else if (changed || changedPicker) {
                 pickerExpanded = pickerExpanded && isExpandableList(menu) &&
@@ -3024,7 +3027,7 @@ function handleWorkerMessage({ data }) {
                     outcomeActions.querySelector('[aria-current="true"]:not([disabled])');
                 (selected ?? activeList.rows).focus({ preventScroll: true });
                 if (selected && activeList.rows.contains(selected) && menuCursor > 0) {
-                    selected.scrollIntoView({ block: "nearest" });
+                    (selected.closest(".described-choice") ?? selected).scrollIntoView({ block: "nearest" });
                 }
             }
             if (mode === "character" && finishingNameEdit) characterNameEdit.focus({ preventScroll: true });
@@ -4186,11 +4189,26 @@ function highlightMenuRow(rows, index) {
     }
 }
 
-function scrollMenuRowIntoView(row, scrollArea) {
-    const bounds = row.getBoundingClientRect();
+function scrollMenuRowIntoView(row, scrollArea, previousTop) {
+    const choice = row.closest(".described-choice");
+    const bounds = (choice ?? row).getBoundingClientRect();
     const screen = scrollArea.getBoundingClientRect();
-    if (bounds.top < screen.top) scrollArea.scrollTop += bounds.top - screen.top;
-    else if (bounds.bottom > screen.bottom) scrollArea.scrollTop += bounds.bottom - screen.bottom;
+    const top = screen.top + scrollArea.clientTop;
+    const bottom = screen.bottom - (choice ? pickerListShadow.offsetHeight : 0);
+    const target = Math.max(top, Math.min(previousTop ?? bounds.top, bottom - bounds.height));
+    if (Math.abs(bounds.top - target) >= 0.5) scrollArea.scrollTop += bounds.top - target;
+}
+
+function animateMenuChoices(choices, previousTops) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const offsets = choices.map((row, i) => previousTops[i] - row.getBoundingClientRect().top);
+    choices.forEach((row, i) => {
+        const opening = row.classList.contains("described-choice");
+        if (!opening && Math.abs(offsets[i]) < 1) return;
+        const from = { transform: `translateY(${offsets[i]}px)` };
+        if (opening) from.clipPath = `inset(0 0 ${row.lastElementChild.offsetHeight}px)`;
+        row.animate([from, { transform: "none", clipPath: "inset(0)" }], { duration: 150, easing: "ease-out" });
+    });
 }
 
 function renderStoreSummary(summary, { store, rows }) {
@@ -4203,7 +4221,7 @@ function renderStoreSummary(summary, { store, rows }) {
     summary.hidden = !summary.textContent;
 }
 
-function renderMenu(state, description = state?.description ?? "") {
+function renderMenu(state, description = state?.listChoice ? "" : state?.description ?? "") {
     const { screen: menuScreen, description: menuDescription, rows: menuRows,
         sections: menuSections, summary: menuSummary, items: menuItems, empty: menuEmpty } = activeList;
     menuScreen.hidden = !state;
@@ -4234,6 +4252,9 @@ function renderMenu(state, description = state?.description ?? "") {
         (!state.store && state.selectionTitle !== previous.selectionTitle) || state.title !== previous.title ||
         state.options !== previous.options || state.prompt !== previous.prompt;
     const previousScroll = activeList.scrollArea.scrollTop;
+    const changingDescription = !differentList && state.listChoice && (state.description || previous.description) &&
+        (state.cursor !== previous.cursor || state.description !== previous.description);
+    const previousTops = changingDescription ? Array.from(menuRows.children, row => row.getBoundingClientRect().top) : null;
     menuSections.hidden = (state.sections?.length ?? 0) <= 1;
     const scrollItems = saveSlots || !!state.store || !menuSections.hidden;
     menuScreen.classList.toggle("scroll-menu-items", scrollItems);
@@ -4381,7 +4402,16 @@ function renderMenu(state, description = state?.description ?? "") {
             if (button === current) groupRows.open = true;
             continue;
         }
-        if (saveSlots && row.enabled) {
+        if (state.listChoice && state.description && row.index === menuCursor) {
+            const choice = document.createElement("div");
+            choice.className = "described-choice";
+            const text = document.createElement("p");
+            text.id = menuScreen.id + "-row-description";
+            text.textContent = state.description;
+            button.setAttribute("aria-describedby", text.id);
+            choice.append(button, text);
+            choices.push(choice);
+        } else if (saveSlots && row.enabled) {
             const controls = document.createElement("div");
             controls.className = "save-slot-row";
             const remove = makeInput("delete-save", row.index, `Delete save: ${label}`);
@@ -4428,7 +4458,11 @@ function renderMenu(state, description = state?.description ?? "") {
             ?.focus({ preventScroll: true });
     }
     scrollArea.scrollTop = differentList ? 0 : previousScroll;
-    if (current && menuRows.contains(current) && !differentList && state.cursor !== previous.cursor) {
+    if (previousTops && current && choices.length === previousTops.length) {
+        const index = choices.indexOf(current.closest(".described-choice") ?? current);
+        scrollMenuRowIntoView(current, scrollArea, previousTops[index]);
+        animateMenuChoices(choices, previousTops);
+    } else if (current && menuRows.contains(current) && !differentList && state.cursor !== previous.cursor) {
         scrollMenuRowIntoView(current, scrollArea);
     }
     if (focusedCode && !differentList && !focused?.isConnected) {
@@ -4624,9 +4658,9 @@ for (const button of [infoCharacter, infoEffects]) {
 
 function updatePickerOverflow() {
     if (picker.hidden) return;
-    if (main.classList.contains("tabbed-picker") && !pickerExpanded &&
-        !controls.style.getPropertyValue("--tab-height") && controls.clientHeight) {
-        controls.style.setProperty("--tab-height", controls.getBoundingClientRect().height + "px");
+    if (main.classList.contains("stable-picker") && !pickerExpanded &&
+        !controls.style.getPropertyValue("--picker-height") && controls.clientHeight) {
+        controls.style.setProperty("--picker-height", controls.getBoundingClientRect().height + "px");
     }
     const list = openPanel ? actionsScreen : pickerList.scrollArea;
     const description = pickerList.description;
@@ -4668,7 +4702,7 @@ tradeDetails.addEventListener("toggle", () => {
     updatePickerOverflow();
 });
 window.addEventListener("resize", () => {
-    controls.style.removeProperty("--tab-height");
+    controls.style.removeProperty("--picker-height");
     if (!pickerExpanded) pickerToggle.hidden = true;
     if (!inspectionExpanded) inspectionToggle.hidden = true;
     updateInspectionToggle();
