@@ -1918,13 +1918,13 @@ index 956ef26..995f5d8 100644
 +	const char *value, int cost, bool can_decrease, bool can_increase);
 +void web_set_character(const char *name, const char *race, const char *class_name, const char *title,
 +	int level, const char *history, int hp, int max_hp, int sp, int max_sp, bool magic);
-+void web_character_row(int section, const char *label, const char *value);
++void web_character_row(int section, const char *label, const char *value, int attr);
 +void web_character_stat(const char *label, const char *value, bool reduced);
 +void web_character_stat_breakdown(const char *base, int race_bonus, int class_bonus,
 +	int equipment_bonus, const char *best);
 +void web_character_defense_source(const char *name, const char *value);
-+void web_character_defense(const char *group, const wchar_t *label, int length,
-+	const char *value, const char *temporary);
++void web_character_defense(const char *group, const wchar_t *label, const wchar_t *short_label,
++	const char *value, const char *temporary, bool known_rune, int symbol, int label_attr, int symbol_attr);
 +void web_poll_interrupt(void);
 +void web_set_menu(const struct menu *menu, int cursor, const char *prompt);
 +void web_set_menu_selection_title(const char *title);
@@ -4672,7 +4672,7 @@ index b6235b1..e17d562 100644
  
  #define BOUND(x, min, max)		MIN(max, MAX(min, x))
  
-@@ -916,6 +916,130 @@ void display_player(int mode)
+@@ -916,6 +916,192 @@ void display_player(int mode)
  	}
  }
  
@@ -4695,24 +4695,43 @@ index b6235b1..e17d562 100644
 +	return "Active";
 +}
 +
++static const char *web_defense_value(const char *group, int value, bool known,
++		char *buf, size_t len)
++{
++	if (streq(group, "modifiers") && value && value != UI_ENTRY_UNKNOWN_VALUE &&
++			value != UI_ENTRY_VALUE_NOT_PRESENT) {
++		strnfmt(buf, len, "%+d", value);
++		return buf;
++	}
++	return web_property_value(value, known, streq(group, "resistances"));
++}
++
 +static void web_character_defenses(void)
 +{
-+	const char *groups[] = { "resistances", "abilities", "hindrances" };
++	const char *groups[] = { "resistances", "abilities", "hindrances", "modifiers", "sustains" };
 +	const char *categories[] = { "CHAR_SCREEN1", NULL };
 +	int count = player->body.count;
 +	int *values = mem_alloc((count + 1) * sizeof(*values));
 +	int *aux = mem_alloc((count + 1) * sizeof(*aux));
 +	struct cached_object_data **gear = mem_zalloc(count * sizeof(*gear));
 +	struct cached_player_data *innate = NULL;
++	term icons, *previous = Term;
++	term_init(&icons, 3, 1, 1);
++	Term_activate(&icons);
 +
 +	for (size_t i = 0; i < N_ELEMENTS(groups); ++i) {
-+		categories[1] = groups[i];
++		const char *group = groups[i];
++		bool sustain = streq(group, "sustains");
++		categories[1] = sustain ? "stat_modifiers" : group;
 +		struct ui_entry_iterator *iter = initialize_ui_entry_iterator(
-+			check_for_two_categories, categories, groups[i]);
-+		for (int remaining = count_ui_entry_iterator(iter); remaining > 0; --remaining) {
++			check_for_two_categories, categories, categories[1]);
++		int n = count_ui_entry_iterator(iter);
++		if (sustain && n > STAT_MAX) n = STAT_MAX;
++		for (int j = 0; j < n; ++j) {
 +			struct ui_entry *entry = advance_ui_entry_iterator(iter);
 +			struct ui_entry_combiner_funcs combiner;
-+			int index = ui_entry_renderer_query_combiner(get_ui_entry_renderer_index(entry));
++			int renderer = get_ui_entry_renderer_index(entry);
++			int index = ui_entry_renderer_query_combiner(renderer);
 +			if (ui_entry_combiner_get_funcs(index, &combiner)) continue;
 +
 +			for (int slot = 0; slot < count; ++slot)
@@ -4721,24 +4740,66 @@ index b6235b1..e17d562 100644
 +			compute_ui_entry_values_for_player(entry, player, &innate,
 +				&values[count], &aux[count]);
 +
-+			int value, temporary;
-+			combiner.vec_func(count + 1, values, aux, &value, &temporary);
-+			bool known = is_ui_entry_for_known_rune(entry, player);
-+			bool resistance = i == 0;
++			wchar_t label[64], short_label[6];
++			get_ui_entry_label(entry, N_ELEMENTS(label), false, label);
++			get_ui_entry_label(entry, N_ELEMENTS(short_label), false, short_label);
++			if (wcscmp(short_label, L"pBlnd") == 0)
++				text_mbstowcs(label, "Blindness resistance", N_ELEMENTS(label));
++			int primary, secondary;
++			combiner.vec_func(count + 1, values, aux, &primary, &secondary);
++			int value = sustain ? secondary : primary;
++			int temporary = sustain ? 0 : secondary;
++			if (sustain) {
++				for (const struct player_ability *a = player_abilities; a; a = a->next) {
++					if (a->index == sustain_flag(j) && streq(a->type, "object")) {
++						text_mbstowcs(label, a->name, N_ELEMENTS(label));
++						break;
++					}
++				}
++			}
++
++			const int *sources = sustain ? aux : values;
++			bool equipment_known = true;
++			for (int slot = 0; slot < count; ++slot) {
++				if (sources[slot] == UI_ENTRY_UNKNOWN_VALUE) {
++					equipment_known = false;
++					break;
++				}
++			}
++			bool known_rune = sustain ? of_has(player->obj_k->flags, sustain_flag(j)) :
++				is_ui_entry_for_known_rune(entry, player);
++			struct ui_entry_details details = {
++				.value_position = loc(1, 0), .known_rune = known_rune
++			};
++			if (!equipment_known && !value && !temporary) {
++				if (sustain) secondary = UI_ENTRY_UNKNOWN_VALUE;
++				else primary = UI_ENTRY_UNKNOWN_VALUE;
++			}
++			ui_entry_renderer_apply(renderer, short_label, 1, &primary, &secondary, 1, &details);
++			int label_attr, symbol_attr;
++			wchar_t symbol, initial;
++			Term_what(0, 0, &label_attr, &initial);
++			Term_what(1, 0, &symbol_attr, &symbol);
++			char amount[24], timed[24];
 +			const char *effect = NULL;
 +			if (temporary != 0 && temporary != UI_ENTRY_VALUE_NOT_PRESENT &&
-+				temporary != UI_ENTRY_UNKNOWN_VALUE)
-+				effect = web_property_value(temporary, true, resistance);
-+
-+			wchar_t label[64];
-+			get_ui_entry_label(entry, N_ELEMENTS(label), false, label);
-+			web_character_defense(groups[i], label, wcslen(label),
-+				web_property_value(value, known, resistance), effect);
++					temporary != UI_ENTRY_UNKNOWN_VALUE)
++				effect = web_defense_value(group, temporary, true, timed, sizeof(timed));
++			web_character_defense(group, label, short_label,
++				web_defense_value(group, value, equipment_known, amount, sizeof(amount)),
++				effect, known_rune, symbol, label_attr, symbol_attr);
 +			for (int slot = 0; slot <= count; ++slot) {
-+				int source = values[slot];
-+				if (!source || source == UI_ENTRY_UNKNOWN_VALUE ||
-+						source == UI_ENTRY_VALUE_NOT_PRESENT) continue;
-+				const char *property = web_property_value(source, true, resistance);
++				int source = sources[slot];
++				int bonus = sustain ? values[slot] : 0;
++				if (bonus == UI_ENTRY_VALUE_NOT_PRESENT || bonus == UI_ENTRY_UNKNOWN_VALUE)
++					bonus = 0;
++				if ((!source && !bonus) || source == UI_ENTRY_VALUE_NOT_PRESENT) continue;
++				const char *property = web_defense_value(group, source, true, amount, sizeof(amount));
++				if (bonus) {
++					strnfmt(amount, sizeof(amount), "%.3s %+d%s", stat_names[j], bonus,
++						source == UI_ENTRY_UNKNOWN_VALUE ? " (Unknown)" : source ? " (Sustain)" : "");
++					property = amount;
++				}
 +				if (slot == count) {
 +					web_character_defense_source("Innate", property);
 +				} else {
@@ -4754,6 +4815,8 @@ index b6235b1..e17d562 100644
 +		release_ui_entry_iterator(iter);
 +	}
 +
++	Term_activate(previous);
++	term_nuke(&icons);
 +	if (innate) release_cached_player_data(innate);
 +	for (int slot = 0; slot < count; ++slot)
 +		if (gear[slot]) release_cached_object_data(gear[slot]);
@@ -4774,27 +4837,26 @@ index b6235b1..e17d562 100644
 +		for (size_t j = 0; j < panel->len; ++j) {
 +			struct panel_line *line = &panel->lines[j];
 +			if (!line->label || !*line->value) continue;
-+			if (preview && streq(line->label, "Gold")) {
-+				web_character_row(i, line->label, format("%d", z_info->start_gold));
-+			} else if (preview || !streq(line->label, "Overweight") || weight_remaining(player) < 0) {
-+				web_character_row(i, line->label, line->value);
-+			}
++			const char *value = preview && streq(line->label, "Gold") ?
++				format("%d", z_info->start_gold) : line->value;
++			web_character_row(i, line->label, value, preview ? -1 : line->attr);
 +		}
 +		panel_free(panel);
 +	}
 +	for (int stat = 0; stat < STAT_MAX; ++stat) {
-+		char current[8], label[4];
++		char current[8], base[8], best[8];
++		char label[5];
 +		bool reduced = player->stat_cur[stat] < player->stat_max[stat];
++		strnfmt(label, sizeof(label), "%.3s%s",
++			reduced ? stat_names_reduced[stat] : stat_names[stat],
++			player->stat_max[stat] == 18 + 100 ? "!" : "");
 +		cnv_stat(player->state.stat_use[stat], current, sizeof(current));
-+		strnfmt(label, sizeof(label), "%.3s", stat_names[stat]);
 +		web_character_stat(label, current, reduced);
-+		if (preview) {
-+			char base[8], best[8];
-+			cnv_stat(player->stat_max[stat], base, sizeof(base));
-+			cnv_stat(player->state.stat_top[stat], best, sizeof(best));
-+			web_character_stat_breakdown(base, player->race->r_adj[stat],
-+				player->class->c_adj[stat], player->state.stat_add[stat], best);
-+		}
++
++		cnv_stat(player->stat_max[stat], base, sizeof(base));
++		cnv_stat(player->state.stat_top[stat], best, sizeof(best));
++		web_character_stat_breakdown(base, player->race->r_adj[stat],
++			player->class->c_adj[stat], player->state.stat_add[stat], best);
 +	}
 +	if (!preview) web_character_defenses();
 +}
@@ -4803,7 +4865,7 @@ index b6235b1..e17d562 100644
  
  /**
   * Write a character dump
-@@ -1208,6 +1332,22 @@ bool dump_save(const char *path)
+@@ -1208,6 +1394,22 @@ bool dump_save(const char *path)
  
  
  
@@ -4826,7 +4888,7 @@ index b6235b1..e17d562 100644
  #define INFO_SCREENS 2 /* Number of screens in character info mode */
  
  
-@@ -1238,11 +1373,28 @@ void do_cmd_change_name(void)
+@@ -1238,11 +1435,28 @@ void do_cmd_change_name(void)
  		Term_putstr(2, 23, -1, COLOUR_WHITE, p);
  
  		/* Query */
@@ -4855,7 +4917,7 @@ index b6235b1..e17d562 100644
  				case 'c': {
  					if(arg_force_name)
  						msg("You are not allowed to change your name!");
-@@ -1258,7 +1410,11 @@ void do_cmd_change_name(void)
+@@ -1258,7 +1472,11 @@ void do_cmd_change_name(void)
  					break;
  				}
  
@@ -4867,7 +4929,7 @@ index b6235b1..e17d562 100644
  					char buf[1024];
  					char fname[80];
  
-@@ -1272,6 +1428,7 @@ void do_cmd_change_name(void)
+@@ -1272,6 +1490,7 @@ void do_cmd_change_name(void)
  						else
  							msg("Character dump failed!");
  					}

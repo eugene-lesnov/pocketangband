@@ -52,9 +52,6 @@ const depth = document.querySelector("#depth");
 const levelFeeling = document.querySelector("#level-feeling");
 const feelingDanger = document.querySelector("#feeling-danger");
 const feelingTreasure = document.querySelector("#feeling-treasure");
-const gridLightValue = document.querySelector("#grid-light-value");
-const gridTerrain = document.querySelector("#grid-terrain");
-const characterTerrain = document.querySelector("#hud-terrain");
 const hp = document.querySelector("#hp");
 const hpValue = document.querySelector("#hp-value");
 const hpDamage = document.querySelector("#hp-damage");
@@ -309,8 +306,12 @@ const birthPoints = document.querySelector("#birth-points");
 const birthStatFields = document.querySelector("#birth-stat-fields");
 const birthStatTable = birthStatFields.querySelector("table");
 const birthStatRows = birthStatTable.tBodies[0];
-const reviewStatTable = birthStatTable.cloneNode(true);
-reviewStatTable.querySelector(".birth-cost").remove();
+const characterStatTable = birthStatTable.cloneNode(true);
+const currentStatHeader = characterStatTable.querySelector(".birth-cost");
+currentStatHeader.className = "stat-current";
+currentStatHeader.textContent = "";
+currentStatHeader.setAttribute("aria-label", "Current stat");
+characterAttributes.append(characterStatTable);
 const birthRollActions = document.querySelector("#birth-roll-actions");
 const previousRoll = document.querySelector("#previous-roll");
 const birthHistoryValue = document.querySelector("#birth-history-value");
@@ -1066,27 +1067,22 @@ function renderWorld(state, previousSpeed) {
 function characterRows(rows) {
     const list = document.createElement("dl");
     list.className = "character-rows";
-    for (const { label, value, reduced, temporary, sources } of rows) {
+    for (const { label, value, color, temporary, knownRune } of rows) {
         const row = document.createElement("div");
         const term = document.createElement("dt");
         const description = document.createElement("dd");
         term.textContent = label;
         description.textContent = value;
-        if (reduced) description.style.color = gameTextColor("#ffff00");
+        if (color) description.style.color = gameTextColor(color);
         if (temporary) {
             const effect = document.createElement("small");
             effect.textContent = `${temporary} (temporary)`;
             description.append(effect);
         }
-        if (sources?.length) {
-            const breakdown = document.createElement("ul");
-            breakdown.className = "defense-sources";
-            for (const { name, value: property } of sources) {
-                const source = document.createElement("li");
-                source.textContent = `${name} · ${property}`;
-                breakdown.append(source);
-            }
-            description.append(breakdown);
+        if (knownRune === false) {
+            const rune = document.createElement("small");
+            rune.textContent = "Rune not yet learned";
+            term.append(rune);
         }
         row.append(term, description);
         list.append(row);
@@ -1202,14 +1198,19 @@ function downloadFile({ filename, data }) {
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-function appendCharacterGroup(container, title, rows) {
+function appendCharacterGroup(container, title, rows, layout) {
     if (!rows.length) return;
-    const heading = document.createElement("h3");
-    heading.textContent = title;
-    container.append(heading, characterRows(rows));
+    if (title) {
+        const heading = document.createElement("h3");
+        heading.textContent = title;
+        container.append(heading);
+    }
+    const list = characterRows(rows);
+    if (layout) list.classList.add(layout);
+    container.append(list);
 }
 
-function birthStatRow(stat) {
+function statRow(stat, showCurrent = false) {
     const row = document.createElement("tr");
     const label = document.createElement("th");
     label.scope = "row";
@@ -1231,7 +1232,82 @@ function birthStatRow(stat) {
     const result = row.insertCell();
     result.className = "stat-best";
     result.textContent = best;
+    if (showCurrent) {
+        const current = row.insertCell();
+        current.className = "stat-current";
+        if (stat.reduced) current.textContent = stat.value;
+    }
     return row;
+}
+
+function formatModifier(label, value) {
+    if (!value || !Number.isFinite(Number(value))) return value;
+    const amount = Number(value);
+    const sign = amount < 0 ? "-" : "+";
+    const magnitude = Math.abs(amount);
+    switch (label) {
+        case "Infravision": return `${sign}${magnitude * 10} ft`;
+        case "Shooting speed": return `${sign}${(magnitude / 10).toFixed(1)} shots/turn`;
+        case "Attack speed": return `${sign}${magnitude}.0 blows/turn`;
+        case "Search": return `${sign}${magnitude * 5}%`;
+        case "Tunneling": return `${sign}${magnitude * 20} digging skill`;
+        default: return value;
+    }
+}
+
+function renderDefenses(defenses) {
+    characterDefenses.replaceChildren();
+    let selected;
+    let details;
+    function toggleDefense(button, row) {
+        details?.remove();
+        selected?.setAttribute("aria-expanded", "false");
+        if (selected === button) {
+            selected = undefined;
+            return;
+        }
+        selected = button;
+        button.setAttribute("aria-expanded", "true");
+        details = characterRows([row, ...row.sources.map(({ name, value }) => ({ label: name, value }))]);
+        button.after(details);
+        details.scrollIntoView({ block: "nearest" });
+    }
+
+    for (const [group, title] of [["resistances", "Resistances"],
+        ["abilities", "Abilities"], ["hindrances", "Hindrances"],
+        ["modifiers", "Modifiers"], ["sustains", "Sustains"]]) {
+        const rows = defenses.filter((row) => row.group === group);
+        if (!rows.length) continue;
+        const heading = document.createElement("h3");
+        heading.textContent = title;
+        const grid = document.createElement("div");
+        grid.className = "defense-grid";
+        if (group === "sustains") grid.classList.add("sustains");
+        for (const entry of rows) {
+            const { label, shortLabel, knownRune } = entry;
+            const format = (value) => group === "modifiers" ? formatModifier(label, value) : value;
+            const sources = (entry.sources ?? []).map(({ name, value }) => ({ name, value: format(value) }));
+            const cancelled = group === "modifiers" && entry.symbol === "." &&
+                (entry.temporary || sources.some((source) => source.value !== "Unknown"));
+            const value = format(cancelled && entry.value === "None" ? "0" : entry.value);
+            const temporary = format(entry.temporary);
+            const button = document.createElement("button");
+            button.type = "button";
+            const name = document.createElement("span");
+            name.textContent = shortLabel;
+            name.style.color = gameTextColor(entry.labelColor);
+            button.setAttribute("aria-expanded", "false");
+            button.setAttribute("aria-label", [title, shortLabel !== label && shortLabel, label, value,
+                temporary && `${temporary} (temporary)`, !knownRune && "Rune not yet learned"].filter(Boolean).join(", "));
+            const symbol = document.createElement("strong");
+            symbol.textContent = cancelled ? "±" : entry.symbol;
+            symbol.style.color = gameTextColor(entry.symbolColor);
+            button.append(name, symbol);
+            button.addEventListener("click", () => toggleDefense(button, { label, value, temporary, sources, knownRune }));
+            grid.append(button);
+        }
+        characterDefenses.append(heading, grid);
+    }
 }
 
 function renderCharacter() {
@@ -1241,7 +1317,6 @@ function renderCharacter() {
     characterName.textContent = sheet.name;
     characterNameEdit.firstElementChild.textContent = sheet.name || "Change name";
     characterNameEdit.setAttribute("aria-label", sheet.name ? `Change name for ${sheet.name}` : "Change name");
-    characterClass.textContent = `${sheet.race} ${sheet.className} · ${sheet.title} · Level ${sheet.level}`;
 
     const rowsFor = (section) => sheet.rows.filter((row) => row.section === section);
     const vitals = [
@@ -1249,67 +1324,69 @@ function renderCharacter() {
         ...(reviewing || sheet.magic ? [{ label: "SP", value: `${sheet.sp}/${sheet.maxSp}` }] : []),
     ];
     const stats = rowsFor(0);
-    if (reviewing) reviewStatTable.tBodies[0].replaceChildren(...stats.map(birthStatRow));
-    characterAttributes.replaceChildren(reviewing ? reviewStatTable : characterRows(stats));
+    const showCurrent = stats.some((stat) => stat.reduced);
+    currentStatHeader.hidden = !showCurrent;
+    characterStatTable.tBodies[0].replaceChildren(...stats.map((stat) => statRow(stat, showCurrent)));
 
-    const progress = new Map(rowsFor(2).map(({ label, value }) => [label, value]));
+    const progress = new Map(rowsFor(2).map((row) => [row.label, row]));
+    const level = document.createElement("span");
+    level.textContent = sheet.level;
+    level.style.color = gameTextColor(progress.get("Level").color);
+    characterClass.replaceChildren(`${sheet.race} ${sheet.className} · ${sheet.title} · Level `, level);
+
     const combat = rowsFor(3);
     const experience = progress.get("Cur Exp");
+    const maxExperience = progress.get("Max Exp");
+    const drained = !reviewing && Number(experience.value) < Number(maxExperience.value);
     const nextLevel = progress.get("Adv Exp");
-    const hasNextLevel = /^\d+$/.test(nextLevel ?? "");
     const background = rowsFor(1);
     const turnCounters = ["Game", "Standard", "Resting"];
     const summary = [
         ...vitals,
         ...combat.filter(({ label }) => label === "Armor"),
-        { label: "Gold", value: progress.get("Gold") },
-        ...(reviewing ? [] : [{
-            label: hasNextLevel ? "Cur Exp / Adv Exp" : "Cur Exp",
-            value: hasNextLevel ? `${experience} / ${nextLevel}` : experience,
-        }]),
+        progress.get("Gold"),
     ];
     characterSummary.hidden = reviewing;
     if (!reviewing) {
+        summary.push(experience);
+        if (drained) summary.push(maxExperience);
+        if (/^\d+$/.test(nextLevel.value)) summary.push(nextLevel);
+        characterSummary.classList.toggle("no-sp", !sheet.magic);
         characterSummary.replaceChildren(characterRows(summary));
     }
-    characterTerrain.hidden = !world;
-    if (!reviewing && world) {
-        const { terrain, terrainColor, light } = world.mapStatus;
-        gridTerrain.textContent = terrain;
-        gridTerrain.style.color = gameTextColor(terrainColor);
-        gridLightValue.textContent = light;
-        gridLightValue.classList.toggle("dark", light <= 0);
-        renderStatusList(characterConditions, world.conditions);
-    } else {
-        renderStatusList(characterConditions, []);
-    }
+    renderStatusList(characterConditions, !reviewing && world ? world.conditions : []);
 
     characterCombat.replaceChildren();
-    if (reviewing) appendCharacterGroup(characterCombat, "Before receiving starting equipment", summary);
-    const meleeHit = combat.findIndex(({ label }) => label === "To-hit");
-    const attackRows = combat.map((row, index) => !reviewing && row.label === "To-hit" ?
-        { ...row, label: index === meleeHit ? "Melee to-hit" : "Ranged to-hit" } : row);
-    appendCharacterGroup(characterCombat, "Combat", attackRows.filter(({ label }) => label !== "Armor"));
+    const attacks = combat.filter(({ label }) => label !== "Armor");
+    if (reviewing) {
+        appendCharacterGroup(characterCombat, "Before receiving starting equipment", summary);
+        appendCharacterGroup(characterCombat, "Combat", attacks);
+    } else {
+        appendCharacterGroup(characterCombat, null, attacks, "character-attacks");
+    }
     appendCharacterGroup(characterCombat, "Skills", rowsFor(4));
 
-    characterDefenses.replaceChildren();
-    for (const [group, title] of [["resistances", "Resistances"],
-        ["abilities", "Abilities"], ["hindrances", "Hindrances"]]) {
-        appendCharacterGroup(characterDefenses, title, sheet.defenses.filter((row) => row.group === group));
-    }
+    renderDefenses(sheet.defenses);
 
     characterProgressLabel.textContent = reviewing ? "Background, progress & history" : "Progress & history";
-    characterProgress.replaceChildren(characterRows([
-        ...(reviewing ? [{ label: "Cur Exp", value: experience }] : []),
-        { label: "Max Exp", value: progress.get("Max Exp") },
-        ...(reviewing ? [{ label: "Adv Exp", value: nextLevel }] : []),
-        { label: "Max Depth", value: progress.get("Max Depth") },
-        { label: "Burden", value: progress.get("Burden") },
-        ...(progress.has("Overweight") ? [{ label: "Overweight", value: progress.get("Overweight") }] : []),
-    ]));
-    appendCharacterGroup(characterProgress, "Turns used:",
-        background.filter(({ label }) => turnCounters.includes(label)));
-    appendCharacterGroup(characterProgress, "Background", background.filter(({ label }) => !turnCounters.includes(label)));
+    characterProgress.replaceChildren();
+    appendCharacterGroup(characterProgress, null, [
+        ...(reviewing ? [experience] : []),
+        ...(drained ? [] : [maxExperience]),
+        ...(reviewing ? [nextLevel] : []),
+        progress.get("Max Depth"),
+        progress.get("Burden"),
+        progress.get("Overweight"),
+    ], reviewing ? null : "character-pairs");
+    const turns = background.filter(({ label }) => turnCounters.includes(label));
+    const measurements = background.filter(({ label }) => !turnCounters.includes(label));
+    if (reviewing) {
+        appendCharacterGroup(characterProgress, "Turns used:", turns);
+        appendCharacterGroup(characterProgress, "Background", measurements);
+    } else {
+        appendCharacterGroup(characterProgress, null, measurements, "character-trio");
+        appendCharacterGroup(characterProgress, "Turns used:", turns, "character-trio");
+    }
     if (sheet.history) {
         if (reviewing) {
             const heading = document.createElement("h3");
@@ -4076,7 +4153,7 @@ function renderBirthStats(stats, changed) {
     }
     if (!birthHistoryEdited && birthHistoryValue.value !== stats.history) birthHistoryValue.value = stats.history;
     birthStatRows.replaceChildren(...stats.rows.map((stat, index) => {
-        const row = birthStatRow(stat);
+        const row = statRow(stat);
         if (roll) return row;
 
         row.classList.toggle("current", index === stats.cursor);

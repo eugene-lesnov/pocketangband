@@ -890,11 +890,19 @@ EM_JS(void, web_set_character, (const char *name, const char *race, const char *
     };
 });
 
-EM_JS(void, web_character_row, (int section, const char *label, const char *value), {
+EM_JS(void, add_character_row, (int section, const char *label, const char *value, const char *color), {
     Module['characterSheet'].rows.push({
         section, label: UTF8ToString(label), value: UTF8ToString(value).trim().replace(/ +/g, " "),
+        color: UTF8ToString(color),
     });
 });
+
+void web_character_row(int section, const char *label, const char *value, int attr)
+{
+    char color[8] = "";
+    if (attr >= 0) web_text_color(color, sizeof(color), attr);
+    add_character_row(section, label, value, color);
+}
 
 EM_JS(void, web_character_stat, (const char *label, const char *value, bool reduced), {
     Module['characterSheet'].rows.push({
@@ -909,14 +917,25 @@ EM_JS(void, web_character_stat_breakdown, (const char *base, int race_bonus, int
         equipmentBonus: equipment_bonus, best: UTF8ToString(best).trim() };
 });
 
-EM_JS(void, web_character_defense, (const char *group, const wchar_t *label, int length,
-        const char *value, const char *temporary), {
+EM_JS(void, add_character_defense, (const char *group, const wchar_t *label, const wchar_t *short_label,
+        const char *value, const char *temporary, bool known_rune, int symbol,
+        const char *label_color, const char *symbol_color), {
     Module['characterSheet'].defenses.push({
-        group: UTF8ToString(group),
-        label: String.fromCodePoint(...HEAPU32.subarray(label >>> 2, (label >>> 2) + length)).trim(),
-        value: UTF8ToString(value), temporary: temporary ? UTF8ToString(temporary) : "",
+        group: UTF8ToString(group), label: UTF32ToString(label).trim(), shortLabel: UTF32ToString(short_label).trim(),
+        value: UTF8ToString(value), temporary: temporary ? UTF8ToString(temporary) : "", knownRune: !!known_rune,
+        symbol: String.fromCodePoint(symbol), labelColor: UTF8ToString(label_color), symbolColor: UTF8ToString(symbol_color),
     });
 });
+
+void web_character_defense(const char *group, const wchar_t *label, const wchar_t *short_label,
+        const char *value, const char *temporary, bool known_rune, int symbol, int label_attr, int symbol_attr)
+{
+    char label_color[8], symbol_color[8];
+    web_text_color(label_color, sizeof(label_color), label_attr);
+    web_text_color(symbol_color, sizeof(symbol_color), symbol_attr);
+    add_character_defense(group, label, short_label, value, temporary, known_rune,
+        symbol, label_color, symbol_color);
+}
 
 EM_JS(void, web_character_defense_source, (const char *name, const char *value), {
     const row = Module['characterSheet'].defenses.at(-1);
