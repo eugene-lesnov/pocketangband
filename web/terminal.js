@@ -509,6 +509,7 @@ let pickerExpanded = false;
 let inspectionExpanded = false;
 let inspectingChoice = false;
 let inventoryView;
+let allUseItems;
 const promptModes = new Set(["confirm", "key", "quantity", "option-number", "rest", "retire"]);
 let renderedList;
 let repeatName = "";
@@ -2834,6 +2835,10 @@ function handleWorkerMessage({ data }) {
             }
             const pauseTrigger = closeMessagePause();
             if (data.menu?.useItems !== undefined) {
+                if (data.menu.initialUseCategory) {
+                    allUseItems = data.menu.rows;
+                    controls.style.removeProperty("--picker-height");
+                }
                 const slot = data.menu.useItems;
                 const remembered = preferences.useCategories[slot];
                 const selected = data.menu.sections.find(section => section.active);
@@ -2846,7 +2851,7 @@ function handleWorkerMessage({ data }) {
                     preferences.useCategories = { ...preferences.useCategories, [slot]: selected.id };
                     savePreferences();
                 }
-            }
+            } else allUseItems = undefined;
             const restoreSaveFocus = deletingSave && data.mode === "save-slots";
             const playFocus = pendingPlayFocus();
             if (data.mode === "command" && data.world?.mapStatus?.discoveries?.cells.size) {
@@ -4244,6 +4249,35 @@ function renderStoreSummary(summary, { store, rows }) {
     summary.hidden = !summary.textContent;
 }
 
+function makeMenuButton(row, label = row.name, birth = false, ending = false) {
+    const button = makeInput("menu-row", row.index, label);
+    button.disabled = !row.enabled;
+    const description = document.createElement("span");
+    description.textContent = label;
+    if (row.unaffordable) description.style.color = "var(--muted)";
+    else if (row.color) description.style.color = gameTextColor(row.color);
+    if (row.spellInfo !== undefined) button.classList.add("spell-choice");
+    if (row.detail) {
+        const detail = document.createElement("small");
+        detail.textContent = row.detail;
+        if (birth) {
+            detail.id = `birth-method-${row.index}-description`;
+            button.setAttribute("aria-describedby", detail.id);
+        }
+        if (row.spellInfo) {
+            const info = document.createElement("span");
+            info.style.color = gameTextColor(row.color);
+            info.textContent = row.spellInfo;
+            detail.append(" ", info);
+        }
+        description.append(detail);
+    }
+    button.replaceChildren(description);
+    if (ending) setKeyHint(button, keyFromCode(row.key));
+    else if (row.key) addMenuShortcut(button, keyFromCode(row.key));
+    return button;
+}
+
 function renderMenu(state, description = state?.listChoice ? "" : state?.description ?? "") {
     const { screen: menuScreen, description: menuDescription, rows: menuRows,
         sections: menuSections, summary: menuSummary, items: menuItems, empty: menuEmpty } = activeList;
@@ -4334,8 +4368,8 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
             continue;
         }
         const label = saveSlots ? saveSlotLabel(row) : row.name;
-        const button = makeInput("menu-row", row.index, label);
-        button.disabled = !row.enabled;
+        const ending = outcome && ["n", "q"].some((key) => row.key === keyCode(key));
+        const button = makeMenuButton(row, label, state.birth, ending);
         if (row.checked !== undefined) {
             button.setAttribute("aria-pressed", String(row.checked));
             button.classList.toggle("read-only", !row.enabled);
@@ -4345,30 +4379,6 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
             button.setAttribute("aria-current", "true");
             if (state.birth && !state.choice) button.setAttribute("aria-describedby", "birth-description");
         }
-        const description = document.createElement("span");
-        description.textContent = label;
-        if (row.unaffordable) description.style.color = "var(--muted)";
-        else if (row.color) description.style.color = gameTextColor(row.color);
-        if (row.spellInfo !== undefined) button.classList.add("spell-choice");
-        if (row.detail) {
-            const detail = document.createElement("small");
-            detail.textContent = row.detail;
-            if (state.birth) {
-                detail.id = `birth-method-${row.index}-description`;
-                button.setAttribute("aria-describedby", detail.id);
-            }
-            if (row.spellInfo) {
-                const info = document.createElement("span");
-                info.style.color = gameTextColor(row.color);
-                info.textContent = row.spellInfo;
-                detail.append(" ", info);
-            }
-            description.append(detail);
-        }
-        const ending = outcome && ["n", "q"].some((key) => row.key === keyCode(key));
-        button.replaceChildren(description);
-        if (ending) setKeyHint(button, keyFromCode(row.key));
-        else if (row.key) addMenuShortcut(button, keyFromCode(row.key));
         if (row.price) {
             const price = document.createElement("span");
             price.className = "price";
@@ -4677,11 +4687,24 @@ for (const button of [infoCharacter, infoEffects]) {
     });
 }
 
+function measurePickerHeight() {
+    const height = controls.getBoundingClientRect().height;
+    if (menu?.useItems === undefined || !allUseItems || menu.rows.length === allUseItems.length) return height;
+    const { items, rows } = pickerList;
+    const listHeight = items.getBoundingClientRect().height;
+    const allRows = rows.cloneNode(false);
+    allRows.append(...allUseItems.map(row => makeMenuButton(row)));
+    items.append(allRows);
+    const allHeight = allRows.getBoundingClientRect().height;
+    allRows.remove();
+    return height - listHeight + allHeight;
+}
+
 function updatePickerOverflow() {
     if (picker.hidden) return;
     if (main.classList.contains("stable-picker") && !pickerExpanded &&
         !controls.style.getPropertyValue("--picker-height") && controls.clientHeight) {
-        controls.style.setProperty("--picker-height", controls.getBoundingClientRect().height + "px");
+        controls.style.setProperty("--picker-height", measurePickerHeight() + "px");
     }
     const list = openPanel ? actionsScreen : pickerList.scrollArea;
     const description = pickerList.description;
