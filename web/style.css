@@ -686,6 +686,7 @@ main:not(.dpad-controls) #map-list-actions .key-hint { position: static; flex: n
         "save save save save" auto
         "content content content content" minmax(var(--map-min-height, 0px), 1fr)
         "details details details details" fit-content(45%)
+        "target-pad target-pad target-pad target-pad" auto
         ". . . ." var(--map-tools-gap, 4px)
         "map-tools map-tools map-tools map-tools" var(--map-tools-height, var(--map-button-size));
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1613,10 +1614,10 @@ main.in-world.targeting-controls > .view {
 .in-world.targeting-controls:not(.dpad-controls) > .view > .screen { border-radius: 0; }
 .in-world:not(.compact-aim) #target-info { display: contents; }
 .in-world.targeting-controls:not(.compact-aim) > .view {
-    grid-template-columns: 15fr 15fr 30fr 40fr;
+    grid-template-columns: 15fr 15fr 40fr 30fr;
 }
-.in-world.targeting-controls:not(.compact-aim) #zoom { grid-column: 3; }
-.in-world #target-navigation { grid-area: map-tools / 4; }
+.in-world.targeting-controls:not(.compact-aim) #zoom { grid-column: 4; }
+.in-world #target-navigation { grid-area: map-tools / 3; }
 .in-world:not(.compact-aim) #target-caption, .compact-aim #target-info {
     grid-area: details;
     align-content: center;
@@ -1631,6 +1632,7 @@ main.in-world.targeting-controls > .view {
 main.targeting-controls .controls { flex-shrink: 1; min-height: 0 !important; }
 main.targeting-controls .game-controls-row { display: none; }
 .in-world #target-controls { display: contents; }
+.in-world #target-pad { grid-area: target-pad; padding-top: 0.25rem; }
 .in-world #target-pad:has(#direction-pad[hidden]) { display: none; }
 .in-world #target-controls > #keyboard { margin: 0; }
 main.in-world.compact-aim > .view {
@@ -1638,18 +1640,17 @@ main.in-world.compact-aim > .view {
     --map-tools-gap: 0px;
     min-height: calc(var(--journal-height) + var(--map-min-height) + var(--map-button-size) + 0.25rem);
 }
-.compact-aim :is(#open-menu, #look-center svg), #target-info > #map-keyboard-toggle:disabled { display: none; }
-.compact-aim #target-info { padding: 0.25rem 0.25rem 0.25rem 0.625rem; }
-.compact-aim :is(#keyboard, #target-info) { --map-button-size: 44px; --map-button-background: var(--button); }
+.compact-aim :is(#open-menu, #look-center svg) { display: none; }
+.compact-aim #target-info { min-height: 44px; padding: 0.125rem 0.25rem 0.125rem 0.625rem; }
+.compact-aim #keyboard { --map-button-size: 44px; --map-button-background: var(--button); }
 .compact-aim #zoom { flex: 0 0 88px; }
 .compact-aim #map-keyboard-toggle { flex: 0 0 44px; }
-.compact-aim:has(#keyboard #zoom) #target-info { min-height: 44px; padding-block: 0.125rem; }
-.compact-aim:has(#keyboard #zoom) .view:has(#monster-health:not([hidden])) {
+.compact-aim .view:has(#monster-health:not([hidden])) {
     --journal-lines: 1;
     --journal-height: max(48px, calc(var(--journal-text-height) + 1.75rem));
 }
-.compact-aim:has(#keyboard #zoom) #monster-health:not([hidden]) ~ #message-row #journal { padding-block-end: 1.5rem; }
-.compact-aim:has(#keyboard #zoom) #monster-health {
+.compact-aim #monster-health:not([hidden]) ~ #message-row #journal { padding-block-end: 1.5rem; }
+.in-world.compact-aim #monster-health {
     grid-area: journal;
     grid-template: auto / minmax(0, auto) minmax(50%, 1fr);
     align-items: center;

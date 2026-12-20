@@ -1797,8 +1797,8 @@ function updateSwipeTargetControls(disabled, active) {
     setActions(targetControls, active, disabled);
     main.classList.toggle("targeting-controls", active);
     if (active && main.classList.contains("in-world")) {
-        if (targetInfo.parentElement !== mainView) mainView.append(targetInfo);
-    } else if (targetInfo.parentElement !== targetControls) targetControls.prepend(targetInfo);
+        if (targetInfo.parentElement !== mainView) mainView.append(targetInfo, targetPad);
+    } else if (targetInfo.parentElement !== targetControls) targetControls.prepend(targetInfo, targetPad);
     const padParent = active ? targetPad : padActions.parentElement;
     if (directionPad.parentElement !== padParent) {
         if (active) targetPad.append(directionPad);
@@ -1881,14 +1881,12 @@ function updateKeyboardControls(disabled, canOpenKeyboard, showKeyboard, stopVis
 }
 
 function updateAimKeyboard() {
-    const onMap = targetInfo.parentElement === mainView;
-    const compactKeyboard = onMap && shortScreen.matches && !keyboard.hidden;
-    const inlineTools = onMap && targetNavigation.hidden;
-    main.classList.toggle("compact-aim", compactKeyboard || inlineTools);
-    const parent = compactKeyboard ? keyboard.lastElementChild : inlineTools ? targetInfo : viewTitle.parentElement;
+    const compactKeyboard = targetInfo.parentElement === mainView && shortScreen.matches && !keyboard.hidden;
+    main.classList.toggle("compact-aim", compactKeyboard);
+    const parent = compactKeyboard ? keyboard.lastElementChild : viewTitle.parentElement;
     if (zoom.parentElement !== parent) {
-        if (parent === viewTitle.parentElement) parent.append(zoom, mapKeyboardToggle);
-        else parent.append(mapKeyboardToggle, zoom);
+        if (compactKeyboard) parent.append(mapKeyboardToggle, zoom);
+        else parent.append(zoom, mapKeyboardToggle);
     }
 }
 
