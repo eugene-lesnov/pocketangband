@@ -1596,8 +1596,16 @@ button > .key-hint, #aim-target-switch span {
 #target-prepared { color: var(--muted); font-size: 0.8125rem; }
 #target-navigation { display: flex; gap: 0.25rem; }
 #target-navigation button { flex: 1; min-width: 44px; }
-#look-center > span { display: flex; align-items: center; justify-content: center; gap: 0.375rem; }
-#look-center svg { color: var(--accent); }
+#look-center {
+    grid-template-columns: auto;
+    grid-auto-flow: column;
+    justify-content: center;
+    column-gap: 0.375rem;
+    padding-block-end: 0;
+}
+#look-center > span { display: contents; }
+#look-center svg { grid-row: 1 / -1; color: var(--accent); }
+#look-center > .key-hint { margin-block-end: 0.25rem; }
 #previous-target, #next-target { font-size: 1.5rem; }
 #target-pad { display: flex; justify-content: center; }
 main:not(.in-world) #target-pad:has(#direction-pad:not([hidden])) { padding-block: 0.25rem 0.75rem; }
