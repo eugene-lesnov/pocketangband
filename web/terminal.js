@@ -170,6 +170,8 @@ const selectTarget = document.querySelector("#select-target");
 const rangeInspect = document.querySelector("#range-inspect");
 const lookInspect = document.querySelector("#look-inspect");
 const targetControls = document.querySelector("#target-controls");
+const targetInfo = document.querySelector("#target-info");
+const targetNavigation = document.querySelector("#target-navigation");
 const targetTitle = document.querySelector("#target-title");
 const targetPrepared = document.querySelector("#target-prepared");
 const targetDescription = document.querySelector("#target-description");
@@ -1463,7 +1465,7 @@ function updateControls() {
     const showKeyboard = keyboardOpen && canOpenKeyboard && !exploring;
     const stopVisible = running || !stopAction.hidden;
     const padTargeting = usesDpad() && isTargeting() && !isLooking() && !showKeyboard && !openPanel && !stopVisible;
-    const swipeTargeting = !usesDpad() && (isTargeting() || mode === "direction" || mode === "locate" || !!mapDirectionAction) &&
+    const swipeTargeting = !usesDpad() && (isTargeting() || isDirectionPrompt() || !!mapDirectionAction) &&
         !openPanel && !stopVisible;
 
     characterName.hidden = !context.character?.name;
@@ -1794,6 +1796,9 @@ function updateDpadTargetControls(disabled, active) {
 function updateSwipeTargetControls(disabled, active) {
     setActions(targetControls, active, disabled);
     main.classList.toggle("targeting-controls", active);
+    if (active && main.classList.contains("in-world")) {
+        if (targetInfo.parentElement !== mainView) mainView.append(targetInfo);
+    } else if (targetInfo.parentElement !== targetControls) targetControls.prepend(targetInfo);
     const padParent = active ? targetPad : padActions.parentElement;
     if (directionPad.parentElement !== padParent) {
         if (active) targetPad.append(directionPad);
@@ -1804,34 +1809,43 @@ function updateSwipeTargetControls(disabled, active) {
         const before = active ? (targetFooter.parentElement === keyboardParent ? targetFooter : null) : targetControls;
         keyboardParent.insertBefore(keyboard, before);
     }
-    lookCenter.hidden = !active || !isLooking();
-    lookCenter.disabled = disabled;
     if (!active) {
         for (const button of directionButtons) button.removeAttribute("aria-pressed");
         return;
     }
     const looking = isLooking();
     const locating = mode === "locate";
+    const runDirection = mode === "run-direction";
     const directional = mode === "direction" || !!mapDirectionAction;
-    const cycling = !looking && !locating && !directional && !choosingDirection && !!context.targetCount;
+    const cycling = isTargeting() && !looking && !choosingDirection && !!context.targetCount;
+    targetNavigation.hidden = !looking && !cycling;
+    lookCenter.hidden = !looking;
+    lookCenter.disabled = disabled;
     previousTarget.hidden = nextTarget.hidden = !cycling;
-    previousTarget.disabled = nextTarget.disabled = !context.targetCount;
+    previousTarget.disabled = nextTarget.disabled = disabled || !cycling;
     previousTarget.setAttribute("aria-label", mode === "target" && !context.attack ? "Previous place" : "Previous target");
     nextTarget.setAttribute("aria-label", mode === "target" && !context.attack ? "Next place" : "Next target");
-    targetTitle.textContent = looking ? "Look" : locating ? "Locate" :
+    targetTitle.textContent = looking ? "Look" : locating ? "Locate" : runDirection ? "Run" :
         mode === "target" && !context.attack ? "Target" : targetActionLabel();
     const prepared = context.prepared;
     targetPrepared.textContent = prepared?.name || "";
     targetPrepared.hidden = !prepared;
-    const directionHint = (directional && context.worldView || mode === "aim" && !context.current) && !keyboardOpen;
-    targetDescription.textContent = directionHint ? "Swipe to choose a direction." :
-        choosingDirection || directional ? "" :
-        mode === "aim" ? context.targetDescription || "" :
-        terminalLine(0).replace(/\s*\[[^\]]*\]\s*$/, "").trim();
-    targetDescription.parentElement.hidden = !cycling && !targetDescription.textContent;
+    if (runDirection) {
+        targetDescription.textContent = "Choose a direction.";
+    } else if (directional) {
+        const direction = mapDirections[selectedDirection];
+        targetDescription.textContent = direction ? [direction.arrow, direction.name].filter(Boolean).join(" ") :
+            context.worldView ? "Swipe to act or tap a direction." : "Choose a direction.";
+    } else if (mode === "aim") {
+        targetDescription.textContent = !context.current && !keyboardOpen ?
+            "Swipe to choose a direction." : context.targetDescription || "";
+    } else {
+        targetDescription.textContent = terminalLine(0).replace(/\s*\[[^\]]*\]\s*$/, "").trim();
+    }
+    targetDescription.hidden = !targetDescription.textContent;
     targetInspect.hidden = !["aim", "target"].includes(mode) || !context.canInspect || choosingDirection;
     cancelTarget.firstChild.textContent = looking || locating ? "Back" : "Cancel";
-    confirmTarget.hidden = looking || locating;
+    confirmTarget.hidden = looking || locating || runDirection;
     confirmTarget.firstChild.textContent = targetActionLabel();
     setKeyHint(confirmTarget, choosingDirection || directional ?
         selectedDirection === undefined ? null : String(selectedDirection) : mode === "aim" ? context.current ? "5" : null : "t");
@@ -1867,11 +1881,15 @@ function updateKeyboardControls(disabled, canOpenKeyboard, showKeyboard, stopVis
 }
 
 function updateAimKeyboard() {
-    const compact = shortScreen.matches && !targetControls.hidden && !keyboard.hidden &&
-        isTargeting() && !isLooking() && main.classList.contains("in-world");
-    main.classList.toggle("compact-aim", compact);
-    const parent = compact ? keyboard.lastElementChild : viewTitle.parentElement;
-    if (zoom.parentElement !== parent) parent.append(zoom, mapKeyboardToggle);
+    const onMap = targetInfo.parentElement === mainView;
+    const compactKeyboard = onMap && shortScreen.matches && !keyboard.hidden;
+    const inlineTools = onMap && targetNavigation.hidden;
+    main.classList.toggle("compact-aim", compactKeyboard || inlineTools);
+    const parent = compactKeyboard ? keyboard.lastElementChild : inlineTools ? targetInfo : viewTitle.parentElement;
+    if (zoom.parentElement !== parent) {
+        if (parent === viewTitle.parentElement) parent.append(zoom, mapKeyboardToggle);
+        else parent.append(mapKeyboardToggle, zoom);
+    }
 }
 
 function renderAppUpdate() {
@@ -2129,11 +2147,11 @@ function updatePrompt() {
     let text = cellDescription || context.prompt || (menu?.options ? undefined : menu?.prompt);
     if (dpad && mapDirectionAction) text = mapActionDirection.textContent;
     if (dpad && isTargeting()) text = dpadTargetPrompt();
-    if (mode === "run-direction" || (dpad && mode === "direction")) text = "Choose a direction.";
+    if (dpad && (mode === "run-direction" || mode === "direction")) text = "Choose a direction.";
     if (running || (mode === "run-direction" && request === undefined)) text = "";
     if (mode === "save-slots") text = menu?.rows.length ? "Choose a save or start a new game." : "";
     if (mode === "details" || isTextEntry(mode) || openPanel || isChoosing() ||
-        (!dpad && (isTargeting() || mode === "direction" || mode === "locate" || mapDirectionAction))) text = "";
+        (!dpad && (isTargeting() || isDirectionPrompt() || mapDirectionAction))) text = "";
     if (commandState && !picker.hidden) pickerHeading.textContent = commandState;
     inputPrompt.hidden = !hud.hidden || !text;
     if (inputPrompt.textContent !== (text || "")) inputPrompt.textContent = text || "";

@@ -102,7 +102,6 @@
                 <div id="map-swipe-ray" aria-hidden="true" hidden></div>
                 <span id="map-swipe-label"></span>
             </div>
-            <button id="look-center" type="button" aria-label="Center on player" hidden>Center</button>
             <button id="discovery-arrow" type="button" aria-label="Show Explore discovery" aria-controls="map-screen" hidden>
                 <span aria-hidden="true">
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
@@ -445,11 +444,26 @@
                 <button type="button" data-key="Escape">Cancel</button>
             </fieldset>
             <fieldset id="target-controls" aria-label="Targeting" disabled hidden>
-                <div id="target-heading"><span id="target-title"></span><span id="target-prepared"></span></div>
-                <div id="target-selection">
-                    <button id="previous-target" type="button" data-key="-" aria-label="Previous target">‹</button>
-                    <p id="target-description" role="status"></p>
-                    <button id="next-target" type="button" data-key="+" aria-label="Next target">›</button>
+                <div id="target-info">
+                    <div id="target-caption">
+                        <div id="target-heading"><span id="target-title"></span><span id="target-prepared"></span></div>
+                        <p id="target-description" role="status"></p>
+                    </div>
+                    <div id="target-navigation">
+                        <button id="look-center" type="button" aria-label="Center on player" hidden>
+                            <span>
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="7"/>
+                                    <path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>
+                                    <circle cx="12" cy="12" r="2" fill="currentColor"/>
+                                </svg>
+                                Center
+                            </span>
+                        </button>
+                        <button id="previous-target" type="button" data-key="-" aria-label="Previous target">‹</button>
+                        <button id="next-target" type="button" data-key="+" aria-label="Next target">›</button>
+                    </div>
                 </div>
                 <div id="target-pad"></div>
                 <div id="target-footer">
