@@ -2066,6 +2066,7 @@ main.inscribing #text-title { font-size: 1rem; }
 .menu-rows button[aria-current="true"] { border-color: var(--accent); background: var(--pressed); }
 .menu-rows:has(> .described-choice) { overflow: clip; }
 .described-choice {
+    position: relative;
     display: grid;
     flex: none;
     border-radius: 0.375rem;
@@ -2074,6 +2075,11 @@ main.inscribing #text-title { font-size: 1rem; }
     outline-offset: -1px;
 }
 .menu-rows .described-choice button { border-color: transparent; background: transparent; }
+.described-choice button:enabled::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
 .described-choice:has(:focus-visible) { outline-width: 2px; outline-offset: -2px; }
 .described-choice button:focus-visible { outline: none; }
 .described-choice p {
