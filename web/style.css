@@ -1621,11 +1621,14 @@ main.in-world.targeting-controls > .view {
 }
 .in-world.targeting-controls:not(.dpad-controls) > .view > .screen { border-radius: 0; }
 .in-world:not(.compact-aim) #target-info { display: contents; }
-.in-world.targeting-controls:not(.compact-aim) > .view:has(#target-navigation:not([hidden])) {
-    grid-template-columns: 15fr 15fr 40fr 30fr;
+.in-world.targeting-controls:not(.compact-aim) > .view:has(#look-center:not([hidden])) {
+    grid-template-columns: 15fr 15fr [target-nav] 40fr [zoom] 30fr;
 }
-.in-world.targeting-controls:not(.compact-aim) > .view:has(#target-navigation:not([hidden])) #zoom { grid-column: 4; }
-.in-world #target-navigation { grid-area: map-tools / 3; }
+.in-world.targeting-controls:not(.compact-aim) > .view:has(#previous-target:not([hidden])) {
+    grid-template-columns: 15fr 15fr [zoom] 30fr [target-nav] 40fr;
+}
+.in-world.targeting-controls:not(.compact-aim) > .view:has(#target-navigation:not([hidden])) #zoom { grid-column: zoom; }
+.in-world #target-navigation { grid-area: map-tools / target-nav; }
 .in-world:not(.compact-aim) #target-caption, .compact-aim #target-info {
     grid-area: details;
     align-content: center;
