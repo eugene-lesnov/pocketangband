@@ -957,6 +957,12 @@ void web_set_menu(const struct menu *menu, int cursor, const char *prompt)
         menu->web_layout != WEB_MENU_PAGE, menu->web_layout == WEB_MENU_LIST);
 }
 
+char web_menu_key(const struct menu *menu, int row)
+{
+    if (!menu->selections || (menu->flags & (MN_NO_TAGS | MN_REL_TAGS | MN_PVT_TAGS))) return 0;
+    return (size_t)row < strlen(menu->selections) ? menu->selections[row] : 0;
+}
+
 EM_JS(void, web_begin_search, (void), {
     Module['knowledgeSearch'] = { rows: [] };
 });
@@ -1335,9 +1341,10 @@ EM_JS(bool, web_has_mouse, (void), {
     return !!Module['mouseAvailable'];
 });
 
-void web_add_option_toggle(int row, const char *label, const char *detail, bool checked, bool enabled)
+void web_add_option_toggle(const struct menu *menu, int row, const char *label, const char *detail,
+        bool checked, bool enabled)
 {
-    web_add_menu_row(row, label, detail, checked ? "On" : "Off", 0, enabled);
+    web_add_menu_row(row, label, detail, checked ? "On" : "Off", enabled ? web_menu_key(menu, row) : 0, enabled);
     EM_ASM({
         Module['inputMenu'].rows.at(-1).checked = !!$0;
     }, checked);
