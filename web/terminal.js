@@ -1449,6 +1449,7 @@ function showPanel(panel, trigger, effects = false) {
     updateView();
     updateControls();
     if (panel === "character") focusCharacter(effects);
+    else if (panel === "commands" && !world?.quickActions?.commanding) pickerHeading.focus({ preventScroll: true });
     else if (panel) actionsScreen.querySelector("button:enabled")?.focus({ preventScroll: true });
     if (returning) actionsScreen.scrollTop = returning.scroll;
 }
@@ -3979,6 +3980,7 @@ function renderActionsPanel() {
     if (openPanel === "commands" && world?.quickActions?.commanding) {
         actionsScreen.replaceChildren(...monsterCommandsList.map(([key, label]) => {
             const button = makeInput("quick-action", keyCode(key), label);
+            button.dataset.key = key;
             addMenuShortcut(button, key);
             return button;
         }));
@@ -4025,6 +4027,20 @@ function renderActionsPanel() {
         }
         actionsScreen.replaceChildren(...grouped);
     } else actionsScreen.replaceChildren(...rows);
+}
+
+function activatePanelShortcut(event) {
+    if (event.key === "Tab" || (event.key === "Enter" && event.target !== pickerHeading)) return;
+    let shortcut = event.key;
+    if (event.ctrlKey || event.metaKey) {
+        if (event.shiftKey || (event.metaKey && shortcut.toLowerCase() !== "s")) return;
+        shortcut = `Ctrl+${shortcut.toUpperCase()}`;
+    }
+    const buttons = actionsScreen.querySelectorAll("button[data-key]:enabled");
+    const button = [...buttons].find(({ dataset: { key } }) => (keyNames.get(key) ?? key) === shortcut);
+    if (!button?.getClientRects().length) return;
+    event.preventDefault();
+    if (!event.repeat) button.click();
 }
 
 async function chooseTiles(input, button) {
@@ -5368,6 +5384,10 @@ document.addEventListener("keydown", (event) => {
     if (listSelection && request !== undefined && event.key === "r" && !event.ctrlKey && !event.metaKey) {
         event.preventDefault();
         if (!event.repeat && !closeInputPanel(false)) openListDetails(listSelection);
+        return;
+    }
+    if (openPanel === "menu" || openPanel === "commands") {
+        activatePanelShortcut(event);
         return;
     }
     if (openPanel || listSelection?.reading) return;
