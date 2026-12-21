@@ -232,7 +232,7 @@ index 83bb47b..d4ce519 100644
  	int light;
  	int16_t mon;
 diff --git a/src/cmd-cave.c b/src/cmd-cave.c
-index 918fc80..48fdf47 100644
+index 918fc80..92988bb 100644
 --- a/src/cmd-cave.c
 +++ b/src/cmd-cave.c
 @@ -1068,6 +1068,12 @@ void move_player(int dir, bool disarm)
@@ -277,7 +277,7 @@ index 918fc80..48fdf47 100644
  			disturb(player);
  			/* No move made so no energy spent. */
  			player->upkeep->energy_use = 0;
-@@ -1492,54 +1513,150 @@ void do_cmd_navigate_up(struct command *cmd)
+@@ -1492,54 +1513,154 @@ void do_cmd_navigate_up(struct command *cmd)
  	msg("No known path to upstairs.");
  }
  
@@ -334,6 +334,7 @@ index 918fc80..48fdf47 100644
 +		assert(!upkeep->steps);
 +		clear_explore_marks(player);
 +		upkeep->exploring = true;
++		upkeep->explore_last_dir = DIR_NONE;
 +		event_signal(EVENT_CHECK_INTERRUPT);
 +		if (!upkeep->exploring)
 +			return;
@@ -444,8 +445,11 @@ index 918fc80..48fdf47 100644
 +	next = loc_sum(player->grid, ddgrid[dir]);
 +	upkeep->energy_use = energy_per_move(player);
 +	move_player(dir, false);
-+	if (upkeep->steps && upkeep->step_count > 0 && loc_eq(player->grid, next))
-+		--upkeep->step_count;
++	if (loc_eq(player->grid, next)) {
++		upkeep->explore_last_dir = dir;
++		if (upkeep->steps && upkeep->step_count > 0)
++			--upkeep->step_count;
++	}
 +	if (upkeep->running)
 +		continue_exploring();
 +	else if (upkeep->exploring)
@@ -453,7 +457,7 @@ index 918fc80..48fdf47 100644
  }
  
  
-@@ -1633,8 +1750,6 @@ void do_cmd_rest(struct command *cmd)
+@@ -1633,8 +1754,6 @@ void do_cmd_rest(struct command *cmd)
  
  	/* Do some upkeep on the first turn of rest */
  	if (!player_is_resting(player)) {
@@ -462,7 +466,7 @@ index 918fc80..48fdf47 100644
  		/* If a number of turns was entered, remember it */
  		if (n > 1)
  			player_set_resting_repeat_count(player, n);
-@@ -1643,17 +1758,9 @@ void do_cmd_rest(struct command *cmd)
+@@ -1643,17 +1762,9 @@ void do_cmd_rest(struct command *cmd)
  			n = player_get_resting_repeat_count(player);
  	}
  
@@ -777,7 +781,7 @@ index f87027f..7f57080 100644
  
  /**
 diff --git a/src/player-path.c b/src/player-path.c
-index b679e4c..fa6f5c2 100644
+index b679e4c..eed3e95 100644
 --- a/src/player-path.c
 +++ b/src/player-path.c
 @@ -73,6 +73,7 @@ struct pfdistances_patched {
@@ -788,7 +792,7 @@ index b679e4c..fa6f5c2 100644
  
  /**
   * Determine whether a grid is OK for the pathfinder to check
-@@ -117,6 +118,89 @@ static bool is_valid_pf(struct player *p, struct loc grid, bool only_known,
+@@ -117,6 +118,110 @@ static bool is_valid_pf(struct player *p, struct loc grid, bool only_known,
  	return false;
  }
  
@@ -868,17 +872,38 @@ index b679e4c..fa6f5c2 100644
 +	return mask;
 +}
 +
-+static bool explore_frontier(struct chunk *c, struct loc grid)
++static uint8_t explore_frontier(struct chunk *c, struct loc grid)
 +{
 +	uint8_t unknown = unknown_neighbors(c, grid);
 +
-+	return unknown && unknown != square(c, grid)->explore_neighbors;
++	return unknown == square(c, grid)->explore_neighbors ? 0 : unknown;
++}
++
++static int explore_priority(struct player *p, struct loc grid)
++{
++	uint8_t unknown = explore_frontier(p->cave, grid);
++	int last = p->upkeep->explore_last_dir;
++	int dir, priority;
++
++	if (!unknown)
++		return 0;
++	priority = 2 * flag_count(&unknown, 1);
++	if (square_ispassable(p->cave, grid))
++		++priority;
++	if (last != DIR_NONE) {
++		dir = pathfind_direction_to(p->grid, grid);
++		if (dir == last)
++			++priority;
++		else if (dir == 10 - last)
++			--priority;
++	}
++	return priority;
 +}
 +
  /**
   * Help compute_unlocked_penalty(), compute_locked_penalty(), and
   * compute_rubble_penalty():  convert a penalty in standard turns to one in
-@@ -285,32 +369,15 @@ static int compute_rubble_penalty(struct player *p)
+@@ -285,32 +390,15 @@ static int compute_rubble_penalty(struct player *p)
  	return convert_turn_penalty(penalty, p);
  }
  
@@ -911,11 +936,11 @@ index b679e4c..fa6f5c2 100644
  	struct queue *pending;
  	int unlocked_penalty, locked_penalty, rubble_penalty;
 +	const int bonus = seek_pickups ? EXPLORE_PICKUP_BONUS * PF_SCL : 0;
-+	int best_score = INT_MAX;
++	int best_score = INT_MAX, best_priority = 0;
  
  	if (!p->cave || !square_in_bounds_fully(p->cave, start)) {
  		return NULL;
-@@ -342,8 +409,9 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -342,8 +430,9 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  	for (grid.y = 1; grid.y < result->height - 1; ++grid.y) {
  		result->rows[grid.y][0] = -1;
  		for (grid.x = 1; grid.x < result->width - 1; ++grid.x) {
@@ -927,7 +952,7 @@ index b679e4c..fa6f5c2 100644
  		}
  		result->rows[grid.y][result->width - 1] = -1;
  	}
-@@ -378,6 +446,20 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -378,6 +467,26 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  
  		i_to_grid(q_pop_int(pending), result->width, &grid);
  		cur_distance = result->rows[grid.y][grid.x];
@@ -936,19 +961,25 @@ index b679e4c..fa6f5c2 100644
 +					explore_pickup_at(p, grid)) {
 +				*explore_dest = grid;
 +				best_score = cur_distance;
++				best_priority = INT_MAX;
++			}
++			if (cur_distance > 0 && cur_distance <= best_score - bonus) {
++				int priority = explore_priority(p, grid);
++
++				if (priority && (cur_distance < best_score - bonus ||
++						priority > best_priority)) {
++					*explore_dest = grid;
++					best_score = cur_distance + bonus;
++					best_priority = priority;
++				}
 +			}
 +			if (cur_distance >= best_score)
 +				continue;
-+			if (cur_distance > 0 && cur_distance < best_score - bonus &&
-+					explore_frontier(p->cave, grid)) {
-+				*explore_dest = grid;
-+				best_score = cur_distance + bonus;
-+			}
 +		}
  		/*
  		 * Move one grid, i.e. PF_SCL, to get to the next grid.  If
  		 * that exceeds the maximum distance possible, have no
-@@ -400,6 +482,11 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -400,6 +509,11 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  			if (result->rows[next.y][next.x] <= cur_distance) {
  				continue;
  			}
@@ -960,7 +991,7 @@ index b679e4c..fa6f5c2 100644
  			/*
  			 * Add next as a feasible point; penalize some terrain
  			 * if it is known and hard to traverse.
-@@ -467,6 +554,31 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -467,6 +581,31 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  	return result;
  }
  
@@ -992,7 +1023,7 @@ index b679e4c..fa6f5c2 100644
  /**
   * Return the expected number of movement turns to reach the given grid.
   *
-@@ -1043,6 +1155,162 @@ int path_nearest_unknown(struct player *p, struct loc start,
+@@ -1043,6 +1182,169 @@ int path_nearest_unknown(struct player *p, struct loc start,
  	}
  }
  
@@ -1090,7 +1121,7 @@ index b679e4c..fa6f5c2 100644
 +	struct player_upkeep *upkeep = p->upkeep;
 +	struct chunk *c = p->cave;
 +	struct pfdistances *distances;
-+	int nearest_pickup, i;
++	int nearest_pickup, i, best_dir = 0, best_priority = 0;
 +
 +	c->squares[p->grid.y][p->grid.x].explore_neighbors =
 +		unknown_neighbors(c, p->grid);
@@ -1109,15 +1140,22 @@ index b679e4c..fa6f5c2 100644
 +	upkeep->step_count = 0;
 +	nearest_pickup = explore_nearest_pickup_distance(p);
 +
-+	for (i = 0; i < 8; ++i) {
-+		struct loc grid = loc_sum(p->grid, ddgrid_ddd[i]);
++	if (nearest_pickup > 1 + EXPLORE_PICKUP_BONUS) {
++		for (i = 0; i < 8; ++i) {
++			struct loc grid = loc_sum(p->grid, ddgrid_ddd[i]);
++			int priority;
 +
-+		if (square_in_bounds_fully(c, grid) && square_ispassable(c, grid)
-+				&& explore_can_enter(p, grid, true) && explore_frontier(c, grid)) {
-+			if (nearest_pickup <= 1 + EXPLORE_PICKUP_BONUS)
-+				break;
-+			return ddd[i];
++			if (!square_in_bounds_fully(c, grid) || !square_ispassable(c, grid) ||
++					!explore_can_enter(p, grid, true))
++				continue;
++			priority = explore_priority(p, grid);
++			if (priority > best_priority) {
++				best_priority = priority;
++				best_dir = ddd[i];
++			}
 +		}
++		if (best_dir)
++			return best_dir;
 +	}
 +
 +	upkeep->path_dest = loc(-1, -1);
@@ -1416,16 +1454,17 @@ index 26e86e0..c490edb 100644
  		p->upkeep = NULL;
  	}
 diff --git a/src/player.h b/src/player.h
-index 36a6151..c2baa0f 100644
+index 36a6151..b58fc72 100644
 --- a/src/player.h
 +++ b/src/player.h
-@@ -481,6 +481,16 @@ struct player_upkeep {
+@@ -481,6 +481,17 @@ struct player_upkeep {
  
  	int running;			/* Running counter */
  	bool running_firststep;		/* Is this our first step running or following a precomputed path? */
 +	bool exploring;
 +	bool explore_short_delay;
 +	bool explore_discovery;
++	int explore_last_dir;
 +	int explore_monster_count;
 +	int explore_find_count;
 +	int explore_find_capacity;
