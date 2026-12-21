@@ -5,8 +5,8 @@ project_dir=$(cd -- "$(dirname -- "$0")" && pwd)
 output_dir=${2:-"$project_dir/dist"}
 [[ $output_dir = /* ]] || output_dir="$PWD/$output_dir"
 source "$project_dir/engine/versions.sh"
-angband_web_patch_date=2026-12-21
-angband_explore_patch_date=2026-12-01
+angband_web_patch_date=2026-12-22
+angband_explore_patch_date=2026-12-22
 
 pocketangband_version=${3:-dev}
 if [[ -z ${3:-} && -f "$project_dir/VERSION" ]]; then

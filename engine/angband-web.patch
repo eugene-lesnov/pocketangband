@@ -3519,9 +3519,7 @@ index d6e8db2..d8ae5a7 100644
  		return;
  	}
  
-@@ -1599,13 +1630,13 @@ void do_cmd_explore(struct command *cmd)
- 	else if (player->timed[TMD_BLIND] || no_light(player))
- 		reason = "You cannot see!";
+@@ -1605,11 +1636,11 @@ void do_cmd_explore(struct command *cmd)
  	if (reason) {
 -		disturb(player);
 +		disturb_with_message(player, DISTURB_BEFORE_MESSAGE);
