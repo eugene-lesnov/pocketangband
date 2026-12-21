@@ -344,8 +344,8 @@
                 <p id="command-prompt" hidden></p>
                 <span id="journal" hidden>
                     <span class="journal-preview">
-                        <span id="earlier-messages" hidden></span>
-                        <span id="latest-message"></span>
+                        <span id="earlier-messages" class="earlier-messages" hidden></span>
+                        <span id="latest-message" class="latest-message"></span>
                     </span>
                 </span>
                 <button id="message-recall" type="button" aria-label="Message recall" title="Message recall"
@@ -360,7 +360,14 @@
             </div>
             <p id="save-status" class="status" role="status" hidden></p>
             <div id="message-pause" hidden>
-                <p id="paused-message" role="status"></p>
+                <button id="paused-recall" type="button" aria-label="Message recall" title="Message recall"
+                    aria-describedby="paused-message" aria-haspopup="dialog" aria-controls="message-dialog" hidden>
+                    <span id="paused-message" class="journal-preview" role="status">
+                        <span class="earlier-messages" hidden></span>
+                        <span class="latest-message"></span>
+                    </span>
+                </button>
+                <p id="paused-text" role="status" hidden></p>
                 <button id="continue-message" class="confirm-action" type="button" aria-describedby="paused-message">Continue</button>
             </div>
         </section>

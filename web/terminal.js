@@ -95,11 +95,11 @@ const knowledgeLimits = new Map();
 const messageSearchToggle = document.querySelector("#message-search-toggle");
 const messageSearch = document.querySelector("#message-search");
 const messageSearchStatus = document.querySelector("#message-search-status");
-const earlierMessages = document.querySelector("#earlier-messages");
-const latestMessage = document.querySelector("#latest-message");
 const messagePause = document.querySelector("#message-pause");
-const pausedMessage = document.querySelector("#paused-message");
+const pausedRecall = document.querySelector("#paused-recall");
+const pausedText = document.querySelector("#paused-text");
 const continueMessage = document.querySelector("#continue-message");
+let pausedEntries;
 let pausedControls = [];
 const directionPad = document.querySelector("#direction-pad");
 const directionButtons = [...directionPad.querySelectorAll("button")];
@@ -2089,18 +2089,20 @@ function showMessagePause(data) {
     if (menu?.store && data.menu?.id === menu.id) {
         renderStoreSummary(activeList.summary, data.menu);
     }
-    if (data.context.pausedMessages?.length) {
-        pausedMessage.replaceChildren(...data.context.pausedMessages.map(journalEntry));
-        if (!usesDpad() && data.playing) lastJournal = { entries: data.context.pausedMessages };
-    } else {
-        pausedMessage.textContent = terminalLine(0).replace(/\s*-more-\s*$/, "");
-    }
     if (data.world) refreshWorldDuringCommand(data.world);
+    pausedEntries = data.context.pausedMessages;
+    pausedRecall.hidden = !pausedEntries?.length;
+    pausedText.hidden = !pausedRecall.hidden;
+    continueMessage.setAttribute("aria-describedby", pausedRecall.hidden ? "paused-text" : "paused-message");
     messagePause.hidden = false;
     updateSwipeActions();
-    const lastRow = pausedMessage.lastElementChild;
-    pausedMessage.scrollTop = lastRow ? pausedMessage.scrollTop +
-        lastRow.getBoundingClientRect().top - pausedMessage.getBoundingClientRect().top : 0;
+    if (pausedRecall.hidden) {
+        pausedText.textContent = terminalLine(0).replace(/\s*-more-\s*$/, "");
+        pausedText.scrollTop = 0;
+    } else {
+        if (!usesDpad() && data.playing) lastJournal = { entries: pausedEntries };
+        renderPausedJournal();
+    }
     if (!pausedControls.length) {
         pausedControls = [...mainView.children, hud, ...(swipeActions.hidden ? [controls] : controls.children)]
             .filter(element => element !== messagePause && element !== swipeActions)
@@ -2115,6 +2117,7 @@ function showMessagePause(data) {
 function closeMessagePause() {
     if (messagePause.hidden) return;
     messagePause.hidden = true;
+    pausedEntries = undefined;
     for (const [element, inert] of pausedControls) element.inert = inert;
     pausedControls = [];
     updateSwipeActions();
@@ -2209,28 +2212,38 @@ function journalEntry({ text, count, color, notice, warning, summary, secondary 
     return row;
 }
 
-function showEarlierMessages(count) {
-    earlierMessages.hidden = !count;
-    earlierMessages.textContent = count ? `↑ ${count}` : "";
-    earlierMessages.setAttribute("aria-label", count ? `${count} earlier ${count === 1 ? "message" : "messages"}` : "");
-}
-
 function renderJournal() {
     const reason = journalExploreStop?.message;
     let entries = journalEntries ?? [];
     if (journalExploreStop && !reason) entries = [...entries, { text: "Explore stopped.", count: 1 }];
     else if (reason && !entries.includes(reason)) entries = [reason, ...entries];
+    renderJournalPreview(journal, entries, { reason, prompt: journalPrompt, history: journalHistory });
+}
+
+function renderPausedJournal() {
+    if (pausedEntries?.length) renderJournalPreview(pausedRecall, pausedEntries);
+}
+
+function renderJournalPreview(panel, entries, { reason, prompt = "", history = false } = {}) {
+    const earlierMessages = panel.querySelector(".earlier-messages");
+    const latestMessage = panel.querySelector(".latest-message");
+    function showEarlierMessages(count) {
+        earlierMessages.hidden = !count;
+        earlierMessages.textContent = count ? `↑ ${count}` : "";
+        earlierMessages.setAttribute("aria-label", count ? `${count} earlier ${count === 1 ? "message" : "messages"}` : "");
+    }
+
     const warning = entries.findLast(entry => entry.warning);
-    const notice = !journalHistory && main.classList.contains("in-world") && Boolean(warning || reason || entries.at(-1)?.notice);
-    journal.classList.toggle("notice", notice);
+    const notice = !history && main.classList.contains("in-world") && Boolean(warning || reason || entries.at(-1)?.notice);
+    panel.classList.toggle("notice", notice);
     latestMessage.classList.remove("paired-preview");
-    if (journalPrompt || !entries.length) {
+    if (prompt || !entries.length) {
         showEarlierMessages(0);
-        if (latestMessage.childElementCount || latestMessage.textContent !== journalPrompt)
-            latestMessage.textContent = journalPrompt;
+        if (latestMessage.childElementCount || latestMessage.textContent !== prompt)
+            latestMessage.textContent = prompt;
         return;
     }
-    const lines = Number(getComputedStyle(journal).getPropertyValue("--journal-lines"));
+    const lines = Number(getComputedStyle(panel).getPropertyValue("--journal-lines"));
     let hidden = Math.max(0, entries.length - (notice && !reason && !warning ? 1 : lines));
     const preview = entries.slice(hidden);
     let pinned = warning || reason || (!notice && (entries.findLast(entry => entry.recovery) ||
@@ -2240,7 +2253,7 @@ function renderJournal() {
         else preview[0] = pinned;
     }
     latestMessage.replaceChildren(...preview.map(entry => journalEntry({ ...entry,
-        color: journalHistory ? undefined : entry.color,
+        color: history ? undefined : entry.color,
         notice: entry === reason || entry.notice, summary: isMessageSummary(entry),
         secondary: entry !== pinned && !(entry.notice || entry.warning || entry.attack ||
             entry.recovery || entry.incomingHit || isMessageSummary(entry)) })));
@@ -2276,6 +2289,7 @@ function updateJournal(prompt) {
 }
 
 new ResizeObserver(renderJournal).observe(journal);
+new ResizeObserver(renderPausedJournal).observe(pausedRecall);
 
 function updateView(state = world, region = views.target.crop, returningToTarget = false) {
     const previous = activeView;
@@ -4883,6 +4897,9 @@ function openMessageRecall(inputRequest, postmortem = false) {
 }
 
 messageRecall.addEventListener("click", () => openMessageRecall());
+pausedRecall.addEventListener("click", () => {
+    if (!continueMessage.disabled) openMessageRecall();
+});
 infoMessages.addEventListener("click", () => {
     closeInputPanel(false);
     openMessageRecall();
@@ -5318,6 +5335,7 @@ document.addEventListener("keydown", (event) => {
         return;
     }
     if (!messagePause.hidden) {
+        if (event.target === pausedRecall && (event.key === "Enter" || event.key === " ")) return;
         if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
         const code = keyCode(event.key);
         if (code && event.key !== "Tab") {

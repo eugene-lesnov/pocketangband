@@ -1090,7 +1090,7 @@ main:not(.dpad-controls) #map { pointer-events: none; }
 #discovery-arrow:focus-visible span { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 #message-row { grid-area: journal; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
-#message-recall {
+#message-recall, #paused-recall {
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     width: 100%;
@@ -1125,8 +1125,8 @@ main:not(.dpad-controls, .in-world) #message-recall { grid-area: 1 / 2; margin: 
     align-items: start;
     gap: 0.5rem;
 }
-#earlier-messages { flex: none; color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums; }
-#latest-message {
+.earlier-messages { flex: none; color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.latest-message {
     flex: 1;
     min-width: 0;
     max-height: var(--journal-text-height);
@@ -1136,13 +1136,13 @@ main:not(.dpad-controls, .in-world) #message-recall { grid-area: 1 / 2; margin: 
 }
 .journal-entry { display: flex; align-items: start; }
 .journal-text { flex: 1; min-width: 0; }
-#latest-message .journal-text {
+.latest-message .journal-text {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: var(--journal-lines);
     overflow: hidden;
 }
-#latest-message.paired-preview .journal-text { -webkit-line-clamp: 1; }
+.latest-message.paired-preview .journal-text { -webkit-line-clamp: 1; }
 .journal-repeat { flex: none; margin-inline-start: 0.5rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .shop-view {
     --journal-track: var(--journal-height);
@@ -1161,7 +1161,7 @@ main:not(.dpad-controls) .shop-view {
 }
 .shop-view #journal { height: auto; margin: 0; padding: 0.25rem 0.625rem; }
 .shop-view #message-pause { padding-inline: 0.625rem; }
-.shop-view #paused-message { max-height: var(--journal-text-height); overscroll-behavior: contain; }
+.shop-view #paused-text { max-height: var(--journal-text-height); overscroll-behavior: contain; }
 
 .in-world #journal {
     height: var(--journal-height);
@@ -1218,12 +1218,17 @@ main:not(.in-world) :is(.view:has(#journal:not([hidden])), .shop-view) #message-
     position: static;
 }
 .view:has(#message-pause:not([hidden])) #message-row { display: none; }
-#paused-message {
+#paused-recall, #paused-text {
+    font: var(--journal-font-size)/1.25 system-ui, sans-serif;
+}
+#paused-recall { height: 100%; align-items: center; }
+#paused-recall:active { background: var(--pressed); }
+#paused-recall .warning .journal-text { -webkit-line-clamp: var(--journal-lines); font-weight: 600; }
+#paused-text {
     max-height: 100%;
     overflow: auto;
     overflow-wrap: anywhere;
     color: var(--accent);
-    font: var(--journal-font-size)/1.25 system-ui, sans-serif;
 }
 #continue-message {
     min-height: 36px;
