@@ -1995,6 +1995,7 @@ static int map_action_key(int action)
     if (action == MAP_NAVIGATE_UP) return '<';
     if (action == MAP_NAVIGATE_DOWN) return '>';
     if (action == MAP_REST) return 'R';
+    if (action == MAP_DETAILS) return '/';
     cmd_code command = map_action_commands[action];
     int keymap = OPT(player, rogue_like_commands) ? KEYMAP_MODE_ROGUE : KEYMAP_MODE_ORIG;
     return command != CMD_NULL ? cmd_lookup_key(command, keymap) : 0;

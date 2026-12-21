@@ -5368,12 +5368,15 @@ document.addEventListener("keydown", (event) => {
     }
     if ((event.key === "Enter" || event.key === " ") &&
         event.target instanceof Element && event.target.closest("button, a, summary")) return;
-    if (!mapCellActions.hidden && context.mapCell.here && !mapDirectionAction && ["<", ">"].includes(event.key)) {
-        event.preventDefault();
+    const stairKey = context.mapCell?.here && ["<", ">"].includes(event.key);
+    if (!mapCellActions.hidden && !mapDirectionAction && (stairKey || event.key === "/")) {
         const key = keyCode(event.key);
         const action = context.mapCell.actions.find(action => inMapActionMenu(action) && action.key === key);
-        if (action && !event.repeat) sendMapAction(action);
-        return;
+        if (action || stairKey) {
+            event.preventDefault();
+            if (action && !event.repeat) sendMapAction(action);
+            return;
+        }
     }
     const navigationMenu = !mapLists.hidden ? mapLists :
         !mapCellActions.hidden && context.mapCell?.here && !mapDirectionAction ? mapCellActions : undefined;
