@@ -530,9 +530,22 @@ bool web_read_text(char *buf, size_t size)
     return web_read_text_fields(buf, size, NULL, 0) == 1;
 }
 
-EM_JS(void, web_set_direction_center, (bool available), {
-    Module['inputContext'] = { center: !!available };
-});
+static const char *direction_center_label(cmd_code command)
+{
+    if (command == CMD_OPEN && chest_check(player, player->grid, CHEST_OPENABLE))
+        return "Open here";
+    if (command == CMD_DISARM && chest_check(player, player->grid, CHEST_TRAPPED))
+        return "Disarm here";
+    return NULL;
+}
+
+void web_set_direction_center(bool available)
+{
+    const char *label = available ? direction_center_label(direction_command) : NULL;
+    EM_ASM({
+        Module['inputContext'] = { centerLabel: $0 ? UTF8ToString($0) : undefined };
+    }, label);
+}
 
 EM_JS(bool, web_uses_dpad, (void), {
     return Module['usesDpad']();
@@ -2176,7 +2189,7 @@ EM_JS(void, enable_walk_to, (void), {
 });
 
 EM_JS(void, add_map_action, (int x, int y, int direction, int code, const char *label, int key,
-        const char *keySequence, const char *detail, bool stair_route), {
+        const char *keySequence, const char *detail, bool stair_route, const char *center_label), {
     const actions = Module['inputContext'].mapCell.actions;
     let action = actions.find((entry) => entry.code === code);
     if (!action) {
@@ -2187,6 +2200,7 @@ EM_JS(void, add_map_action, (int x, int y, int direction, int code, const char *
         actions.push(action);
     }
     if (direction) {
+        if (center_label) action.centerLabel = UTF8ToString(center_label);
         if (!action.targets) action.targets = [];
         action.targets.push({ x, y, direction });
     }
@@ -2201,8 +2215,9 @@ static void describe_map_actions(int x, int y, int direction, unsigned enabled)
         const char *key_sequence = code == MAP_INSPECT ? "I -" : NULL;
         const char *detail = (code == MAP_EQUIP_LIGHT || code == MAP_REFILL) && player_has(player, PF_UNLIGHT) ?
             "Unlight increases spell failure on lit squares." : NULL;
+        const char *center_label = direction == DIR_TARGET ? direction_center_label(map_action_commands[code]) : NULL;
         add_map_action(x, y, direction, code, map_action_labels[code], map_action_key(code),
-            key_sequence, detail, code == MAP_NAVIGATE_UP || code == MAP_NAVIGATE_DOWN);
+            key_sequence, detail, code == MAP_NAVIGATE_UP || code == MAP_NAVIGATE_DOWN, center_label);
     }
 }
 

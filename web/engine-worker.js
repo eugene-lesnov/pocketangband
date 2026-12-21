@@ -126,7 +126,7 @@ self.addEventListener("message", ({ data }) => {
         data.code = 2;
     } else if (["aim-cell", "target-cell", "map-cell", "map-action"].includes(data.type)) {
         if (!waiting || data.request !== waiting.request) return;
-        if (data.type === "aim-cell" && !["aim", "direction", "run-direction"].includes(waiting.mode)) return;
+        if (data.type === "aim-cell" && waiting.mode !== "aim") return;
         if (data.type === "target-cell" && waiting.mode !== "target") return;
         if (data.type === "map-cell" || data.type === "map-action") {
             if (waiting.mode !== "command" || !waiting.context.worldView) return;

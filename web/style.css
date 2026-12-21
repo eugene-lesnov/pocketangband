@@ -1625,7 +1625,6 @@ button kbd:not(.key-hint) {
 #target-pad { display: flex; justify-content: center; }
 main:not(.in-world) #target-pad:has(#direction-pad:not([hidden])) { padding-block: 0.25rem 0.75rem; }
 #target-pad .direction-pad:not(.run-direction) { grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(3, 48px); }
-#target-pad .direction-pad button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--pressed); }
 #target-controls > #keyboard { margin-block: 0.5rem; }
 #target-footer { display: flex; align-items: center; justify-content: space-between; gap: 0.375rem; padding-top: 0.5rem; border-top: 1px solid var(--border); }
 #target-footer > button { flex: 1; min-width: 0; padding-inline: 0.25rem; overflow-wrap: anywhere; }
