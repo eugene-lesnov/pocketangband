@@ -400,11 +400,6 @@ const screenTitles = new Map([
     ["name", "Character name"], ["text", "Text entry"],
     ["key", "Key input"],
 ]);
-const modesWithoutKeyboard = new Set([
-    "splash", "save-slots", "birth-stats", "birth-roll", "birth-review", "history",
-    "direction", "run-direction", "quantity", "option-number", "rest", "confirm", "overview", "details", "victory", "retire",
-    "character", "help", "locate",
-]);
 const keyNames = new Map([["Escape", "Esc"], ["CtrlT", "Ctrl+T"], ["Save", "Ctrl+S"], ["SaveAndQuit", "Ctrl+X"]]);
 const restLabels = new Map([["&", "As needed"], ["*", "HP and SP"], ["!", "HP or SP"]]);
 const mapDirections = [
@@ -1462,11 +1457,11 @@ function updateControls() {
     const liveCharacter = mode === "character" && playingGame;
     const editableName = liveCharacter && context.nameMaxBytes !== undefined;
     const editingName = !characterNameEditor.hidden;
-    const canOpenKeyboard = unavailableScreen.hidden && !isTextEntry(mode) && !modesWithoutKeyboard.has(mode) && !openPanel &&
-        !menu?.birth && !menu?.noKeyboard && !outcome && !resultChild && !context.postmortem;
+    const canOpenKeyboard = unavailableScreen.hidden && !openPanel && !context.postmortem &&
+        (mode === "command" || mode === "key" || isLooking() || (mode === "menu" && menu?.store && !menu.noKeyboard));
     const showKeyboard = keyboardOpen && canOpenKeyboard && !exploring;
     const stopVisible = running || !stopAction.hidden;
-    const padTargeting = usesDpad() && isTargeting() && !isLooking() && !showKeyboard && !openPanel && !stopVisible;
+    const padTargeting = usesDpad() && isTargeting() && !isLooking() && !openPanel && !stopVisible;
     const swipeTargeting = !usesDpad() && (isTargeting() || isDirectionPrompt() || !!mapDirectionAction) &&
         !openPanel && !stopVisible;
 
@@ -1839,7 +1834,7 @@ function updateSwipeTargetControls(disabled, active) {
         targetDescription.textContent = direction ? [direction.arrow, direction.name].filter(Boolean).join(" ") :
             context.worldView ? "Swipe to act or tap a direction." : "Choose a direction.";
     } else if (mode === "aim") {
-        targetDescription.textContent = !context.current && !keyboardOpen ?
+        targetDescription.textContent = !context.current ?
             "Swipe to choose a direction." : context.targetDescription || "";
     } else {
         targetDescription.textContent = terminalLine(0).replace(/\s*\[[^\]]*\]\s*$/, "").trim();
@@ -1871,11 +1866,9 @@ function updateKeyboardControls(disabled, canOpenKeyboard, showKeyboard, stopVis
     setActions(keyboard, showKeyboard && !stopVisible, disabled);
     updateAimKeyboard();
     setActions(keyboardUtilities, mode === "command" && showKeyboard && !stopVisible, disabled);
-    keyboardToggle.hidden = !canOpenKeyboard ||
-        (isLooking() && !showKeyboard) ||
-        (mode === "aim" && !showKeyboard && (context.worldView || views.target.crop));
-    mapKeyboardToggle.disabled = disabled || !canOpenKeyboard || stopVisible || (!usesDpad() && !!mapDirectionAction) ||
-        (mode !== "command" && !isTargeting() && (usesDpad() || !isDirectionPrompt()));
+    keyboardToggle.hidden = !canOpenKeyboard || mode !== "menu";
+    setActions(mapKeyboardToggle, !zoom.hidden && canOpenKeyboard && !stopVisible &&
+        (isLooking() || (mode === "command" && showKeyboard)), disabled);
     for (const toggle of [keyboardToggle, mapKeyboardToggle]) {
         toggle.setAttribute("aria-expanded", String(showKeyboard));
         toggle.setAttribute("aria-label", showKeyboard ? "Hide keyboard" : "Show keyboard");
@@ -2364,7 +2357,7 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     if (hud.hidden) monsterHealth.hidden = true;
     viewTitle.textContent = getViewTitle({ character, outcome });
     zoom.hidden = activeView.viewport.hidden;
-    for (const control of [openMenu, openMapLists, mapKeyboardToggle]) {
+    for (const control of [openMenu, openMapLists]) {
         control.hidden = zoom.hidden;
     }
     openMapLists.hidden ||= !usesDpad();
@@ -4006,9 +3999,16 @@ function renderActionsPanel() {
         tilesMenu.textContent = `Tiles: ${graphicsModes.get(currentGraphics).label}`;
         const commands = makeButton("Commands");
         commands.onclick = () => showPanel("commands", openMenu);
+        const keys = makeButton(keyboardOpen ? "Hide keyboard" : "Keyboard");
+        keys.setAttribute("aria-controls", keyboard.id);
+        keys.disabled = !!mapDirectionAction;
+        keys.onclick = () => {
+            showPanel();
+            toggleKeyboard();
+        };
         const controls = makeButton(`Controls: ${preferences.controlMode === "dpad" ? "D-pad" : "Swipe"}`);
         controls.onclick = () => showPanel("controls", openMenu);
-        rows.unshift(commands, controls, tilesMenu, themeMenu);
+        rows.unshift(commands, keys, controls, tilesMenu, themeMenu);
         if (!usesDpad()) rows.unshift(mapListActions);
         rows.unshift(mapInfoActions);
     }
@@ -4614,14 +4614,8 @@ function toggleKeyboard() {
     updateControls();
     if (usesDpad() || activeView !== views.map || isLooking()) centerPending = true;
     draw();
-    if (mode === "command") {
-        (keyboardOpen ? keyboard.querySelector("button") : mapKeyboardToggle)?.focus({ preventScroll: true });
-    } else if (isTargeting() && main.classList.contains("in-world") && !keyboardOpen) {
-        const fallback = usesDpad() ? heroActions : cancelTarget;
-        (mapKeyboardToggle.disabled ? fallback : mapKeyboardToggle).focus({ preventScroll: true });
-    } else if (mode === "target" || mode === "aim" || mode === "direction") {
-        (keyboardOpen ? keyboard.querySelector("button") : keyboardToggle)?.focus({ preventScroll: true });
-    }
+    const trigger = mode === "command" ? openMenu : isLooking() ? mapKeyboardToggle : keyboardToggle;
+    (keyboardOpen ? keyboard.querySelector("button") : trigger)?.focus({ preventScroll: true });
 }
 
 keyboardToggle.addEventListener("click", toggleKeyboard);
