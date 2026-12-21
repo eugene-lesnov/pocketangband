@@ -1,8 +1,8 @@
 diff --git a/docs/command.rst b/docs/command.rst
-index 52e13dc..c002782 100644
+index 52e13dc..4f60a2a 100644
 --- a/docs/command.rst
 +++ b/docs/command.rst
-@@ -157,16 +157,39 @@ Go down staircase (``>``)
+@@ -157,16 +157,40 @@ Go down staircase (``>``)
    :ref:`Pathfinding <pathfinding-player>` has more information about how the
    path is calculated and what happens when following the path.
  
@@ -36,7 +36,8 @@ index 52e13dc..c002782 100644
 +  pick up when they are within ten extra movement turns of the nearest
 +  unexplored area. It collects more distant items before finishing the
 +  level if they are reachable. The usual pickup rules apply, including
-+  limits such as ``=g5``. Ignored items are skipped.
++  limits such as ``=g5``. Ignored items are skipped. If a monster comes
++  into view as you step onto a pile, you only pick up gold.
 +
 +  Exploration stops when you notice a monster, staircase, secret
 +  door, or other new item of interest. One message describes the discoveries
@@ -481,7 +482,7 @@ index 918fc80..48fdf47 100644
  	if (player_resting_count(player) > 0) {
  		cmdq_push(CMD_REST);
 diff --git a/src/cmd-pickup.c b/src/cmd-pickup.c
-index c122ae1..1917b96 100644
+index c122ae1..cf1ddf2 100644
 --- a/src/cmd-pickup.c
 +++ b/src/cmd-pickup.c
 @@ -144,7 +144,7 @@ static const struct object *find_stack_object_in_inventory(const struct object *
@@ -521,16 +522,36 @@ index c122ae1..1917b96 100644
  
  			/* Automatically pick up items into the backpack */
  			auto_num = auto_pickup_okay(obj);
-@@ -481,7 +480,11 @@ void do_cmd_autopickup(struct command *cmd)
- 		player->upkeep->energy_use = z_info->move_energy;
- 
- 	/* Look at or feel what's left */
+@@ -474,14 +473,24 @@ void do_cmd_pickup(struct command *cmd)
+  */
+ void do_cmd_autopickup(struct command *cmd)
+ {
+-	/* Get the obvious things */
+-	player->upkeep->energy_use = do_autopickup(player)
+-		* z_info->move_energy / 10;
+-	if (player->upkeep->energy_use > z_info->move_energy)
+-		player->upkeep->energy_use = z_info->move_energy;
+-
+-	/* Look at or feel what's left */
 -	event_signal(EVENT_SEEFLOOR);
-+	if (!player->upkeep->explore_discovery)
-+		event_signal(EVENT_SEEFLOOR);
++	if (player->upkeep->exploring && square_object(cave, player->grid) &&
++			player_has_monster_in_view(player)) {
++		player_pickup_gold(player);
++		player->upkeep->energy_use = 0;
++	} else {
++		/* Get the obvious things */
++		player->upkeep->energy_use = do_autopickup(player)
++			* z_info->move_energy / 10;
++		if (player->upkeep->energy_use > z_info->move_energy)
++			player->upkeep->energy_use = z_info->move_energy;
 +
-+	if (player->upkeep->exploring && player->upkeep->energy_use > 0)
-+		player->upkeep->explore_short_delay = true;
++		/* Look at or feel what's left */
++		if (!player->upkeep->explore_discovery)
++			event_signal(EVENT_SEEFLOOR);
++
++		if (player->upkeep->exploring && player->upkeep->energy_use > 0)
++			player->upkeep->explore_short_delay = true;
++	}
  
  	/* Redraw the object list using the upkeep flag so that the update can be
  	 * somewhat coalesced. Use event_signal(EVENT_ITEMLIST to force update. */
