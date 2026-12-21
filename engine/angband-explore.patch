@@ -1,5 +1,5 @@
 diff --git a/docs/command.rst b/docs/command.rst
-index 52e13dc..4f60a2a 100644
+index 52e13dc..539eeb9 100644
 --- a/docs/command.rst
 +++ b/docs/command.rst
 @@ -157,16 +157,40 @@ Go down staircase (``>``)
@@ -33,9 +33,9 @@ index 52e13dc..4f60a2a 100644
 +  would require disarming a trap, you stop next to it.
 +
 +  Exploration heads for known treasure and items you would automatically
-+  pick up when they are within ten extra movement turns of the nearest
-+  unexplored area. It collects more distant items before finishing the
-+  level if they are reachable. The usual pickup rules apply, including
++  pick up if going via the item adds at most ten movement turns to the
++  route to the next unexplored area. It collects other reachable items
++  before finishing the level. The usual pickup rules apply, including
 +  limits such as ``=g5``. Ignored items are skipped. If a monster comes
 +  into view as you step onto a pile, you only pick up gold.
 +
@@ -781,14 +781,14 @@ index f87027f..7f57080 100644
  
  /**
 diff --git a/src/player-path.c b/src/player-path.c
-index b679e4c..eed3e95 100644
+index b679e4c..248af5a 100644
 --- a/src/player-path.c
 +++ b/src/player-path.c
 @@ -73,6 +73,7 @@ struct pfdistances_patched {
   * fractional turns; must be positive
   */
  #define PF_SCL 16
-+#define EXPLORE_PICKUP_BONUS 10
++#define EXPLORE_PICKUP_DETOUR 10
  
  /**
   * Determine whether a grid is OK for the pathfinder to check
@@ -903,7 +903,7 @@ index b679e4c..eed3e95 100644
  /**
   * Help compute_unlocked_penalty(), compute_locked_penalty(), and
   * compute_rubble_penalty():  convert a penalty in standard turns to one in
-@@ -285,32 +390,15 @@ static int compute_rubble_penalty(struct player *p)
+@@ -285,32 +390,21 @@ static int compute_rubble_penalty(struct player *p)
  	return convert_turn_penalty(penalty, p);
  }
  
@@ -928,62 +928,71 @@ index b679e4c..eed3e95 100644
 - */
 -struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
 -		bool only_known, bool forbid_traps)
++struct explore_search {
++	struct loc frontier;
++	int limit;
++	int detour;
++	bool reverse;
++};
++
 +static struct pfdistances *prepare_distances(struct player *p, struct loc start,
-+		bool only_known, bool forbid_traps, struct loc *explore_dest, bool seek_pickups)
++		bool only_known, bool forbid_traps, struct explore_search *explore)
  {
  	struct pfdistances *result;
  	struct loc grid;
  	struct queue *pending;
  	int unlocked_penalty, locked_penalty, rubble_penalty;
-+	const int bonus = seek_pickups ? EXPLORE_PICKUP_BONUS * PF_SCL : 0;
-+	int best_score = INT_MAX, best_priority = 0;
++	int best_distance = INT_MAX, best_priority = 0;
  
  	if (!p->cave || !square_in_bounds_fully(p->cave, start)) {
  		return NULL;
-@@ -342,8 +430,9 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -342,8 +436,9 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  	for (grid.y = 1; grid.y < result->height - 1; ++grid.y) {
  		result->rows[grid.y][0] = -1;
  		for (grid.x = 1; grid.x < result->width - 1; ++grid.x) {
 -			result->rows[grid.y][grid.x] = (is_valid_pf(p, grid,
 -				only_known, forbid_traps)) ?  INT_MAX : -1;
-+			result->rows[grid.y][grid.x] = (explore_dest ||
++			result->rows[grid.y][grid.x] = (explore ||
 +					is_valid_pf(p, grid, only_known, forbid_traps)) ?
 +				INT_MAX : -1;
  		}
  		result->rows[grid.y][result->width - 1] = -1;
  	}
-@@ -378,6 +467,26 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -378,6 +473,21 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  
  		i_to_grid(q_pop_int(pending), result->width, &grid);
  		cur_distance = result->rows[grid.y][grid.x];
-+		if (explore_dest) {
-+			if (seek_pickups && cur_distance > 0 && cur_distance <= best_score &&
-+					explore_pickup_at(p, grid)) {
-+				*explore_dest = grid;
-+				best_score = cur_distance;
-+				best_priority = INT_MAX;
-+			}
-+			if (cur_distance > 0 && cur_distance <= best_score - bonus) {
++		if (explore) {
++			if (!explore->reverse && cur_distance > 0 && cur_distance <= best_distance) {
 +				int priority = explore_priority(p, grid);
 +
-+				if (priority && (cur_distance < best_score - bonus ||
-+						priority > best_priority)) {
-+					*explore_dest = grid;
-+					best_score = cur_distance + bonus;
++				if (priority && (cur_distance < best_distance || priority > best_priority)) {
++					explore->frontier = grid;
++					best_distance = cur_distance;
 +					best_priority = priority;
++					explore->limit = MIN(INT_MAX - explore->detour, cur_distance)
++						+ explore->detour;
 +				}
 +			}
-+			if (cur_distance >= best_score)
++			if (cur_distance >= explore->limit)
 +				continue;
 +		}
  		/*
  		 * Move one grid, i.e. PF_SCL, to get to the next grid.  If
  		 * that exceeds the maximum distance possible, have no
-@@ -400,6 +509,11 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -391,6 +501,7 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+ 		/* Try the neighbors. */
+ 		for (i = 0; i < 8; ++i) {
+ 			struct loc next = loc_sum(grid, ddgrid_ddd[i]);
++			struct loc entered = (explore && explore->reverse) ? grid : next;
+
+ 			/*
+ 			 * Skip points that are unreachable or which have
+@@ -400,21 +511,26 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  			if (result->rows[next.y][next.x] <= cur_distance) {
  				continue;
  			}
-+			if (explore_dest && result->rows[next.y][next.x] == INT_MAX &&
++			if (explore && result->rows[next.y][next.x] == INT_MAX &&
 +					!explore_can_enter(p, next, forbid_traps)) {
 +				result->rows[next.y][next.x] = -1;
 +				continue;
@@ -991,7 +1000,27 @@ index b679e4c..eed3e95 100644
  			/*
  			 * Add next as a feasible point; penalize some terrain
  			 * if it is known and hard to traverse.
-@@ -467,6 +581,31 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+ 			 */
+-			if (!square_isknown(p->cave, next)
+-					|| square_ispassable(p->cave, next)) {
++			if (!square_isknown(p->cave, entered)
++					|| square_ispassable(p->cave, entered)) {
+ 				result->rows[next.y][next.x] = cur_distance;
+ 			} else {
+ 				int penalty, penalized_distance;
+
+-				if (square_iscloseddoor(p->cave, next)) {
++				if (square_iscloseddoor(p->cave, entered)) {
+ 					penalty = (square_islockeddoor(p->cave,
+-						next)) ? locked_penalty :
++						entered)) ? locked_penalty :
+ 						unlocked_penalty;
+-				} else if (square_isrubble(p->cave, next)) {
++				} else if (square_isrubble(p->cave, entered)) {
+ 					penalty = rubble_penalty;
+ 				} else {
+ 					/*
+@@ -467,6 +583,31 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  	return result;
  }
  
@@ -1017,13 +1046,13 @@ index b679e4c..eed3e95 100644
 +struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
 +		bool only_known, bool forbid_traps)
 +{
-+	return prepare_distances(p, start, only_known, forbid_traps, NULL, false);
++	return prepare_distances(p, start, only_known, forbid_traps, NULL);
 +}
 +
  /**
   * Return the expected number of movement turns to reach the given grid.
   *
-@@ -1043,6 +1182,169 @@ int path_nearest_unknown(struct player *p, struct loc start,
+@@ -1043,6 +1184,219 @@ int path_nearest_unknown(struct player *p, struct loc start,
  	}
  }
  
@@ -1116,6 +1145,59 @@ index b679e4c..eed3e95 100644
 +	return nearest;
 +}
 +
++static struct pfdistances *explore_route(struct player *p, bool forbid_traps,
++		bool seek_pickups)
++{
++	struct explore_search search = {
++		.frontier = loc(-1, -1), .limit = INT_MAX,
++		.detour = seek_pickups ? EXPLORE_PICKUP_DETOUR * PF_SCL : 0
++	};
++	struct pfdistances *from_player = prepare_distances(p, p->grid, true,
++		forbid_traps, &search);
++	struct pfdistances *to_frontier = NULL;
++	int best_cost = INT_MAX;
++
++	p->upkeep->path_dest = search.frontier;
++	if (!from_player || !seek_pickups)
++		return from_player;
++
++	for (int i = 1; i < p->cave->obj_max; ++i) {
++		const struct object *known = p->cave->objects[i];
++		struct loc grid;
++		int cost;
++
++		if (!known || loc_is_zero(known->grid))
++			continue;
++		grid = known->grid;
++		cost = from_player->rows[grid.y][grid.x];
++		if (cost <= 0 || cost >= best_cost || cost > search.limit ||
++				!explore_wants_pickup(p, known))
++			continue;
++
++		if (search.frontier.x >= 0) {
++			int remaining;
++
++			if (!to_frontier) {
++				struct explore_search back = { .limit = search.limit, .reverse = true };
++				to_frontier = prepare_distances(p, search.frontier, true,
++					forbid_traps, &back);
++				if (!to_frontier)
++					break;
++			}
++			remaining = to_frontier->rows[grid.y][grid.x];
++			if (remaining < 0 || remaining > search.limit - cost)
++				continue;
++			cost += remaining;
++		}
++		if (cost < best_cost) {
++			best_cost = cost;
++			p->upkeep->path_dest = grid;
++		}
++	}
++	release_pfdistances(to_frontier);
++	return from_player;
++}
++
 +int explore_direction(struct player *p, char *reason, size_t size)
 +{
 +	struct player_upkeep *upkeep = p->upkeep;
@@ -1140,7 +1222,7 @@ index b679e4c..eed3e95 100644
 +	upkeep->step_count = 0;
 +	nearest_pickup = explore_nearest_pickup_distance(p);
 +
-+	if (nearest_pickup > 1 + EXPLORE_PICKUP_BONUS) {
++	if (nearest_pickup > 1 + EXPLORE_PICKUP_DETOUR / 2) {
 +		for (i = 0; i < 8; ++i) {
 +			struct loc grid = loc_sum(p->grid, ddgrid_ddd[i]);
 +			int priority;
@@ -1158,14 +1240,11 @@ index b679e4c..eed3e95 100644
 +			return best_dir;
 +	}
 +
-+	upkeep->path_dest = loc(-1, -1);
-+	distances = prepare_distances(p, p->grid, true, true, &upkeep->path_dest,
-+			nearest_pickup != INT_MAX);
++	distances = explore_route(p, true, nearest_pickup != INT_MAX);
 +	if (distances && upkeep->path_dest.x < 0) {
 +		/* Find a route up to the trap that blocks further exploration. */
 +		release_pfdistances(distances);
-+		distances = prepare_distances(p, p->grid, true, false, &upkeep->path_dest,
-+				nearest_pickup != INT_MAX);
++		distances = explore_route(p, false, nearest_pickup != INT_MAX);
 +	}
 +	upkeep->step_count = pfdistances_to_path(distances, upkeep->path_dest,
 +			&upkeep->steps);

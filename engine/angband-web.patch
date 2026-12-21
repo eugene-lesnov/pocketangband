@@ -9726,8 +9726,8 @@ diff --git a/src/player-path.c b/src/player-path.c
 @@ -371,5 +372,6 @@
 
  static struct pfdistances *prepare_distances(struct player *p, struct loc start,
--		bool only_known, bool forbid_traps, struct loc *explore_dest, bool seek_pickups)
-+		bool only_known, bool forbid_traps, struct loc *explore_dest, bool seek_pickups,
+-		bool only_known, bool forbid_traps, struct explore_search *explore)
++		bool only_known, bool forbid_traps, struct explore_search *explore,
 +		bool walking)
  {
  	struct pfdistances *result;
@@ -9749,20 +9749,19 @@ diff --git a/src/player-path.c b/src/player-path.c
 +					continue;
 +				}
 +			}
- 			result->rows[grid.y][grid.x] = (explore_dest ||
+ 			result->rows[grid.y][grid.x] = (explore ||
  					is_valid_pf(p, grid, only_known, forbid_traps)) ?
-@@ -447,4 +459,6 @@
+@@ -475,3 +487,5 @@
  		i_to_grid(q_pop_int(pending), result->width, &grid);
  		cur_distance = result->rows[grid.y][grid.x];
 +		if (walking && cur_distance && square_isshop(p->cave, grid))
 +			continue;
- 		if (explore_dest) {
- 			if (seek_pickups && cur_distance > 0 && cur_distance <= best_score &&
+ 		if (explore) {
 @@ -577,5 +591,14 @@
  		bool only_known, bool forbid_traps)
  {
--	return prepare_distances(p, start, only_known, forbid_traps, NULL, false);
-+	return prepare_distances(p, start, only_known, forbid_traps, NULL, false, false);
+-	return prepare_distances(p, start, only_known, forbid_traps, NULL);
++	return prepare_distances(p, start, only_known, forbid_traps, NULL, false);
 +}
 +
 +struct pfdistances *prepare_walk_distances(struct player *p)
@@ -9771,7 +9770,7 @@ diff --git a/src/player-path.c b/src/player-path.c
 +			square_iswebbed(p->cave, p->grid) ||
 +			(p->depth && player_has_monster_in_view(p)))
 +		return NULL;
-+	return prepare_distances(p, p->grid, true, true, NULL, false, true);
++	return prepare_distances(p, p->grid, true, true, NULL, true);
  }
 
 @@ -655,4 +678,6 @@
@@ -9781,19 +9780,16 @@ diff --git a/src/player-path.c b/src/player-path.c
 +				continue;
  			if (try_distance >= 0 && best_distance > try_distance) {
  				best_distance = try_distance;
-@@ -1282,10 +1307,10 @@
- 	upkeep->path_dest = loc(-1, -1);
- 	distances = prepare_distances(p, p->grid, true, true, &upkeep->path_dest,
--			nearest_pickup != INT_MAX);
-+			nearest_pickup != INT_MAX, false);
- 	if (distances && upkeep->path_dest.x < 0) {
- 		/* Find a route up to the trap that blocks further exploration. */
- 		release_pfdistances(distances);
- 		distances = prepare_distances(p, p->grid, true, false, &upkeep->path_dest,
--				nearest_pickup != INT_MAX);
-+				nearest_pickup != INT_MAX, false);
- 	}
- 	upkeep->step_count = pfdistances_to_path(distances, upkeep->path_dest,
+@@ -1295,3 +1320,3 @@
+ 	struct pfdistances *from_player = prepare_distances(p, p->grid, true,
+-		forbid_traps, &search);
++		forbid_traps, &search, false);
+ 	struct pfdistances *to_frontier = NULL;
+@@ -1322,3 +1347,3 @@
+ 				to_frontier = prepare_distances(p, search.frontier, true,
+-					forbid_traps, &back);
++					forbid_traps, &back, false);
+ 				if (!to_frontier)
 @@ -2182,4 +2207,13 @@
  			assert(player->upkeep->steps);
  			grid = loc_sum(player->grid, ddgrid[next_step_dir]);
