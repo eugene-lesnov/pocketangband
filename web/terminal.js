@@ -704,11 +704,11 @@ function keepMapPosition(view, player, target, reset) {
             const margin = (mapDirectionAction || isGridDirection()) && end - start >= 3 * size ? size : 0;
             return Math.max(start + margin - first * size, Math.min(origin, end - margin - (last + 1) * size));
         };
-        const top = monsterHealth.hidden ? screen.top :
-            Math.max(screen.top, Math.min(monsterHealth.getBoundingClientRect().bottom, screen.bottom - height));
+        const bottom = monsterHealth.hidden ? screen.bottom :
+            Math.min(screen.bottom, Math.max(monsterHealth.getBoundingClientRect().top, screen.top + height));
         const x = target ? fit(anchor.x, screen.left, screen.right, width, player.x, target.x) : anchor.x;
         const y = target || anchor.playerVisible ?
-            fit(anchor.y, top, screen.bottom, height, player.y, target?.y) : anchor.y;
+            fit(anchor.y, screen.top, bottom, height, player.y, target?.y) : anchor.y;
         const above = Math.ceil(y - screen.top);
         const below = Math.ceil(screen.bottom - y - bounds.height);
         const padding = value => value > screen.height / 2 ? `${value}px` : "50cqh";
