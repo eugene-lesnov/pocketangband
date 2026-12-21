@@ -2236,7 +2236,8 @@ function renderJournalPreview(panel, entries, { reason, prompt = "", history = f
     const lines = Number(getComputedStyle(panel).getPropertyValue("--journal-lines"));
     let hidden = Math.max(0, entries.length - (notice && !reason && !warning ? 1 : lines));
     const preview = entries.slice(hidden);
-    let pinned = warning || reason || (!notice && (entries.findLast(entry => entry.recovery) ||
+    const incomingHit = reason && entries.findLast(entry => entry.incomingHit);
+    let pinned = warning || incomingHit || reason || (!notice && (entries.findLast(entry => entry.recovery) ||
         entries.findLast(entry => entry.attack)));
     if (pinned && !preview.includes(pinned)) {
         if (!warning && !reason && preview[0].incomingHit) pinned = preview[0];
@@ -2852,7 +2853,8 @@ function handleWorkerMessage({ data }) {
             } else allUseItems = undefined;
             const restoreSaveFocus = deletingSave && data.mode === "save-slots";
             const playFocus = pendingPlayFocus();
-            if (data.mode === "command" && data.world?.mapStatus?.discoveries?.cells.size) {
+            if (data.mode === "command" && !data.context.exploreStop?.message &&
+                data.world?.mapStatus?.discoveries?.cells.size) {
                 data.context.exploreStop = undefined;
             }
             clearPendingInput();

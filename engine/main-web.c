@@ -231,7 +231,7 @@ EM_JS(void, web_explore_stopped, (void), {
 
 bool web_capture_explore_stop(bool capture)
 {
-    capture_explore_stop = capture && player->upkeep->exploring && !player->upkeep->explore_discovery;
+    capture_explore_stop = capture && player->upkeep->exploring;
     if (capture_explore_stop) web_explore_stopped();
     else capture_next_explore_stop_message = false;
     return capture_explore_stop;
