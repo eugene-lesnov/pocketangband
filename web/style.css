@@ -687,9 +687,9 @@ main:not(.dpad-controls) #map-list-actions { border-block: 1px solid var(--borde
     --map-button-size: 48px;
     grid-template:
         "prompt prompt prompt prompt" auto
+        "content content content content" minmax(var(--map-min-height, 0px), 1fr)
         "journal journal journal journal" var(--journal-track, var(--journal-height))
         "save save save save" auto
-        "content content content content" minmax(var(--map-min-height, 0px), 1fr)
         "details details details details" fit-content(45%)
         "target-pad target-pad target-pad target-pad" auto
         ". . . ." var(--map-tools-gap, 4px)
@@ -702,7 +702,7 @@ main:not(.dpad-controls) #map-list-actions { border-block: 1px solid var(--borde
 :is(.in-world, .inspecting-map):not(.dpad-controls) > .view::after {
     content: "";
     position: absolute;
-    grid-area: prompt-start / 1 / content-end / -1;
+    grid-area: prompt-start / 1 / save-end / -1;
     inset: 0;
     z-index: 1;
     border: 1px solid var(--border);
@@ -711,7 +711,7 @@ main:not(.dpad-controls) #map-list-actions { border-block: 1px solid var(--borde
 }
 :is(.in-world, .inspecting-map):not(.dpad-controls) > .view > .screen { grid-area: content; }
 :is(.in-world, .inspecting-map):not(.dpad-controls) > .view > .screen:not(:focus-visible) { outline: none; }
-.in-world:not(.dpad-controls) > .view > .screen { border-radius: 0 0 0.4375rem 0.4375rem; }
+.in-world:not(.dpad-controls) :is(#map-screen, #target-screen) { border-radius: 0.4375rem 0.4375rem 0 0; }
 :is(.in-world, .inspecting-map):not(.dpad-controls) > .view > .view-bar { display: contents; }
 :is(.in-world, .inspecting-map):not(.dpad-controls) :is(#open-menu, #zoom, #map-keyboard-toggle) {
     position: relative;
@@ -757,10 +757,10 @@ main:not(.dpad-controls):is(.choosing, .inspecting-map, .swipe-message-pause, :h
     gap: 0.25rem;
     inset: auto 0 0;
     margin: 0;
-    padding: 0.625rem 0.5rem 0.5rem;
+    padding: 0.625rem 0.5rem 0.25rem;
     min-width: 0;
     width: 100%;
-    border-radius: 0 0 0.4375rem 0.4375rem;
+    border-radius: 0;
     background: linear-gradient(transparent, color-mix(in srgb, var(--map) 80%, transparent) 0.625rem, var(--map));
 }
 :is(.in-world, .inspecting-map):not(.dpad-controls) #monster-name {
@@ -1103,10 +1103,9 @@ main:not(.dpad-controls) #map { pointer-events: none; }
     text-align: start;
     font: inherit;
 }
-main:not(.dpad-controls) #message-row { grid-template-columns: minmax(0, 1fr) auto; }
+main:not(.dpad-controls, .in-world) #message-row { grid-template-columns: minmax(0, 1fr) auto; }
 main:not(.dpad-controls) #message-row > :is(#journal, #command-prompt) { grid-area: 1 / 1; }
 main:not(.dpad-controls, .in-world) #message-recall { grid-area: 1 / 2; margin: 0.25rem 0.25rem 0.25rem 0; }
-.in-world:not(.dpad-controls) #message-row { grid-template-columns: minmax(0, 1fr); background: var(--map); border-radius: 0.4375rem 0.4375rem 0 0; }
 :is(#journal, #message-pause) { margin: 0.25rem; }
 #journal {
     display: grid;
@@ -1183,11 +1182,7 @@ main:not(.dpad-controls) .shop-view {
     background-color: transparent;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 35%, transparent);
 }
-.in-world:not(.dpad-controls) #journal {
-    background: var(--map);
-    border-radius: 0.4375rem 0.4375rem 0 0;
-    box-shadow: none;
-}
+.in-world:not(.dpad-controls) #journal { box-shadow: none; }
 .in-world:not(.dpad-controls) #journal:has(#latest-message:empty):not(:active) {
     background: var(--map);
     box-shadow: none;
@@ -1265,9 +1260,9 @@ main.swipe-message-pause #message-pause { grid-template-columns: minmax(0, 1fr);
     overflow-y: auto;
     text-align: start;
 }
-.in-world:not(.dpad-controls) :is(#command-prompt, #message-pause, #save-status:not(.error)) {
+.in-world:not(.dpad-controls) :is(#journal, #command-prompt, #message-pause, #save-status:not(.error)) {
     border: 0;
-    border-radius: 0.4375rem 0.4375rem 0 0;
+    border-radius: 0 0 0.4375rem 0.4375rem;
     background: var(--map);
 }
 .command-warning { margin: 0; padding: 0.625rem; color: var(--accent); font-size: 0.875rem; line-height: 1.45; white-space: pre-line; }
