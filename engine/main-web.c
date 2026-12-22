@@ -1785,6 +1785,8 @@ static void publish_stats(void)
     }
 }
 
+static struct loc last_world_grid;
+
 static void publish_world(bool commands)
 {
     const term *map = angband_term[WEB_MAP_TERM];
@@ -1826,6 +1828,7 @@ static void publish_world(bool commands)
     int hp_attr = player_hp_attr(player);
     web_text_color(hp_color, sizeof(hp_color), hp_attr);
     web_text_color(sp_color, sizeof(sp_color), player_sp_attr(player));
+    last_world_grid = player->grid;
     send_world(player->depth, depth, player->chp, player->mhp, hp_color, player->csp, player->msp, sp_color,
         player->known_state.ac + player->known_state.to_a, player->lev, hp_attr == COLOUR_RED,
         magic, speed, speed_color,
@@ -2478,7 +2481,8 @@ void web_poll_interrupt(void)
     }
     if (delay) {
         last_interrupt_poll = now;
-        if (explore_rest_finished) publish_world(false);
+        if (explore_rest_finished || (exploring && !loc_eq(player->grid, last_world_grid)))
+            publish_world(false);
         publish_command_state(explore_rest_finished ? "" : command_state_text());
         emscripten_sleep(delay);
     }
