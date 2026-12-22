@@ -1,8 +1,8 @@
 diff --git a/docs/command.rst b/docs/command.rst
-index 52e13dc..6df6db9 100644
+index 52e13dc..e7e026c 100644
 --- a/docs/command.rst
 +++ b/docs/command.rst
-@@ -157,16 +157,45 @@ Go down staircase (``>``)
+@@ -157,16 +157,49 @@ Go down staircase (``>``)
    :ref:`Pathfinding <pathfinding-player>` has more information about how the
    path is calculated and what happens when following the path.
  
@@ -39,8 +39,12 @@ index 52e13dc..6df6db9 100644
 +  Exploration first chooses a route to the next unexplored area, then
 +  detours for known treasure and items you would automatically pick up
 +  if that adds at most ten movement turns to the route. Once no unexplored
-+  area is reachable, it collects other reachable items. The usual pickup
-+  rules apply, including limits such as ``=g5``. Ignored items are skipped.
++  area is reachable, it collects other reachable items eligible for pickup.
++  With **Always pickup items** on, exploration also seeks sensed items
++  if you have a free pack slot. Otherwise, pickup inscriptions such as
++  ``!g``, ``=g`` and ``=g5`` apply, and **Always pickup items matching
++  inventory** lets you collect matches for items in your pack or quiver.
++  Exploration skips ignored items once you recognize them.
 +  If a monster comes into view as you step onto a pile, you only pick
 +  up gold.
 +
@@ -241,7 +245,7 @@ index 83bb47b..7045da5 100644
  	int light;
  	int16_t mon;
 diff --git a/src/cmd-cave.c b/src/cmd-cave.c
-index 918fc80..5c99d1f 100644
+index 918fc80..bd70d69 100644
 --- a/src/cmd-cave.c
 +++ b/src/cmd-cave.c
 @@ -1047,6 +1047,21 @@ void do_cmd_steal(struct command *cmd)
@@ -314,7 +318,28 @@ index 918fc80..5c99d1f 100644
  			disturb(player);
  			/* No move made so no energy spent. */
  			player->upkeep->energy_use = 0;
-@@ -1492,54 +1534,155 @@ void do_cmd_navigate_up(struct command *cmd)
+@@ -1182,6 +1224,7 @@ void move_player(int dir, bool disarm)
+ 		if (step) {
++			bool exploring = player->upkeep->exploring;
++
+ 			/* Move player */
+ 			monster_swap(player->grid, grid);
+ 			player_handle_post_move(player, true, false);
+-			cmdq_push(CMD_AUTOPICKUP);
+ 			/*
+@@ -1192,6 +1235,10 @@ void move_player(int dir, bool disarm)
+ 			 * bloodlust.
+ 			 */
+-			cmdq_peek()->background_command = 2;
++			if (!cmdq_push(CMD_AUTOPICKUP)) {
++				cmdq_peek()->background_command = 2;
++				if (exploring)
++					cmd_set_arg_choice(cmdq_peek(), "explore", 1);
++			}
+ 		} else {
+ 			/* No move made so no energy spent. */
+ 			player->upkeep->energy_use = 0;
+@@ -1492,54 +1539,155 @@ void do_cmd_navigate_up(struct command *cmd)
  	msg("No known path to upstairs.");
  }
  
@@ -497,7 +522,7 @@ index 918fc80..5c99d1f 100644
  }
  
  
-@@ -1633,8 +1776,6 @@ void do_cmd_rest(struct command *cmd)
+@@ -1633,8 +1781,6 @@ void do_cmd_rest(struct command *cmd)
  
  	/* Do some upkeep on the first turn of rest */
  	if (!player_is_resting(player)) {
@@ -506,7 +531,7 @@ index 918fc80..5c99d1f 100644
  		/* If a number of turns was entered, remember it */
  		if (n > 1)
  			player_set_resting_repeat_count(player, n);
-@@ -1643,17 +1784,9 @@ void do_cmd_rest(struct command *cmd)
+@@ -1643,17 +1789,9 @@ void do_cmd_rest(struct command *cmd)
  			n = player_get_resting_repeat_count(player);
  	}
  
@@ -526,7 +551,7 @@ index 918fc80..5c99d1f 100644
  	if (player_resting_count(player) > 0) {
  		cmdq_push(CMD_REST);
 diff --git a/src/cmd-pickup.c b/src/cmd-pickup.c
-index c122ae1..cf1ddf2 100644
+index c122ae1..ed7c061 100644
 --- a/src/cmd-pickup.c
 +++ b/src/cmd-pickup.c
 @@ -144,7 +144,7 @@ static const struct object *find_stack_object_in_inventory(const struct object *
@@ -566,7 +591,7 @@ index c122ae1..cf1ddf2 100644
  
  			/* Automatically pick up items into the backpack */
  			auto_num = auto_pickup_okay(obj);
-@@ -474,14 +473,24 @@ void do_cmd_pickup(struct command *cmd)
+@@ -474,14 +473,29 @@ void do_cmd_pickup(struct command *cmd)
   */
  void do_cmd_autopickup(struct command *cmd)
  {
@@ -578,8 +603,11 @@ index c122ae1..cf1ddf2 100644
 -
 -	/* Look at or feel what's left */
 -	event_signal(EVENT_SEEFLOOR);
-+	if (player->upkeep->exploring && square_object(cave, player->grid) &&
-+			player_has_monster_in_view(player)) {
++	int explore_move = 0;
++
++	(void) cmd_get_arg_choice(cmd, "explore", &explore_move);
++	if ((explore_move || player->upkeep->exploring) &&
++			square_object(cave, player->grid) && player_has_monster_in_view(player)) {
 +		player_pickup_gold(player);
 +		player->upkeep->energy_use = 0;
 +	} else {
@@ -593,8 +621,10 @@ index c122ae1..cf1ddf2 100644
 +		if (!player->upkeep->explore_discovery)
 +			event_signal(EVENT_SEEFLOOR);
 +
-+		if (player->upkeep->exploring && player->upkeep->energy_use > 0)
++		if (player->upkeep->exploring && player->upkeep->energy_use > 0) {
++			player->upkeep->step_count = 0;
 +			player->upkeep->explore_short_delay = true;
++		}
 +	}
  
  	/* Redraw the object list using the upkeep flag so that the update can be
@@ -821,7 +851,7 @@ index f87027f..7f57080 100644
  
  /**
 diff --git a/src/player-path.c b/src/player-path.c
-index b679e4c..99fefc8 100644
+index b679e4c..7218e0b 100644
 --- a/src/player-path.c
 +++ b/src/player-path.c
 @@ -73,6 +73,8 @@ struct pfdistances_patched {
@@ -833,7 +863,7 @@ index b679e4c..99fefc8 100644
  
  /**
   * Determine whether a grid is OK for the pathfinder to check
-@@ -117,6 +119,136 @@ static bool is_valid_pf(struct player *p, struct loc grid, bool only_known,
+@@ -117,6 +119,140 @@ static bool is_valid_pf(struct player *p, struct loc grid, bool only_known,
  	return false;
  }
  
@@ -870,8 +900,12 @@ index b679e4c..99fefc8 100644
 +
 +static bool explore_wants_pickup(const struct player *p, const struct object *known)
 +{
-+	const struct object *obj = cave->objects[known->oidx];
++	const struct object *obj;
 +
++	if (known->kind == unknown_item_kind)
++		return OPT(p, pickup_always) && pack_slots_used(p) < z_info->pack_size;
++
++	obj = cave->objects[known->oidx];
 +	return !ignore_item_ok(p, obj) && (known->kind == unknown_gold_kind ||
 +			(known->kind == obj->kind && auto_pickup_okay(obj) > 0));
 +}
@@ -970,7 +1004,7 @@ index b679e4c..99fefc8 100644
  /**
   * Help compute_unlocked_penalty(), compute_locked_penalty(), and
   * compute_rubble_penalty():  convert a penalty in standard turns to one in
-@@ -285,32 +417,22 @@ static int compute_rubble_penalty(struct player *p)
+@@ -285,32 +421,22 @@ static int compute_rubble_penalty(struct player *p)
  	return convert_turn_penalty(penalty, p);
  }
  
@@ -1014,7 +1048,7 @@ index b679e4c..99fefc8 100644
  
  	if (!p->cave || !square_in_bounds_fully(p->cave, start)) {
  		return NULL;
-@@ -342,8 +464,9 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -342,8 +468,9 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  	for (grid.y = 1; grid.y < result->height - 1; ++grid.y) {
  		result->rows[grid.y][0] = -1;
  		for (grid.x = 1; grid.x < result->width - 1; ++grid.x) {
@@ -1026,7 +1060,7 @@ index b679e4c..99fefc8 100644
  		}
  		result->rows[grid.y][result->width - 1] = -1;
  	}
-@@ -378,6 +501,21 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -378,6 +505,21 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  
  		i_to_grid(q_pop_int(pending), result->width, &grid);
  		cur_distance = result->rows[grid.y][grid.x];
@@ -1048,7 +1082,7 @@ index b679e4c..99fefc8 100644
  		/*
  		 * Move one grid, i.e. PF_SCL, to get to the next grid.  If
  		 * that exceeds the maximum distance possible, have no
-@@ -391,6 +529,8 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -391,6 +533,8 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  		/* Try the neighbors. */
  		for (i = 0; i < 8; ++i) {
  			struct loc next = loc_sum(grid, ddgrid_ddd[i]);
@@ -1057,7 +1091,7 @@ index b679e4c..99fefc8 100644
 
  			/*
  			 * Skip points that are unreachable or which have
-@@ -400,21 +540,35 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -400,21 +544,35 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  			if (result->rows[next.y][next.x] <= cur_distance) {
  				continue;
  			}
@@ -1098,7 +1132,7 @@ index b679e4c..99fefc8 100644
  					penalty = rubble_penalty;
  				} else {
  					/*
-@@ -467,6 +621,31 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -467,6 +625,31 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  	return result;
  }
  
@@ -1130,7 +1164,7 @@ index b679e4c..99fefc8 100644
  /**
   * Return the expected number of movement turns to reach the given grid.
   *
-@@ -1043,6 +1222,243 @@ int path_nearest_unknown(struct player *p, struct loc start,
+@@ -1043,6 +1226,243 @@ int path_nearest_unknown(struct player *p, struct loc start,
  	}
  }
  
