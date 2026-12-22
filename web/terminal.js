@@ -494,7 +494,6 @@ let inventoryView;
 let allUseItems;
 const promptModes = new Set(["confirm", "key", "quantity", "option-number", "rest", "retire"]);
 let renderedList;
-let repeatName = "";
 let graphicsRestored = false;
 let messageRecallRequest = 0;
 let messageRecallInput;
@@ -1654,7 +1653,7 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     const stairMenu = playerMenu && !!stairMenuTrigger;
     setActions(quickActionKeys, showQuickActions, disabled || stopVisible);
     setActions(heroActions, showQuickActions, disabled || stopVisible || !context.worldView);
-    setActions(repeatAction, showQuickActions, disabled || stopVisible || !repeatName);
+    setActions(repeatAction, showQuickActions, disabled || stopVisible);
     setActions(monsterCommands, showPlayActions && commanding, disabled);
     setActions(exploreControls, showPlayActions && !commanding, disabled);
     movementMode.hidden = commanding || playKeys.hidden;
@@ -4012,15 +4011,12 @@ monsterCommands.replaceChildren(...monsterCommandsList.map(([key, label, , capti
     return button;
 }));
 
-function renderQuickActions({ roguelike, quickActions }) {
+function renderQuickActions({ roguelike }) {
     updateKeyButton(lookAction, "Look", commandKey(spellCommands.look, roguelike));
     const useKey = commandKey(useCommand, roguelike);
     updateKeyButton(useAction, useCommand[3], useKey);
     useAction.setAttribute("aria-keyshortcuts", useKey);
-    repeatAction.dataset.key = commandKey(repeatCommand, roguelike);
-    repeatName = quickActions.repeat;
-    repeatAction.setAttribute("aria-label", repeatName ? "Repeat previous command" : "No command to repeat");
-    setKeyHint(repeatAction);
+    updateKeyButton(repeatAction, "Repeat", commandKey(repeatCommand, roguelike));
 }
 
 function renderActionsPanel() {

@@ -1485,12 +1485,11 @@ EM_JS(void, send_frame, (int map, int width, int height, const wchar_t *chars,
 });
 
 EM_JS(void, send_quick_actions, (bool cast, bool fire, bool commanding, int commanded_x, int commanded_y,
-        bool can_steal, const char *repeat), {
+        bool can_steal), {
     Module['worldQuickActions'] = {
         cast: !!cast, fire: !!fire, commanding: !!commanding,
         commandedMonster: commanded_x >= 0 && commanded_y >= 0 ? { x: commanded_x, y: commanded_y } : undefined,
         canSteal: !!can_steal,
-        repeat: repeat ? UTF8ToString(repeat) : "",
     };
 });
 
@@ -1548,7 +1547,7 @@ static void publish_quick_actions(void)
     if (controlled && monster_is_obvious(controlled) && !player->timed[TMD_IMAGE])
         commanded_cell = overhead_cell(controlled->grid);
     send_quick_actions(cast, fire, player->timed[TMD_COMMAND] != 0, commanded_cell.x, commanded_cell.y,
-        player_has(player, PF_STEAL), web_repeat_label());
+        player_has(player, PF_STEAL));
 }
 
 enum { LOW_LIGHT_FUEL = 50 };
