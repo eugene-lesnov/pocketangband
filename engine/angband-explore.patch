@@ -1,5 +1,5 @@
 diff --git a/docs/command.rst b/docs/command.rst
-index 52e13dc..65b275d 100644
+index 52e13dc..e239318 100644
 --- a/docs/command.rst
 +++ b/docs/command.rst
 @@ -157,16 +157,44 @@ Go down staircase (``>``)
@@ -29,12 +29,12 @@ index 52e13dc..65b275d 100644
 +  rubble when you have a chance to clear it. If you fail to pick a lock
 +  or clear rubble, exploration retries up to 99 times. If the way is
 +  still blocked, it looks for another route. Routes avoid damaging
-+  terrain and go around webs when possible. If you are caught in a web,
-+  you spend a turn clearing it and continue exploring. Newly discovered
-+  traps appear on the map as you continue. Exploration goes around
-+  traps that can affect you. If further exploration would require
-+  disarming a trap, you stop next to it and see its position relative
-+  to you.
++  terrain and favor short detours around webs. If going through a web
++  saves time, you spend a turn clearing it and continue exploring.
++  Newly discovered traps appear on the map as you continue. Exploration
++  goes around traps that can affect you. If further exploration would
++  require disarming a trap, you stop next to it and see its position
++  relative to you.
 +
 +  Exploration heads for known treasure and items you would automatically
 +  pick up if going via the item adds at most ten movement turns to the
@@ -820,18 +820,19 @@ index f87027f..7f57080 100644
  
  /**
 diff --git a/src/player-path.c b/src/player-path.c
-index b679e4c..2fd7c6c 100644
+index b679e4c..93408d7 100644
 --- a/src/player-path.c
 +++ b/src/player-path.c
-@@ -73,6 +73,7 @@ struct pfdistances_patched {
+@@ -73,6 +73,8 @@ struct pfdistances_patched {
   * fractional turns; must be positive
   */
  #define PF_SCL 16
 +#define EXPLORE_PICKUP_DETOUR 10
++#define EXPLORE_WEB_PENALTY (PF_SCL + PF_SCL / 2)
  
  /**
   * Determine whether a grid is OK for the pathfinder to check
-@@ -117,6 +118,110 @@ static bool is_valid_pf(struct player *p, struct loc grid, bool only_known,
+@@ -117,6 +119,110 @@ static bool is_valid_pf(struct player *p, struct loc grid, bool only_known,
  	return false;
  }
  
@@ -942,7 +943,7 @@ index b679e4c..2fd7c6c 100644
  /**
   * Help compute_unlocked_penalty(), compute_locked_penalty(), and
   * compute_rubble_penalty():  convert a penalty in standard turns to one in
-@@ -285,32 +390,23 @@ static int compute_rubble_penalty(struct player *p)
+@@ -285,32 +391,22 @@ static int compute_rubble_penalty(struct player *p)
  	return convert_turn_penalty(penalty, p);
  }
  
@@ -973,7 +974,6 @@ index b679e4c..2fd7c6c 100644
 +	int detour;
 +	bool reverse;
 +	bool *skipped_obstacle;
-+	bool *skipped_web;
 +};
 +
 +static struct pfdistances *prepare_distances(struct player *p, struct loc start,
@@ -1030,18 +1030,12 @@ index b679e4c..2fd7c6c 100644
 
  			/*
  			 * Skip points that are unreachable or which have
-@@ -400,21 +514,42 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -400,21 +514,35 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  			if (result->rows[next.y][next.x] <= cur_distance) {
  				continue;
  			}
 +			if (explore && result->rows[next.y][next.x] == INT_MAX) {
 +				if (!explore_can_enter(p, next, forbid_traps)) {
-+					result->rows[next.y][next.x] = -1;
-+					continue;
-+				}
-+				if (explore->skipped_web &&
-+						square_trap_flag(p->cave, next, TRF_WEB)) {
-+					*explore->skipped_web = true;
 +					result->rows[next.y][next.x] = -1;
 +					continue;
 +				}
@@ -1057,8 +1051,7 @@ index b679e4c..2fd7c6c 100644
  			 */
 -			if (!square_isknown(p->cave, next)
 -					|| square_ispassable(p->cave, next)) {
-+			web = explore && !explore->skipped_web &&
-+				square_trap_flag(p->cave, entered, TRF_WEB);
++			web = explore && square_trap_flag(p->cave, entered, TRF_WEB);
 +			if (!square_isknown(p->cave, entered)
 +					|| (square_ispassable(p->cave, entered) && !web)) {
  				result->rows[next.y][next.x] = cur_distance;
@@ -1067,7 +1060,7 @@ index b679e4c..2fd7c6c 100644
 
 -				if (square_iscloseddoor(p->cave, next)) {
 +				if (web) {
-+					penalty = convert_turn_penalty(PF_SCL, p);
++					penalty = convert_turn_penalty(EXPLORE_WEB_PENALTY, p);
 +				} else if (square_iscloseddoor(p->cave, entered)) {
  					penalty = (square_islockeddoor(p->cave,
 -						next)) ? locked_penalty :
@@ -1078,7 +1071,7 @@ index b679e4c..2fd7c6c 100644
  					penalty = rubble_penalty;
  				} else {
  					/*
-@@ -467,6 +602,31 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -467,6 +595,31 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  	return result;
  }
  
@@ -1110,7 +1103,7 @@ index b679e4c..2fd7c6c 100644
  /**
   * Return the expected number of movement turns to reach the given grid.
   *
-@@ -1043,6 +1203,256 @@ int path_nearest_unknown(struct player *p, struct loc start,
+@@ -1043,6 +1196,249 @@ int path_nearest_unknown(struct player *p, struct loc start,
  	}
  }
  
@@ -1214,11 +1207,11 @@ index b679e4c..2fd7c6c 100644
 +}
 +
 +static struct pfdistances *explore_route(struct player *p, bool forbid_traps,
-+		bool seek_pickups, bool *skipped_obstacle, bool *skipped_web)
++		bool seek_pickups, bool *skipped_obstacle)
 +{
 +	struct explore_search search = {
 +		.frontier = loc(-1, -1), .limit = INT_MAX,
-+		.skipped_obstacle = skipped_obstacle, .skipped_web = skipped_web,
++		.skipped_obstacle = skipped_obstacle,
 +		.detour = seek_pickups ? EXPLORE_PICKUP_DETOUR * PF_SCL : 0
 +	};
 +	struct pfdistances *from_player = prepare_distances(p, p->grid, true,
@@ -1249,8 +1242,7 @@ index b679e4c..2fd7c6c 100644
 +			if (!to_frontier) {
 +				struct explore_search back = {
 +					.limit = search.limit, .reverse = true,
-+					.skipped_obstacle = skipped_obstacle,
-+					.skipped_web = skipped_web
++					.skipped_obstacle = skipped_obstacle
 +				};
 +				to_frontier = prepare_distances(p, search.frontier, true,
 +					forbid_traps, &back);
@@ -1271,16 +1263,15 @@ index b679e4c..2fd7c6c 100644
 +	return from_player;
 +}
 +
-+static struct pfdistances *explore_safe_route(struct player *p, bool seek_pickups,
-+		bool *skipped_web)
++static struct pfdistances *explore_safe_route(struct player *p, bool seek_pickups)
 +{
 +	bool skipped_obstacle = false;
 +	struct pfdistances *distances = explore_route(p, true, seek_pickups,
-+		&skipped_obstacle, skipped_web);
++		&skipped_obstacle);
 +
 +	if (distances && p->upkeep->path_dest.x < 0 && skipped_obstacle) {
 +		release_pfdistances(distances);
-+		distances = explore_route(p, true, seek_pickups, NULL, skipped_web);
++		distances = explore_route(p, true, seek_pickups, NULL);
 +	}
 +	return distances;
 +}
@@ -1291,7 +1282,6 @@ index b679e4c..2fd7c6c 100644
 +	struct chunk *c = p->cave;
 +	struct pfdistances *distances;
 +	int nearest_pickup, i, best_dir = 0, best_priority = 0;
-+	bool skipped_web = false;
 +
 +	c->squares[p->grid.y][p->grid.x].explore_neighbors =
 +		unknown_neighbors(c, p->grid);
@@ -1331,15 +1321,11 @@ index b679e4c..2fd7c6c 100644
 +			return best_dir;
 +	}
 +
-+	distances = explore_safe_route(p, nearest_pickup != INT_MAX, &skipped_web);
-+	if (distances && upkeep->path_dest.x < 0 && skipped_web) {
-+		release_pfdistances(distances);
-+		distances = explore_safe_route(p, nearest_pickup != INT_MAX, NULL);
-+	}
++	distances = explore_safe_route(p, nearest_pickup != INT_MAX);
 +	if (distances && upkeep->path_dest.x < 0) {
 +		/* Find a route up to the trap that blocks further exploration. */
 +		release_pfdistances(distances);
-+		distances = explore_route(p, false, nearest_pickup != INT_MAX, NULL, NULL);
++		distances = explore_route(p, false, nearest_pickup != INT_MAX, NULL);
 +	}
 +	upkeep->step_count = pfdistances_to_path(distances, upkeep->path_dest,
 +			&upkeep->steps);
