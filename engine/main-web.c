@@ -2453,6 +2453,21 @@ EM_JS(void, publish_command_state, (const char *text), {
     Module['setCommandState'](UTF8ToString(text));
 });
 
+static const char *web_command_state(void)
+{
+    const struct player_upkeep *upkeep = player->upkeep;
+    if (upkeep->exploring && upkeep->explore_short_delay && upkeep->steps && upkeep->step_count > 0) {
+        int dir = upkeep->steps[upkeep->step_count - 1];
+        struct loc grid = loc_sum(player->grid, ddgrid[dir]);
+        int attempts = square(player->cave, grid)->explore_attempts;
+        if (attempts && square_iscloseddoor(player->cave, grid))
+            return format("Picking the lock (%d)", attempts);
+        if (attempts && square_isrubble(player->cave, grid))
+            return format("Digging through rubble (%d)", attempts);
+    }
+    return command_state_text();
+}
+
 void web_poll_interrupt(void)
 {
     bool exploring = player->upkeep->exploring;
@@ -2483,7 +2498,7 @@ void web_poll_interrupt(void)
         last_interrupt_poll = now;
         if (explore_rest_finished || (exploring && !loc_eq(player->grid, last_world_grid)))
             publish_world(false);
-        publish_command_state(explore_rest_finished ? "" : command_state_text());
+        publish_command_state(explore_rest_finished ? "" : web_command_state());
         emscripten_sleep(delay);
     }
     if (take_interrupt(player->upkeep->exploring)) {

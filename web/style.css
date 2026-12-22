@@ -1249,6 +1249,8 @@ main.swipe-message-pause #message-pause { grid-template-columns: minmax(0, 1fr);
 .controls[inert] { opacity: 0.65; }
 #command-prompt {
     grid-area: journal;
+    display: grid;
+    align-content: safe center;
     height: var(--journal-height);
     min-height: 0;
     margin: 0;
