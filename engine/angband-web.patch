@@ -3449,10 +3449,10 @@ index d6e8db2..d8ae5a7 100644
  			py_attack(player, grid);
  		}
  	} else if (player->upkeep->exploring && square_isknown(cave, grid) &&
-@@ -1095,20 +1114,25 @@ void move_player(int dir, bool disarm)
- 			player->upkeep->explore_short_delay = true;
+@@ -1096,20 +1115,25 @@ void move_player(int dir, bool disarm)
  		} else {
  			player->cave->squares[grid.y][grid.x].explore_failed = true;
+ 			mark_explore_obstacle(player, grid);
 -			disturb(player);
 +			disturb_with_message(player, DISTURB_AFTER_MESSAGE);
  		}
@@ -3466,7 +3466,7 @@ index d6e8db2..d8ae5a7 100644
  		/* Stop running before known traps */
 -		disturb(player);
 +		if (player->upkeep->exploring && square_isseen(cave, grid)) {
-+			msg("A known trap blocks the way.");
++			msg("%s", explore_trap_message(player, grid));
 +			disturb_with_message(player, DISTURB_AFTER_MESSAGE);
 +		} else {
 +			disturb(player);

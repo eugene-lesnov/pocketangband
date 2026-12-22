@@ -1794,11 +1794,14 @@ static void publish_world(bool commands)
     start_world_status();
     publish_map_status();
     publish_conditions();
-    if (player->upkeep->explore_find_count) {
+    const struct player_upkeep *upkeep = player->upkeep;
+    bool blocked = !loc_is_zero(upkeep->explore_obstacle);
+    if (blocked || upkeep->explore_find_count) {
         start_explore_discoveries((player->grid.x - map->offset_x) * tile_width,
             (player->grid.y - map->offset_y) * tile_height);
-        for (int i = 0; i < player->upkeep->explore_find_count; ++i) {
-            struct loc grid = player->upkeep->explore_finds[i].grid;
+        for (int i = 0; i < upkeep->explore_find_count + blocked; ++i) {
+            struct loc grid = i < upkeep->explore_find_count ?
+                upkeep->explore_finds[i].grid : upkeep->explore_obstacle;
             int x = (grid.x - map->offset_x) * tile_width;
             int y = (grid.y - map->offset_y) * tile_height;
             if (x < 0 || x >= map->wid || y < 0 || y >= map->hgt) continue;
