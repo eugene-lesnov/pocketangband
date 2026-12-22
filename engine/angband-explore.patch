@@ -1,8 +1,8 @@
 diff --git a/docs/command.rst b/docs/command.rst
-index 52e13dc..e239318 100644
+index 52e13dc..6df6db9 100644
 --- a/docs/command.rst
 +++ b/docs/command.rst
-@@ -157,16 +157,44 @@ Go down staircase (``>``)
+@@ -157,16 +157,45 @@ Go down staircase (``>``)
    :ref:`Pathfinding <pathfinding-player>` has more information about how the
    path is calculated and what happens when following the path.
  
@@ -36,12 +36,13 @@ index 52e13dc..e239318 100644
 +  require disarming a trap, you stop next to it and see its position
 +  relative to you.
 +
-+  Exploration heads for known treasure and items you would automatically
-+  pick up if going via the item adds at most ten movement turns to the
-+  route to the next unexplored area. It collects other reachable items
-+  before finishing the level. The usual pickup rules apply, including
-+  limits such as ``=g5``. Ignored items are skipped. If a monster comes
-+  into view as you step onto a pile, you only pick up gold.
++  Exploration first chooses a route to the next unexplored area, then
++  detours for known treasure and items you would automatically pick up
++  if that adds at most ten movement turns to the route. Once no unexplored
++  area is reachable, it collects other reachable items. The usual pickup
++  rules apply, including limits such as ``=g5``. Ignored items are skipped.
++  If a monster comes into view as you step onto a pile, you only pick
++  up gold.
 +
 +  Exploration stops when you notice a monster, staircase, secret
 +  door, or other new item of interest. One message describes the discoveries
@@ -820,7 +821,7 @@ index f87027f..7f57080 100644
  
  /**
 diff --git a/src/player-path.c b/src/player-path.c
-index b679e4c..93408d7 100644
+index b679e4c..2d2de07 100644
 --- a/src/player-path.c
 +++ b/src/player-path.c
 @@ -73,6 +73,8 @@ struct pfdistances_patched {
@@ -1103,7 +1104,7 @@ index b679e4c..93408d7 100644
  /**
   * Return the expected number of movement turns to reach the given grid.
   *
-@@ -1043,6 +1196,249 @@ int path_nearest_unknown(struct player *p, struct loc start,
+@@ -1043,6 +1196,243 @@ int path_nearest_unknown(struct player *p, struct loc start,
  	}
  }
  
@@ -1207,17 +1208,24 @@ index b679e4c..93408d7 100644
 +}
 +
 +static struct pfdistances *explore_route(struct player *p, bool forbid_traps,
-+		bool seek_pickups, bool *skipped_obstacle)
++		bool seek_pickups)
 +{
++	bool skipped_obstacle = false;
 +	struct explore_search search = {
 +		.frontier = loc(-1, -1), .limit = INT_MAX,
-+		.skipped_obstacle = skipped_obstacle,
++		.skipped_obstacle = forbid_traps ? &skipped_obstacle : NULL,
 +		.detour = seek_pickups ? EXPLORE_PICKUP_DETOUR * PF_SCL : 0
 +	};
 +	struct pfdistances *from_player = prepare_distances(p, p->grid, true,
 +		forbid_traps, &search);
 +	struct pfdistances *to_frontier = NULL;
 +	int best_cost = INT_MAX;
++
++	if (from_player && search.frontier.x < 0 && skipped_obstacle) {
++		release_pfdistances(from_player);
++		search.skipped_obstacle = NULL;
++		from_player = prepare_distances(p, p->grid, true, forbid_traps, &search);
++	}
 +
 +	p->upkeep->path_dest = search.frontier;
 +	if (!from_player || !seek_pickups)
@@ -1242,7 +1250,7 @@ index b679e4c..93408d7 100644
 +			if (!to_frontier) {
 +				struct explore_search back = {
 +					.limit = search.limit, .reverse = true,
-+					.skipped_obstacle = skipped_obstacle
++					.skipped_obstacle = search.skipped_obstacle
 +				};
 +				to_frontier = prepare_distances(p, search.frontier, true,
 +					forbid_traps, &back);
@@ -1261,19 +1269,6 @@ index b679e4c..93408d7 100644
 +	}
 +	release_pfdistances(to_frontier);
 +	return from_player;
-+}
-+
-+static struct pfdistances *explore_safe_route(struct player *p, bool seek_pickups)
-+{
-+	bool skipped_obstacle = false;
-+	struct pfdistances *distances = explore_route(p, true, seek_pickups,
-+		&skipped_obstacle);
-+
-+	if (distances && p->upkeep->path_dest.x < 0 && skipped_obstacle) {
-+		release_pfdistances(distances);
-+		distances = explore_route(p, true, seek_pickups, NULL);
-+	}
-+	return distances;
 +}
 +
 +int explore_direction(struct player *p, char *reason, size_t size)
@@ -1321,11 +1316,11 @@ index b679e4c..93408d7 100644
 +			return best_dir;
 +	}
 +
-+	distances = explore_safe_route(p, nearest_pickup != INT_MAX);
++	distances = explore_route(p, true, nearest_pickup != INT_MAX);
 +	if (distances && upkeep->path_dest.x < 0) {
 +		/* Find a route up to the trap that blocks further exploration. */
 +		release_pfdistances(distances);
-+		distances = explore_route(p, false, nearest_pickup != INT_MAX, NULL);
++		distances = explore_route(p, false, nearest_pickup != INT_MAX);
 +	}
 +	upkeep->step_count = pfdistances_to_path(distances, upkeep->path_dest,
 +			&upkeep->steps);

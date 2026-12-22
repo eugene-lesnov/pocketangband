@@ -9772,6 +9772,11 @@ diff --git a/src/player-path.c b/src/player-path.c
 -		forbid_traps, &search);
 +		forbid_traps, &search, false);
  	struct pfdistances *to_frontier = NULL;
+@@ -1314,3 +1339,3 @@
+ 		search.skipped_obstacle = NULL;
+-		from_player = prepare_distances(p, p->grid, true, forbid_traps, &search);
++		from_player = prepare_distances(p, p->grid, true, forbid_traps, &search, false);
+ 	}
 @@ -1322,3 +1347,3 @@
  				to_frontier = prepare_distances(p, search.frontier, true,
 -					forbid_traps, &back);
