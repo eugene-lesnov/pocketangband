@@ -821,7 +821,7 @@ index f87027f..7f57080 100644
  
  /**
 diff --git a/src/player-path.c b/src/player-path.c
-index b679e4c..2d2de07 100644
+index b679e4c..99fefc8 100644
 --- a/src/player-path.c
 +++ b/src/player-path.c
 @@ -73,6 +73,8 @@ struct pfdistances_patched {
@@ -833,7 +833,7 @@ index b679e4c..2d2de07 100644
  
  /**
   * Determine whether a grid is OK for the pathfinder to check
-@@ -117,6 +119,110 @@ static bool is_valid_pf(struct player *p, struct loc grid, bool only_known,
+@@ -117,6 +119,136 @@ static bool is_valid_pf(struct player *p, struct loc grid, bool only_known,
  	return false;
  }
  
@@ -920,6 +920,29 @@ index b679e4c..2d2de07 100644
 +	return unknown == square(c, grid)->explore_neighbors ? 0 : unknown;
 +}
 +
++static bool explore_corridor_bend(struct chunk *c, struct loc start, struct loc bend)
++{
++	struct loc step = loc_diff(bend, start);
++	struct loc side = loc(-step.y, step.x);
++	struct loc outside, corner;
++
++	if (ABS(step.x) + ABS(step.y) != 1 ||
++			!square_isstrongwall(c, loc_sum(start, side)) ||
++			!square_isstrongwall(c, loc_diff(start, side)))
++		return false;
++
++	if (square_isknownpassable(c, loc_sum(bend, side)))
++		outside = loc_diff(bend, side);
++	else if (square_isknownpassable(c, loc_diff(bend, side)))
++		outside = loc_sum(bend, side);
++	else
++		return false;
++
++	corner = loc_sum(outside, step);
++	return square_isstrongwall(c, outside) && square_in_bounds_fully(c, corner) &&
++		!square_isknown(c, corner);
++}
++
 +static int explore_priority(struct player *p, struct loc grid)
 +{
 +	uint8_t unknown = explore_frontier(p->cave, grid);
@@ -929,8 +952,11 @@ index b679e4c..2d2de07 100644
 +	if (!unknown)
 +		return 0;
 +	priority = 2 * flag_count(&unknown, 1);
-+	if (square_ispassable(p->cave, grid))
++	if (square_ispassable(p->cave, grid)) {
++		if (explore_corridor_bend(p->cave, p->grid, grid))
++			return INT_MAX;
 +		++priority;
++	}
 +	if (last != DIR_NONE) {
 +		dir = pathfind_direction_to(p->grid, grid);
 +		if (dir == last)
@@ -944,7 +970,7 @@ index b679e4c..2d2de07 100644
  /**
   * Help compute_unlocked_penalty(), compute_locked_penalty(), and
   * compute_rubble_penalty():  convert a penalty in standard turns to one in
-@@ -285,32 +391,22 @@ static int compute_rubble_penalty(struct player *p)
+@@ -285,32 +417,22 @@ static int compute_rubble_penalty(struct player *p)
  	return convert_turn_penalty(penalty, p);
  }
  
@@ -988,7 +1014,7 @@ index b679e4c..2d2de07 100644
  
  	if (!p->cave || !square_in_bounds_fully(p->cave, start)) {
  		return NULL;
-@@ -342,8 +438,9 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -342,8 +464,9 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  	for (grid.y = 1; grid.y < result->height - 1; ++grid.y) {
  		result->rows[grid.y][0] = -1;
  		for (grid.x = 1; grid.x < result->width - 1; ++grid.x) {
@@ -1000,7 +1026,7 @@ index b679e4c..2d2de07 100644
  		}
  		result->rows[grid.y][result->width - 1] = -1;
  	}
-@@ -378,6 +475,21 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -378,6 +501,21 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  
  		i_to_grid(q_pop_int(pending), result->width, &grid);
  		cur_distance = result->rows[grid.y][grid.x];
@@ -1022,7 +1048,7 @@ index b679e4c..2d2de07 100644
  		/*
  		 * Move one grid, i.e. PF_SCL, to get to the next grid.  If
  		 * that exceeds the maximum distance possible, have no
-@@ -391,6 +503,8 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -391,6 +529,8 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  		/* Try the neighbors. */
  		for (i = 0; i < 8; ++i) {
  			struct loc next = loc_sum(grid, ddgrid_ddd[i]);
@@ -1031,7 +1057,7 @@ index b679e4c..2d2de07 100644
 
  			/*
  			 * Skip points that are unreachable or which have
-@@ -400,21 +514,35 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -400,21 +540,35 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  			if (result->rows[next.y][next.x] <= cur_distance) {
  				continue;
  			}
@@ -1072,7 +1098,7 @@ index b679e4c..2d2de07 100644
  					penalty = rubble_penalty;
  				} else {
  					/*
-@@ -467,6 +595,31 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
+@@ -467,6 +621,31 @@ struct pfdistances *prepare_pfdistances(struct player *p, struct loc start,
  	return result;
  }
  
@@ -1104,7 +1130,7 @@ index b679e4c..2d2de07 100644
  /**
   * Return the expected number of movement turns to reach the given grid.
   *
-@@ -1043,6 +1196,243 @@ int path_nearest_unknown(struct player *p, struct loc start,
+@@ -1043,6 +1222,243 @@ int path_nearest_unknown(struct player *p, struct loc start,
  	}
  }
  
