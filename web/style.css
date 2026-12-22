@@ -136,6 +136,14 @@ main {
     --pad-height: calc(3 * var(--pad-row-height) + 0.5rem);
     --hud-height: max(112px, 7rem);
     --dock-height: max(224px, calc(var(--hud-height) + var(--pad-height)));
+    --menu-inset: 16px;
+    --menu-left: max(var(--menu-inset), env(safe-area-inset-left));
+    --menu-right: max(var(--menu-inset), env(safe-area-inset-right));
+    --menu-button-gap: 0.5rem;
+    --menu-radius: 0.75rem;
+    --menu-shadow: 0 0 0.5rem rgb(0 0 0 / 45%);
+    --menu-open-time: 160ms;
+    --menu-close-time: 100ms;
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
@@ -153,9 +161,11 @@ main > :not(.view) { flex: none; }
 main:not(.starting) .view { flex: 1; min-height: 7rem; }
 main:not(.starting) > .view:has(> .menu-screen:not([hidden])) { min-height: 0; }
 main:is(.in-play, .in-world, .in-game-panel) {
+    --play-padding-left: max(0.25rem, env(safe-area-inset-left));
+    --play-padding-right: max(0.25rem, env(safe-area-inset-right));
     gap: 0.25rem;
     padding-block: env(safe-area-inset-top) max(0.25rem, env(safe-area-inset-bottom));
-    padding-inline: max(0.25rem, env(safe-area-inset-left)) max(0.25rem, env(safe-area-inset-right));
+    padding-inline: var(--play-padding-left) var(--play-padding-right);
 }
 .view-bar {
     display: flex;
@@ -494,7 +504,7 @@ main:not(.dpad-controls, .in-world) #message-recall:enabled:active { background:
 dt { color: var(--muted); }
 
 .view-bar { min-height: 44px; padding-inline: 0.625rem 0.25rem; }
-.view:has(.menu-screen:not([hidden])) .view-bar { min-height: 2rem; }
+:where(main:not(.menu-open)) .view:has(.menu-screen:not([hidden])) .view-bar { min-height: 2rem; }
 #monster-sort {
     display: flex;
     flex: none;
@@ -540,17 +550,17 @@ dt { color: var(--muted); }
 .inspecting-map .view { --journal-track: 0px; }
 
 .dpad-controls { --map-tools-height: auto; }
-.dpad-controls #open-menu, #open-map-lists {
+.dpad-controls :is(#open-menu, #open-map-lists) {
     position: absolute;
     grid-area: content;
     inset-block-end: 0.25rem;
     z-index: 1;
 }
 .dpad-controls #open-menu { inset-inline-end: 0.25rem; }
-#open-menu { flex: none; pointer-events: auto; }
+#open-menu, #open-map-lists { flex: none; pointer-events: auto; }
 #map-keyboard-toggle { pointer-events: auto; }
 #open-map-lists { inset-inline-start: 0.25rem; display: grid; place-items: center; }
-:is(.in-world, .inspecting-map).dpad-controls #open-menu, :is(.in-world, .inspecting-map) :is(#open-map-lists, #monster-health) {
+:is(.in-world, .inspecting-map).dpad-controls :is(#open-menu, #open-map-lists), :is(.in-world, .inspecting-map) #monster-health {
     position: relative;
     grid-area: map-tools;
     inset: auto;
@@ -573,41 +583,63 @@ dt { color: var(--muted); }
 :is(#open-map-lists, #map-keyboard-toggle)[aria-expanded="true"] { border-color: var(--accent); }
 
 #map-lists {
+    --list-menu-left: max(0px, var(--menu-left) - var(--play-padding-left) - 1px);
+    --list-menu-bottom: calc(var(--map-button-size) + 0.25rem + var(--menu-button-gap));
     position: absolute;
     grid-area: content;
-    inset-inline-start: 0.25rem;
-    inset-block-end: calc(var(--map-button-size) + 0.5rem);
+    inset-inline-start: var(--list-menu-left);
+    inset-block-end: var(--list-menu-bottom);
     z-index: 3;
-    display: grid;
-    gap: 0.25rem;
+    display: flex;
     width: max-content;
-    max-width: calc(100% - 0.5rem);
-    max-height: calc(100% - var(--map-button-size) - 0.75rem);
+    max-width: calc(100% - var(--list-menu-left) - 0.25rem);
+    max-height: calc(100% - var(--list-menu-bottom) - 0.25rem);
+    overflow: clip;
+    filter: drop-shadow(var(--menu-shadow));
+}
+:is(.in-world, .inspecting-map) #map-lists { --list-menu-bottom: var(--menu-button-gap); }
+.in-world.dpad-controls .view:has(> #monster-health[hidden]):has(#map-keyboard-toggle[hidden]) > #map-lists {
+    --list-menu-left: calc(var(--map-button-size) + 0.25rem + var(--menu-button-gap));
+    --list-menu-bottom: 0.25rem;
+    grid-area: content-start / 1 / map-tools-end / -1;
+}
+#map-lists #map-list-actions {
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 0.375rem;
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-    background: var(--panel);
-    box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 60%);
 }
-#map-lists button { min-height: var(--map-button-size); background: color-mix(in srgb, var(--panel) 90%, transparent); }
-#map-lists button:enabled:active { background: var(--pressed); }
-#map-list-actions { display: grid; gap: 0.25rem; }
-#map-info-actions { display: none; }
-#actions-screen #map-info-actions { display: grid; gap: 0.25rem; }
-#actions-screen #map-info-actions button, #map-list-actions button {
+#map-lists button { min-height: var(--map-button-size); }
+#map-list-actions, #map-info-actions { display: grid; gap: 0.25rem; }
+#actions-screen button:has(> svg), #map-list-actions button {
     display: flex;
     align-items: center;
     gap: 0.5rem;
     padding-inline: 0.5rem;
     text-align: start;
 }
-#map-info-actions svg { flex: none; width: var(--list-key-width); color: var(--accent); }
-#map-info-actions button > span:first-of-type { flex: 1; }
-#info-effects-count { color: var(--muted); }
-main:not(.dpad-controls) #map-list-actions { border-block: 1px solid var(--border); margin-block: 0.25rem; padding-block: 0.25rem; }
-#actions-screen :is(#map-info-actions, #map-list-actions) button::after {
+@media (max-width: 22rem) {
+    .dpad-controls #map-lists {
+        --list-key-width: auto;
+        max-width: calc(100% - var(--list-menu-left) - 3 * var(--map-button-size) - 1rem);
+        #map-list-actions, button { padding-inline: 0.25rem; }
+        button { gap: 0.25rem; }
+    }
+}
+#actions-screen svg {
+    flex: none;
+    width: var(--list-key-width);
+    height: 20px;
+    color: var(--accent);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+#actions-screen .keyboard-icon { height: 16px; }
+#actions-screen hr { flex: none; margin: 0.25rem 0; border: 0; border-top: 1px solid var(--border); }
+#actions-screen .retire-action { margin-block-end: 0.5rem; }
+#map-info-actions button::after,
+#actions-screen button:is([data-panel], .menu-link)::after {
     content: "";
     flex: none;
     width: 0.4rem;
@@ -617,7 +649,6 @@ main:not(.dpad-controls) #map-list-actions { border-block: 1px solid var(--borde
     border-right: 1px solid var(--muted);
     transform: rotate(45deg);
 }
-:is(.in-world, .inspecting-map) #map-lists { inset-block-end: 0.25rem; max-height: calc(100% - 0.5rem); }
 
 #monster-health {
     position: absolute;
@@ -716,11 +747,20 @@ main:not(.dpad-controls) {
     --map-button-size: 44px;
     grid-area: content;
     inset-inline: 0.375rem auto;
-    inset-block-end: clamp(0.375rem, 100% - 3 * var(--map-button-size) - 0.875rem,
+    inset-block-end: clamp(0.375rem, 100% - 4 * var(--map-button-size) - 1.125rem,
         0.375rem + var(--map-tools-offset, 0px));
     flex-direction: column;
 }
 .in-world:not(.dpad-controls)[data-map-button-side="right"] > .view > .view-bar { inset-inline: auto 0.375rem; }
+.in-world .view-bar #map-lists {
+    --list-menu-bottom: calc(var(--map-button-size) + 0.25rem);
+    inset-inline: calc(100% + var(--menu-button-gap)) auto;
+    max-width: calc(100vw - var(--play-padding-left) - var(--play-padding-right) - var(--map-button-size) - 1.25rem);
+    pointer-events: auto;
+}
+.in-world[data-map-button-side="right"] .view-bar #map-lists {
+    inset-inline: auto calc(100% + var(--menu-button-gap));
+}
 .compact-controls > .view {
     --map-tools-offset: calc(var(--map-button-size) + 0.25rem - 2 * (var(--swipe-play-height) - var(--swipe-action-height)));
 }
@@ -754,7 +794,7 @@ main:not(.dpad-controls) {
     }
 }
 main:not(.dpad-controls):is(.choosing, .inspecting-map, .swipe-message-pause, :has(#terminal-screen:not([hidden])))
-    :is(#open-menu, #zoom, #map-keyboard-toggle, .view > #target-info) {
+    :is(#open-menu, #open-map-lists, #zoom, #map-keyboard-toggle, .view > #target-info) {
     display: none;
 }
 :is(.in-world, .inspecting-map):not(.dpad-controls) #monster-health {
@@ -1287,7 +1327,6 @@ main.swipe-message-pause #message-pause { grid-template-columns: minmax(0, 1fr);
 .command-warning { margin: 0; padding: 0.625rem; color: var(--accent); font-size: 0.875rem; line-height: 1.45; white-space: pre-line; }
 #picker-prompt { margin: 0; padding: 0.625rem; font-size: 0.875rem; line-height: 1.45; }
 #picker .command-warning { border-top: 1px solid var(--border); }
-#actions-screen .control-mode-option { display: block; text-align: start; }
 .control-mode-option small { display: block; margin-top: 0.25rem; color: var(--muted); font-weight: normal; }
 #actions-screen .map-button-side button { text-align: center; }
 #actions-screen :is(.control-mode-option, .map-button-side button)[aria-pressed="true"] {
@@ -1321,7 +1360,8 @@ main.inspection-expanded .controls,
     overscroll-behavior: contain;
 }
 .picker-bar { display: flex; flex: none; align-items: center; justify-content: space-between; }
-.stable-picker .picker-bar, .picker-bar:has(#picker-toggle:not([hidden])) { padding-block: 0.25rem; }
+.stable-picker .picker-bar,
+:is(.view-bar, .picker-bar):has(> button:not([hidden])) { padding-block: 0.25rem; }
 #picker-heading {
     min-width: 0;
     padding: 0.625rem;
@@ -1367,8 +1407,44 @@ details > summary::after {
 details[open] > summary::after {
     transform: translateY(-0.125rem) rotate(225deg);
 }
-#picker .menu-rows button {
-    padding-block: 0.25rem;
+#picker .menu-rows button { padding-block: 0.25rem; }
+.map-actions-panel, #map-lists #map-list-actions {
+    gap: 0.25rem;
+    padding: 0.375rem;
+    border: 1px solid var(--border);
+    border-radius: var(--menu-radius);
+    background: var(--panel);
+}
+@media (prefers-reduced-motion: no-preference) {
+    main { --menu-side: -1; }
+    main.dpad-controls, main[data-map-button-side="right"] { --menu-side: 1; }
+    main:not(.dpad-controls) #map-lists { --list-start: translateX(calc(100% * var(--menu-side))); }
+    .dpad-controls #map-lists { --list-start: translateX(-100%); }
+    :is(#picker-toggle, #inspection-toggle, #birth-toggle, #hero-actions, #stair-menu-toggle)::after,
+    details > summary::after, .defense-rows button::after {
+        transition: transform 120ms ease-in-out;
+    }
+    :is(#map-lists, #map-cell-actions) > * {
+        transition: transform var(--menu-open-time) ease-out;
+        @starting-style { transform: var(--list-start, translateY(100%)); }
+    }
+    #map-lists, #map-cell-actions { transition: none; }
+    #open-map-lists:enabled:not([hidden]) + #map-lists[hidden] {
+        display: flex !important;
+        visibility: hidden;
+        transition: visibility 0s var(--menu-close-time);
+        > * {
+            transform: var(--list-start);
+            transition: transform var(--menu-close-time) ease-in;
+        }
+    }
+    .game-controls-row:has(#hero-actions:not([hidden])) > #map-cell-actions[hidden] {
+        transition: display var(--menu-close-time) allow-discrete;
+        > * {
+            transform: translateY(100%);
+            transition: transform var(--menu-close-time) ease-in;
+        }
+    }
 }
 .game-controls-row {
     --pad-gap: 8px;
@@ -1519,27 +1595,29 @@ button kbd:not(.key-hint) {
     background: var(--pressed);
 }
 #map-cell-actions {
+    --action-menu-offset: max(0px, var(--menu-right) - var(--play-padding-right) - var(--pad-margin, 0px));
     position: absolute;
-    inset-inline-end: 0;
-    width: min(13.25rem, 100%);
-    inset-block-end: calc(100% + 0.25rem);
+    inset-inline-end: var(--action-menu-offset);
+    width: min(13.25rem, 100% - var(--action-menu-offset));
+    inset-block-end: calc(100% + var(--menu-button-gap));
     z-index: 6;
+    overflow: clip;
+    filter: drop-shadow(var(--menu-shadow));
+}
+.dpad-controls #map-cell-actions {
+    --pad-margin: calc((100vw - var(--play-padding-left) - var(--play-padding-right) - 100%) / 2);
+}
+.map-actions-panel {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
     max-height: min(24rem, calc(100dvh - var(--pad-height) - env(safe-area-inset-top)
         - max(0.25rem, env(safe-area-inset-bottom)) - 0.75rem));
-    padding: 0.375rem;
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-    background: var(--panel);
-    box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 60%);
 }
-:where(main:not(.compact-controls)) .game-controls-row:has(#explore-action[aria-expanded="true"]) > #map-cell-actions {
-    inset-block-end: calc(var(--pad-height) - var(--pad-row-height));
+#map-cell-actions[data-menu="explore"] {
+    inset-block-end: calc(2 * var(--pad-row-height) + 0.25rem + var(--menu-button-gap));
 }
-.compact-controls .game-controls-row:has(#explore-action[aria-expanded="true"]) > #map-cell-actions {
-    inset-block-end: calc(var(--swipe-play-height) + 0.25rem);
+.compact-controls #map-cell-actions[data-menu="explore"] {
+    inset-block-end: calc(var(--swipe-play-height) + var(--menu-button-gap));
 }
 #map-action-buttons {
     min-height: 0;
@@ -1563,7 +1641,6 @@ button kbd:not(.key-hint) {
 #map-action-footer { display: flex; flex: none; flex-wrap: wrap; gap: 0.25rem; }
 #map-action-footer > button { flex: 1 1 calc(50% - 0.125rem); min-width: 0; }
 #map-action-footer > :is(.primary-action, #close-map-cell-actions) { flex-basis: 100%; }
-.dpad-controls #close-map-cell-actions { background: var(--panel); }
 #map-action-description { padding: 0.375rem 0.5rem; font-size: 0.875rem; line-height: 1.35; overflow-wrap: anywhere; }
 #map-action-direction { padding: 0.375rem 0.5rem; color: var(--accent); font-size: 0.875rem; }
 #map-cell-actions.choosing-direction #map-action-footer > :not(#close-map-cell-actions) { display: none; }
@@ -1760,7 +1837,7 @@ main:has(#option-digits:not([hidden])) #keyboard-toggle { display: none !importa
     overflow: hidden;
     clip-path: inset(50%);
 }
-#actions-screen button:not(:has(kbd)) { display: block; }
+#actions-screen button:not(:has(kbd, svg)) { display: block; }
 #birth-review { display: grid; gap: 0.5rem; padding: 0.5rem 0.625rem; }
 #character-screen:has(#character-panel:not([hidden])) { display: grid; grid-template-rows: minmax(0, 1fr); border: 0; }
 .view:has(#character-panel:not([hidden])) > .view-bar { display: none; }
@@ -2198,7 +2275,7 @@ main.inscribing #text-title { font-size: 1rem; }
 .birth-name-row button { flex: none; padding-inline: 0.625rem; }
 .rolled-stats :is(.birth-cost, .birth-stat-total) { display: none; }
 #birth-roll-actions { margin: 0.5rem; }
-main:not(.starting):has(:is(#birth-stats, #name-screen, #text-screen, #knowledge-search):not([hidden]),
+main:not(.starting, .menu-open):has(:is(#birth-stats, #name-screen, #text-screen, #knowledge-search):not([hidden]),
     #character-screen:not([hidden]) #character-name-editor:not([hidden])) {
     position: fixed;
     inset: var(--visible-viewport-top, 0px) 0 auto;
@@ -2252,7 +2329,7 @@ main:not(.starting):has(:is(#birth-stats, #name-screen, #text-screen, #knowledge
 :is(#birth-history-value, #text-history-value) {
     max-height: max(3.5rem, calc(var(--visible-viewport-height, 100dvh) - 11rem));
 }
-.options-menu .menu-rows button { font-size: 0.9375rem; }
+.options-menu .menu-rows button, .menu-open .menu-rows button { font-size: 0.9375rem; }
 .options-menu .menu-rows .read-only { opacity: 1; color: var(--muted); }
 .options-menu .menu-rows [aria-pressed="true"] .price { color: var(--hp-color); }
 .options-menu .menu-rows [aria-pressed="false"] .price { color: var(--muted); }
@@ -2303,7 +2380,7 @@ main.choosing .view { min-height: 0; }
     overscroll-behavior: contain;
 }
 .choosing .controls > :not(#picker) { flex: none; }
-.choosing .controls:has(> .key-panel:not([hidden])) > #picker:not(.resizable) { flex: none; }
+.choosing:not(.menu-open) .controls:has(> .key-panel:not([hidden])) > #picker:not(.resizable) { flex: none; }
 main.choosing:not(.dpad-controls) .controls:has(> .key-panel:not([hidden])):has(> #picker:not(.resizable)) {
     flex-shrink: 1;
     max-height: none;
@@ -2318,7 +2395,7 @@ main.picker-expanded .controls, .choosing .controls:has(#stat-method-character:n
     flex: 1;
     max-height: 100%;
 }
-.picker-expanded :is(#picker-list, #actions-screen) { flex: 1; }
+.picker-expanded #picker-list { flex: 1; }
 #picker-description { max-height: none; }
 .picker-expanded #picker-list:not([hidden]) ~ #picker-description { max-height: 50%; }
 :root:has(#message-dialog[open]) { overflow: hidden; }
@@ -2342,7 +2419,7 @@ main.picker-expanded .controls, .choosing .controls:has(#stat-method-character:n
     display: grid;
     grid-template-columns: minmax(0, 1fr) 44px;
     gap: 0.375rem;
-    padding: 0.25rem 0.625rem;
+    padding-inline: 0.625rem;
 }
 :is(#knowledge-search-toggle, #message-search-toggle) { display: grid; place-items: center; color: var(--accent); }
 :is(#knowledge-search-toggle, #message-search-toggle)[aria-expanded="false"] svg > path,
@@ -2388,6 +2465,80 @@ main.picker-expanded .controls, .choosing .controls:has(#stat-method-character:n
     :where(main:not(.dpad-controls)) .game-controls-row:has(#direction-pad:not([hidden])) #stop-action { grid-column: 1 / -1; }
     .travelling-controls:where(:not(.dpad-controls)) .game-controls-row:has(#direction-pad:not([hidden])) #stop-action { grid-column: 4; }
     :where(main:not(.dpad-controls)) #quick-actions button { font-size: 0.75rem; }
+}
+
+main.menu-open {
+    --menu-bottom: max(var(--menu-inset), env(safe-area-inset-bottom));
+    --viewport-bottom: calc(var(--visible-viewport-top, 0px) + var(--visible-viewport-height, 100dvh));
+    --menu-bottom-offset: calc(100dvh - var(--viewport-bottom) + var(--menu-bottom));
+    position: fixed;
+    inset: auto var(--menu-right) var(--menu-bottom-offset) var(--menu-left);
+    height: 70dvh;
+    max-height: calc(var(--visible-viewport-height, 100dvh) - var(--menu-bottom) - max(var(--menu-inset), env(safe-area-inset-top)));
+    min-height: 0;
+    padding: 0.375rem;
+}
+main.menu-open::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border: 1px solid var(--border);
+    border-radius: var(--menu-radius);
+    background: var(--panel);
+    box-shadow: var(--menu-shadow);
+}
+#menu-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    background: rgb(0 0 0 / 48%);
+    touch-action: none;
+}
+.menu-open :is(#map-screen, #hud) {
+    position: fixed;
+    z-index: -3;
+    top: var(--map-top);
+    left: var(--map-left);
+    width: var(--map-width);
+    height: var(--map-height);
+    pointer-events: none;
+}
+.menu-open #hud { display: grid !important; }
+.menu-open #map-screen { display: block !important; visibility: visible; }
+main.menu-open > .view {
+    flex: 1;
+    min-height: 0;
+    border: 0;
+    background: transparent;
+}
+main.menu-open :is(.view-bar, .picker-bar) { padding-block-start: 0; }
+.menu-open :is(#view-title, #picker-heading) { font-size: 1rem; color: var(--accent); }
+.menu-open #help-screen:has(> #help-index:not([hidden])) { padding: 0.25rem; }
+.menu-open #help-index { gap: 0.25rem; }
+main.menu-open.choosing:not(:has(#message-pause:not([hidden]))) > .view {
+    flex: none;
+    height: 0;
+    visibility: hidden;
+}
+main.menu-open.choosing .controls {
+    flex: 1;
+    max-height: none;
+    padding: 0;
+    border: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+    main.menu-open:is(.menu-entering, [inert]) {
+        --menu-transform: translateX(calc(100vw * var(--menu-side)));
+    }
+    main.menu-open.menu-entering { --menu-transition: none; }
+    main.menu-open[inert] { --menu-transition: transform var(--menu-close-time) ease-in; }
+    main.menu-open::before,
+    main.menu-open > .view > :not(#map-screen),
+    main.menu-open > .controls {
+        transform: var(--menu-transform, none);
+        transition: var(--menu-transition, transform var(--menu-open-time) ease-out);
+    }
 }
 
 @media (max-width: 340px) {

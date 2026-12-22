@@ -133,8 +133,6 @@ const mapLists = document.querySelector("#map-lists");
 const mapInfoActions = document.querySelector("#map-info-actions");
 const mapListActions = document.querySelector("#map-list-actions");
 const infoCharacter = document.querySelector("#info-character");
-const infoEffects = document.querySelector("#info-effects");
-const infoEffectsCount = document.querySelector("#info-effects-count");
 const infoMessages = document.querySelector("#info-messages");
 const mapKeyboardToggle = document.querySelector("#map-keyboard-toggle");
 const openMenu = document.querySelector("#open-menu");
@@ -316,15 +314,17 @@ const previousRoll = document.querySelector("#previous-roll");
 const birthHistoryValue = document.querySelector("#birth-history-value");
 let birthHistoryEdited = false;
 const actionsScreen = document.querySelector("#actions-screen");
-const tilesMenu = makeButton("Tiles: ASCII");
-tilesMenu.removeAttribute("aria-label");
-tilesMenu.setAttribute("aria-controls", "actions-screen");
-tilesMenu.addEventListener("click", () => showPanel("tiles", openMenu));
+const menuBackdrop = document.querySelector("#menu-backdrop");
+const menuIcons = document.querySelector("#menu-icons").content;
+function menuIcon(name) {
+    return menuIcons.querySelector(`[data-icon="${name}"]`).cloneNode(true);
+}
 const themeMenu = document.createElement("button");
 themeMenu.type = "button";
 themeMenu.addEventListener("click", () => atlasTheme.toggle());
 function updateThemeButton() {
-    themeMenu.textContent = document.documentElement.dataset.theme === "light" ? "Theme: Light" : "Theme: Dark";
+    const light = document.documentElement.dataset.theme === "light";
+    themeMenu.replaceChildren(menuIcon(light ? "sun" : "moon"), light ? "Theme: Light" : "Theme: Dark");
 }
 updateThemeButton();
 window.addEventListener("atlas-theme-change", updateThemeButton);
@@ -336,18 +336,14 @@ const rest = document.querySelector("#rest");
 const keyboard = document.querySelector("#keyboard");
 const keyboardUtilities = document.querySelector("#keyboard-utilities");
 const keyboardToggle = document.querySelector("#keyboard-toggle");
-mapKeyboardToggle.append(keyboardToggle.querySelector(".keyboard-icon").cloneNode(true));
+const keyboardIcon = keyboardToggle.querySelector(".keyboard-icon");
+mapKeyboardToggle.append(keyboardIcon.cloneNode(true));
 
 const specialKeys = new Map([
     ["Enter", 13], ["Backspace", 8], ["Escape", 27], ["Save", 19], ["SaveAndQuit", 24], ["Tab", 9],
     ["ArrowDown", 0x80], ["ArrowLeft", 0x81], ["ArrowRight", 0x82], ["ArrowUp", 0x83],
     ["Ctrl+A", 1], ["Ctrl+P", 16], ["CtrlT", 20], ["Ctrl+V", 22],
 ]);
-const gameMenu = [
-    ["=", "Options"], ["?", "Help"], ["~", "Knowledge"],
-    ["Q", "Retire character and quit"],
-    ["Save", "Save"], ["SaveAndQuit", "Save and quit"],
-];
 const useCommand = ["U", "Use an item", "X", "Use"];
 const repeatCommand = ["n", "Repeat previous command", "Ctrl+V"];
 const spellCommands = {
@@ -443,6 +439,7 @@ const birthScroll = new Map();
 const openMenuGroups = new Set();
 let openPanel;
 let menuView;
+let menuSection;
 let panelTrigger;
 let characterEntry;
 let menuAfterLook = false;
@@ -479,6 +476,7 @@ let applyingUpdate = false;
 let updateProgress = 0;
 let resultURL;
 let helpPage;
+let helpIndexScroll = 0;
 let outcomeSaveFailed = false;
 let stopped = false;
 let loadingTiles;
@@ -555,12 +553,11 @@ function applyControlMode() {
     main.classList.toggle("dpad-controls", dpad);
     if (dpad) {
         mainView.after(hud);
-        mapLists.after(openMenu);
+        discoveryArrow.after(openMapLists, mapLists, openMenu);
     } else {
         mainView.before(hud);
-        viewTitle.parentElement.append(openMenu);
+        viewTitle.parentElement.append(openMapLists, mapLists, openMenu);
     }
-    mapLists.append(mapInfoActions, mapListActions);
     updateMapListsDisclosure();
     worker?.postMessage({ type: "control-mode", mode: preferences.controlMode });
 }
@@ -721,7 +718,7 @@ function keepMapPosition(view, player, target, tracked, reset) {
             };
             const area = { left: screen.left, top: screen.top, right: screen.right, bottom };
             const offset = avoidMapControls(cell(player), cell(target ?? tracked), area,
-                [zoom, openMenu, mapKeyboardToggle, mapCellActions], !mapCellActions.hidden);
+                [zoom, openMapLists, openMenu, mapKeyboardToggle, mapCellActions], !mapCellActions.hidden);
             if (offset) {
                 x += offset.x;
                 y += offset.y;
@@ -909,7 +906,6 @@ function renderHudEffects(conditions) {
         label === hudConditions[i].label && color === hudConditions[i].color &&
         group === hudConditions[i].group && critical === hudConditions[i].critical)) return;
     hudConditions = entries;
-    infoEffectsCount.textContent = String(entries.length);
     hudStatus.setAttribute("aria-label", ["Effects", ...entries.map(effect => effect.label)].join(", "));
     fitHudEffects();
 }
@@ -1374,9 +1370,8 @@ function isShopStockChoice(state) {
 }
 
 function isChoosing() {
-    if (context.postmortem && (menu || mode === "details")) return false;
-    return openPanel ? openPanel !== "character" :
-        !!menu?.burden || (!!menu?.choice && !isShopStockChoice(menu)) || promptModes.has(mode) || isTextPrompt() || inspectingChoice;
+    if (openPanel || ((context.postmortem || menuSection) && (menu || mode === "details"))) return false;
+    return !!menu?.burden || (!!menu?.choice && !isShopStockChoice(menu)) || promptModes.has(mode) || isTextPrompt() || inspectingChoice;
 }
 
 function isExpandableList(state) {
@@ -1408,7 +1403,7 @@ function isResultsScreen() {
     return mode === "results-list" || mode === "results-file";
 }
 
-function closeInputPanel(closeKeyboard = true) {
+function closeInputPanel(closeKeyboard = true, button) {
     if (!birthPreview.hidden && birthPreview.classList.contains("expanded")) {
         birthPreview.classList.remove("expanded");
         updateBirthToggle();
@@ -1433,8 +1428,12 @@ function closeInputPanel(closeKeyboard = true) {
         dismissMapActions();
         return true;
     }
-    if (["tiles", "commands", "controls"].includes(openPanel) && panelTrigger === openMenu) {
+    if (menuView && openPanel && panelTrigger === openMenu) {
         showPanel("menu", panelTrigger);
+        return true;
+    }
+    if (openPanel === "menu" && button !== cancelKey) {
+        dismissMenu();
         return true;
     }
     if (openPanel) {
@@ -1448,12 +1447,52 @@ function closeInputPanel(closeKeyboard = true) {
     return true;
 }
 
+function updateMenuSheet() {
+    const visible = !!menuSection || (!!openPanel && openPanel !== "character");
+    if (visible === !menuBackdrop.hidden) return;
+    for (const element of [views.map.viewport, hud]) {
+        const bounds = visible && element.getBoundingClientRect();
+        for (const name of ["top", "left", "width", "height"]) {
+            if (visible) element.style.setProperty("--map-" + name, bounds[name] + "px");
+            else element.style.removeProperty("--map-" + name);
+        }
+    }
+    views.map.viewport.inert = visible;
+    menuBackdrop.hidden = !visible;
+    main.classList.toggle("menu-open", visible);
+}
+
+function menuPageId(state) {
+    if (!state) return;
+    return JSON.stringify([state.id, state.title, state.options, state.selectionTitle, state.prompt, !!state.search]);
+}
+
+async function dismissMenu() {
+    if (main.inert || request === undefined || !messagePause.hidden) return;
+    const menuRequest = request;
+    main.inert = true;
+    const slides = main.getAnimations({ subtree: true }).filter(animation => animation.transitionProperty === "transform");
+    await Promise.allSettled(slides.map(animation => animation.finished));
+    main.inert = false;
+    if (request !== menuRequest || !messagePause.hidden) return;
+    if (menuSection) {
+        if (sendInput({ type: "key", code: keyCode("Escape") })) {
+            menuSection.closing = new Set([menuPageId(menu) ?? mode]);
+        }
+    } else {
+        showPanel();
+        openMenu.focus({ preventScroll: true });
+    }
+}
+
+menuBackdrop.addEventListener("click", dismissMenu);
+
 function showPanel(panel, trigger, effects = false) {
+    const entering = panel === "menu" && menuBackdrop.hidden;
+    if (entering) main.classList.add("menu-entering");
     const returning = panel === "menu" && openPanel && menuView;
-    if (openPanel === "menu" && panel) {
-        menuView = { expanded: pickerExpanded, scroll: actionsScreen.scrollTop };
-    } else if (returning) pickerExpanded = returning.expanded;
-    else if (!panel || !openPanel) pickerExpanded = false;
+    if (openPanel === "menu" && panel) menuView = { panel, scroll: actionsScreen.scrollTop };
+    pickerExpanded = false;
     if (!panel || panel === "menu") menuView = undefined;
     openPanel = panel;
     panelTrigger = trigger;
@@ -1463,10 +1502,18 @@ function showPanel(panel, trigger, effects = false) {
     }
     updateView();
     updateControls();
+    if (entering) {
+        main.getBoundingClientRect();
+        main.classList.remove("menu-entering");
+    }
     if (panel === "character") focusCharacter(effects);
-    else if (panel === "commands" && !world?.quickActions?.commanding) pickerHeading.focus({ preventScroll: true });
-    else if (panel) actionsScreen.querySelector("button:enabled")?.focus({ preventScroll: true });
-    if (returning) actionsScreen.scrollTop = returning.scroll;
+    else if (panel === "commands" && !world?.quickActions?.commanding) {
+        actionsScreen.focus({ preventScroll: true });
+    } else if (panel) {
+        if (returning) actionsScreen.scrollTop = returning.scroll;
+        const selector = returning ? `[data-panel="${returning.panel}"]` : "button:enabled";
+        actionsScreen.querySelector(selector)?.focus({ preventScroll: true });
+    }
 }
 
 function updateControls() {
@@ -1595,7 +1642,7 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
         mapCellActions.contains(document.activeElement));
     vitals.disabled = disabled || stopVisible || !(command || context.character);
     infoCharacter.disabled = vitals.disabled;
-    hudStatus.disabled = infoEffects.disabled = vitals.disabled || !hudConditions.length;
+    hudStatus.disabled = vitals.disabled || !hudConditions.length;
     stopAction.hidden = !stopVisible;
     setActions(playKeys, showPlayActions || runningFromPad || keepActions, stopVisible ? !runningFromPad : disabled);
     const commanding = !!world?.quickActions?.commanding;
@@ -1617,16 +1664,20 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     walkMode.setAttribute("aria-pressed", String(!showRun));
     runModeButton.setAttribute("aria-pressed", String(showRun));
     openMenu.disabled = disabled || (!command && (usesDpad() || !isLooking())) || !!openPanel || stopVisible;
-    openMapLists.hidden = !usesDpad() || zoom.hidden;
+    openMapLists.hidden = zoom.hidden || (!usesDpad() && (!command || showKeyboard));
     openMapLists.disabled = disabled || !mapCommandsAvailable || !context.worldView || !!mapDirectionAction;
     if (openMapLists.hidden || openMapLists.disabled) setMapListsOpen(false);
     mapLists.disabled = openMapLists.disabled;
     heroActions.setAttribute("aria-expanded", String(playerMenu && !stairMenu));
     exploreAction.setAttribute("aria-expanded", String(stairMenu));
     stairMenuToggle.setAttribute("aria-expanded", String(stairMenu));
+    mapCellActions.hidden = mapCellActions.inert = !inspectingCell;
+    if (!inspectingCell) return;
+    mapCellActions.disabled = disabled;
+    if (playerMenu) mapCellActions.dataset.menu = stairMenu ? "explore" : "actions";
+    else delete mapCellActions.dataset.menu;
     closeMapCellActions.hidden = playerMenu && !mapDirectionAction;
     mapActionFooter.hidden = stairMenu && closeMapCellActions.hidden;
-    setActions(mapCellActions, inspectingCell, disabled);
     mapCellActions.classList.toggle("choosing-direction", !!mapDirectionAction);
     mapActionButtons.hidden = !!mapDirectionAction || !mapActionButtons.childElementCount;
     mapActionDirection.hidden = !mapDirectionAction;
@@ -1683,6 +1734,7 @@ function getConfirmAction(closesScreen) {
 }
 
 function getCancelLabel() {
+    if (openPanel === "menu") return "Close";
     if (mode === "locate" || isLooking()) return "Back";
     if (mode === "confirm") return context.castWarning ? "No" : "Cancel";
     if (openPanel) return "Back";
@@ -1872,7 +1924,7 @@ function updateAimKeyboard() {
     const parent = compactKeyboard ? keyboard.lastElementChild : viewTitle.parentElement;
     if (zoom.parentElement !== parent) {
         if (compactKeyboard) parent.append(mapKeyboardToggle, zoom);
-        else parent.append(zoom, mapKeyboardToggle);
+        else viewTitle.after(zoom, mapKeyboardToggle);
     }
 }
 
@@ -2287,9 +2339,9 @@ new ResizeObserver(renderJournal).observe(journal);
 new ResizeObserver(renderPausedJournal).observe(pausedRecall);
 
 function updateView(state = world, region = views.target.crop, returningToTarget = false) {
-    const previous = activeView;
     const previousSpeed = world?.speed;
     world = state;
+    updateMenuSheet();
     if (!world?.mapStatus?.discoveries?.cells.size) exploreCamera.reset();
     const choosing = isChoosing();
     activeList = choosing ? pickerList : pageList;
@@ -2301,7 +2353,8 @@ function updateView(state = world, region = views.target.crop, returningToTarget
         controls.style.removeProperty("--picker-height");
     }
     main.classList.toggle("picker-expanded", choosing && pickerExpanded);
-    mainView.inert = hud.inert = choosing;
+    mainView.inert = choosing;
+    hud.inert = choosing || !menuBackdrop.hidden;
     const statMethod = !!menu?.birth && menu.choice;
     mainView.hidden = statMethod;
     statMethodCharacter.hidden = !statMethod;
@@ -2329,15 +2382,22 @@ function updateView(state = world, region = views.target.crop, returningToTarget
         else controls.setAttribute("aria-modal", "true");
         controls.setAttribute("aria-labelledby", "picker-heading");
         renderPicker();
-        updatePrompt();
-        if (world) renderWorld(world, previousSpeed);
-        draw();
-        return;
+    } else {
+        updateMainView(region, returningToTarget);
+        pickerList.state = undefined;
+        controls.removeAttribute("role");
+        controls.removeAttribute("aria-modal");
+        controls.removeAttribute("aria-labelledby");
+        renderMenu(menu);
+        if (openPanel) pageList.screen.hidden = true;
     }
-    pickerList.state = undefined;
-    controls.removeAttribute("role");
-    controls.removeAttribute("aria-modal");
-    controls.removeAttribute("aria-labelledby");
+    updatePrompt();
+    draw();
+    if (world) renderWorld(world, previousSpeed);
+}
+
+function updateMainView(region, returningToTarget) {
+    const previous = activeView;
     views.target.crop = region;
     const { fullScreen, inGamePanel, intro, character, outcome } = updateScreenContents();
     const inspectingMap = !inspectionPanel.hidden;
@@ -2345,7 +2405,7 @@ function updateView(state = world, region = views.target.crop, returningToTarget
         (isTargeting() || isDirectionPrompt()) && region ? views.target : views.terminal;
     views.map.viewport.setAttribute("aria-label", isLooking() ? "Look: drag to pan, tap to inspect" : "Angband map");
 
-    const showViewport = !fullScreen && !openPanel && !menu;
+    const showViewport = !fullScreen && !menu && !openPanel;
     const overview = mode === "overview" && context.overview && context.overviewFrame;
     unavailableScreen.hidden = mode === undefined || !showViewport || activeView !== views.terminal || overview;
     for (const view of Object.values(views))
@@ -2373,11 +2433,6 @@ function updateView(state = world, region = views.target.crop, returningToTarget
         }
         centerPending = true;
     }
-    renderMenu(menu);
-    if (openPanel) pageList.screen.hidden = true;
-    updatePrompt();
-    draw();
-    if (world) renderWorld(world, previousSpeed);
 }
 
 function updateScreenContents() {
@@ -2441,9 +2496,9 @@ function controlsHelp() {
         "Tap or hold a map cell to inspect it and see available actions. Use “Walk to” to follow a known route to that cell.",
         "Tap Actions for available commands. Tap the message bar for Message recall.",
         "Tap HP to view your stats or tap an effect to see all active effects. Use the tabs to switch sections. Tap Back to return to the map.",
-        "Open Menu → Character to change your name or save a character dump."
+        "Open Menu → Character to change your name or save a character dump.",
+        "Choose Swipe or D\u2011pad in Menu → Controls."
     );
-    if (openPanel !== "controls") instructions.push("Choose Swipe or D\u2011pad in Menu → Controls.");
     for (const text of instructions) {
         const paragraph = document.createElement("p");
         paragraph.className = "controls-help";
@@ -2497,13 +2552,14 @@ function renderHelpFile(page) {
 
 function showHelpPage(page) {
     const previous = helpPage;
+    if (page && !previous) helpIndexScroll = helpScreen.scrollTop;
     helpPage = page;
     helpIndex.hidden = !!page;
     helpContent.hidden = !page;
     if (page === "controls") helpContent.replaceChildren(controlsHelp());
     else if (page) renderHelpFile(page);
     else helpContent.replaceChildren();
-    helpScreen.scrollTop = 0;
+    helpScreen.scrollTop = !page && previous ? helpIndexScroll : 0;
     const previousButton = !page && helpButtons.find(button => button.dataset.helpPage === previous);
     (previousButton || helpScreen).focus({ preventScroll: true });
 }
@@ -2676,13 +2732,13 @@ function renderPicker() {
     const promptTitle = mode === "confirm" && !context.castWarning ? "Confirm action" :
         mode === "quantity" && !trade ? context.quantity?.verb || "Quantity" : mode === "rest" ? "Rest" :
         isTextPrompt() ? "Text entry" : undefined;
-    const title = panelTitles[openPanel] || tradeTitle || promptTitle || menu?.birth?.title || menu?.selectionTitle || menu?.title || menu?.prompt ||
+    const title = tradeTitle || promptTitle || menu?.birth?.title || menu?.selectionTitle || menu?.title || menu?.prompt ||
         menu?.sections?.find((section) => section.active)?.label ||
         (mode === "rest" ? "Rest (0-9999)" : context.prompt?.trim()) || (mode === "quantity" ? terminalLine(0) : "") ||
         (menu ? "Choices" : screenTitles.get(mode));
-    const resizable = !!menu || !!openPanel || inspectingChoice || !!trade?.description?.codepoints.length;
+    const resizable = !!menu || inspectingChoice || !!trade?.description?.codepoints.length;
     picker.classList.toggle("resizable", resizable);
-    if (!pickerExpanded) pickerToggle.hidden = true;
+    if (!pickerExpanded && pickerToggle.getAttribute("aria-expanded") !== "true") pickerToggle.hidden = true;
     if (menu?.card) pickerHeading.setAttribute("aria-describedby", "knowledge-card-text");
     else if (menu?.birth) pickerHeading.setAttribute("aria-describedby", "birth-choice");
     else pickerHeading.removeAttribute("aria-describedby");
@@ -2691,10 +2747,10 @@ function renderPicker() {
     pickerPrompt.hidden = !pickerPrompt.textContent;
     pickerWarning.textContent = mode === "confirm" ? context.castWarning || "" : "";
     pickerWarning.hidden = !pickerWarning.textContent;
-    pickerToggle.setAttribute("aria-controls", openPanel ? "actions-screen" : trade ? "trade-details" :
+    pickerToggle.setAttribute("aria-controls", trade ? "trade-details" :
         inspectingChoice ? "picker-description" : "picker-list");
     if (resizable) updateExpandButton(pickerToggle, title, pickerExpanded);
-    renderMenu(openPanel ? undefined : menu, inspectingChoice ? context.detail : undefined);
+    renderMenu(menu, inspectingChoice ? context.detail : undefined);
     tradeDetails.hidden = !trade?.description?.codepoints.length;
     renderDescription(tradeDetails.lastElementChild, trade?.description ?? "");
     tradeQuantityLabel.hidden = trade ? trade.maximum <= 1 : !context.quantity?.verb;
@@ -2780,7 +2836,7 @@ function stop(message, failed) {
     world = menu = undefined;
     context = {};
     mapDirectionAction = undefined;
-    openPanel = panelTrigger = characterEntry = undefined;
+    openPanel = menuView = menuSection = panelTrigger = characterEntry = undefined;
     menuAfterLook = false;
     clearPendingInput();
     closeMessagePause();
@@ -2819,6 +2875,31 @@ function handleWorkerMessage({ data }) {
         }
         case "waiting": {
             cancelMapSwipe();
+            if (menuSection?.closing && data.playing && data.mode !== "command") {
+                const page = menuPageId(data.menu) ?? data.mode;
+                if (!menuSection.closing.has(page)) {
+                    menuSection.closing.add(page);
+                    worker.postMessage({ type: "key", code: keyCode("Escape"), request: data.request });
+                    break;
+                }
+                menuSection.closing = undefined;
+            }
+            let returningPanel, returningScroll;
+            if (menuSection) {
+                if (!data.playing || data.mode === "command" ||
+                    (menuSection.panel === "commands" && !data.menu?.choice)) {
+                    if (data.mode === "command" && !menuSection.closing &&
+                        (menuSection.panel === "menu" || menuSection.back)) returningPanel = menuSection;
+                    menuSection = undefined;
+                } else {
+                    const previous = menuPageId(menu);
+                    const next = menuPageId(data.menu);
+                    if (previous !== next) {
+                        if (previous) menuSection.scrolls.set(previous, pageList.scrollArea.scrollTop);
+                        returningScroll = menuSection.scrolls.get(next);
+                    }
+                }
+            }
             if (data.mode === "message-recall") {
                 clearPendingInput();
                 closeMessagePause();
@@ -2894,6 +2975,7 @@ function handleWorkerMessage({ data }) {
                 (wasChoosing || isShopStockChoice(menu) || !!menu?.store?.itemActions);
             const closingKnowledgeSearch = menu?.search && data.menu?.title === "Knowledge" && !data.menu.search;
             const changed = !!menu?.search !== !!data.menu?.search || data.mode !== mode || data.menu?.choice !== menu?.choice ||
+                (menuSection && menu?.options !== data.menu?.options) ||
                 data.menu?.birth?.title !== menu?.birth?.title ||
                 data.menu?.title !== menu?.title || !!data.context.outcome !== !!context.outcome;
             if (changed && menu?.birth) {
@@ -2984,6 +3066,11 @@ function handleWorkerMessage({ data }) {
                 knowledgeScroll = 0;
             }
             menu = data.menu;
+            if (returningPanel) {
+                openPanel = returningPanel.panel;
+                panelTrigger = openMenu;
+                renderActionsPanel();
+            }
             deletingSave = false;
             launch.hidden = true;
             main.classList.remove("starting");
@@ -3022,6 +3109,10 @@ function handleWorkerMessage({ data }) {
             if (changed && mode === "results-list") resultsList.focus({ preventScroll: true });
             if (changed && mode === "results-file") resultsFile.focus({ preventScroll: true });
             if (changed && mode === "help") showHelpPage();
+            if (changed && menuSection && !detailsScreen.hidden) {
+                detailsScreen.scrollTop = 0;
+                detailsScreen.focus({ preventScroll: true });
+            }
             if (changed && menu?.birth && !menu.choice) {
                 const selected = pageList.rows.querySelector('[aria-current="true"]');
                 (savedBirth?.expanded && restoreBirth ? birthCard.firstElementChild : selected)?.focus({ preventScroll: true });
@@ -3039,10 +3130,10 @@ function handleWorkerMessage({ data }) {
                 pageList.scrollArea.scrollTop = knowledgeScroll;
             } else if (closingKnowledgeSearch) {
                 knowledgeSearchToggle.focus({ preventScroll: true });
-            } else if (changed && menu?.card) {
+            } else if (changed && menu?.card && isChoosing()) {
                 pickerHeading.focus({ preventScroll: true });
             } else if ((changed || changedPicker) && mode === "menu" &&
-                (context.outcome || menu?.title || menu?.choice || (wasChoosing && menu))) {
+                (context.outcome || menu?.title || menu?.choice || (menuSection && menu?.options) || (wasChoosing && menu))) {
                 const selected = activeList.rows.querySelector('[aria-current="true"]') ??
                     outcomeActions.querySelector('[aria-current="true"]:not([disabled])');
                 (selected ?? activeList.rows).focus({ preventScroll: true });
@@ -3078,6 +3169,13 @@ function handleWorkerMessage({ data }) {
             if (menuAfterLook && (mode === "command" || !playingGame)) {
                 menuAfterLook = false;
                 if (mode === "command") showPanel("menu", openMenu);
+            }
+            if (returningPanel) {
+                actionsScreen.scrollTop = returningPanel.scroll;
+                actionsScreen.querySelector(`[data-key="${returningPanel.key}"]`)?.focus({ preventScroll: true });
+            } else if (returningScroll !== undefined && !menu?.search) {
+                pageList.scrollArea.scrollTop = returningScroll;
+                lastMenuScrollSize = menuScrollSize(pageList.scrollArea);
             }
             if (mode === "command" && world && !graphicsRestored) {
                 graphicsRestored = true;
@@ -3184,7 +3282,7 @@ function handleWorkerMessage({ data }) {
             if (messageDialog.open) messageDialog.close();
             context = {};
             mapDirectionAction = undefined;
-            openPanel = panelTrigger = characterEntry = undefined;
+            openPanel = menuView = menuSection = panelTrigger = characterEntry = undefined;
             keyboardOpen = false;
             if (!outcomeSaveFailed) saveStatus.hidden = true;
             outcomeSaveFailed = false;
@@ -3295,6 +3393,7 @@ function sendInput(input) {
         mapDirectionAction = undefined;
         draw();
     }
+    if (menuSection) menuSection.back = input.type === "key" && input.code === keyCode("Escape");
     worker.postMessage({ ...input, request, mouseAvailable: finePointer.matches });
     const openingPlayerActions = input.type === "map-cell" && input.openMenu && input.x === world?.x && input.y === world?.y;
     if (input.type !== "set-tiles" && !openingPlayerActions) {
@@ -3570,7 +3669,7 @@ main.addEventListener("click", (event) => {
         return;
     }
     if ((button === cancelKey || (button === confirmKey && context.listSelection?.reading)) &&
-        closeInputPanel(false)) return;
+        closeInputPanel(false, button)) return;
     if (button === confirmKey && menu) {
         sendInput({ type: "menu-row", code: menuCursor });
         return;
@@ -3653,7 +3752,9 @@ main.addEventListener("click", (event) => {
     if (menu?.search && input.type === "menu-row") knowledgeScroll = pageList.scrollArea.scrollTop;
     if (input.type === "store-action") input.row = menuCursor;
     if (!sendInput(input)) return;
-    if (openPanel) showPanel();
+    if (button.classList.contains("menu-link") || (openPanel === "commands" && key === "Enter")) {
+        menuSection = { panel: openPanel, key, scroll: actionsScreen.scrollTop, scrolls: new Map() };
+    } else if (openPanel) showPanel();
     if (controlled || (keyboard.contains(button) && shifted && /^[A-Z]$/.test(key) && keyboardLayer === 0)) {
         controlKey = false;
         shifted = false;
@@ -3859,7 +3960,7 @@ function updateMapListsDisclosure() {
 
 function setMapListsOpen(open) {
     if (mapLists.hidden === !open) return;
-    mapLists.hidden = !open;
+    mapLists.hidden = mapLists.inert = !open;
     updateMapListsDisclosure();
     draw();
 }
@@ -3923,7 +4024,6 @@ function renderQuickActions({ roguelike, quickActions }) {
 }
 
 function renderActionsPanel() {
-    actionsScreen.setAttribute("aria-label", panelTitles[openPanel]);
     actionsScreen.scrollTop = 0;
     if (openPanel === "controls") {
         const heading = document.createElement("h3");
@@ -3944,6 +4044,7 @@ function renderActionsPanel() {
                 runMode = false;
                 applyControlMode();
                 renderActionsPanel();
+                updateView();
                 updateControls();
                 recenterView();
                 actionsScreen.querySelector('.control-mode-option[aria-pressed="true"]').focus({ preventScroll: true });
@@ -3971,7 +4072,6 @@ function renderActionsPanel() {
             }
             actionsScreen.append(label, sides);
         }
-        actionsScreen.append(controlsHelp());
         return;
     }
     const currentGraphics = views.map.frame?.graphicsMode ?? 0;
@@ -3994,40 +4094,46 @@ function renderActionsPanel() {
         }));
         return;
     }
-    let commands;
-    if (openPanel === "menu") {
-        commands = gameMenu;
-    } else if (openPanel === "commands") {
-        commands = [...extraCommands];
-        if (world?.quickActions?.canSteal) commands.push(stealCommand);
-        commands.push(["Enter", "All Angband commands"]);
-    }
-    if (!commands) return;
-    const rows = commands.map((entry) => {
-        const key = commandKey(entry, world?.roguelike);
-        const label = entry[1];
+    const commandButton = (key, label, className) => {
         const button = makeKey(key, label);
         addMenuShortcut(button, key);
+        if (className) button.classList.add(className);
         return button;
-    });
+    };
     if (openPanel === "menu") {
-        tilesMenu.textContent = `Tiles: ${graphicsModes.get(currentGraphics).label}`;
-        const commands = makeButton("Commands");
-        commands.onclick = () => showPanel("commands", openMenu);
+        const panelButton = (panel, label) => {
+            const button = makeButton(label);
+            button.prepend(menuIcon(panel));
+            button.dataset.panel = panel;
+            button.setAttribute("aria-controls", actionsScreen.id);
+            button.onclick = () => showPanel(panel, openMenu);
+            return button;
+        };
+        const commands = panelButton("commands", "Commands");
         const keys = makeButton(keyboardOpen ? "Hide keyboard" : "Keyboard");
+        keys.prepend(keyboardIcon.cloneNode(true));
         keys.setAttribute("aria-controls", keyboard.id);
         keys.disabled = !!mapDirectionAction;
         keys.onclick = () => {
             showPanel();
             toggleKeyboard();
         };
-        const controls = makeButton(`Controls: ${preferences.controlMode === "dpad" ? "D-pad" : "Swipe"}`);
-        controls.onclick = () => showPanel("controls", openMenu);
-        rows.unshift(commands, keys, controls, tilesMenu, themeMenu);
-        if (!usesDpad()) rows.unshift(mapListActions);
-        rows.unshift(mapInfoActions);
-    }
-    if (openPanel === "commands") {
+        const controls = panelButton("controls", `Controls: ${usesDpad() ? "D-pad" : "Swipe"}`);
+        const tiles = panelButton("tiles", `Tiles: ${graphicsModes.get(currentGraphics).label}`);
+        const divider = () => document.createElement("hr");
+        actionsScreen.replaceChildren(
+            mapInfoActions,
+            divider(), commands, keys,
+            divider(), controls, tiles, themeMenu, commandButton("=", "Options", "menu-link"),
+            divider(), commandButton("~", "Knowledge", "menu-link"), commandButton("?", "Help", "menu-link"),
+            divider(), commandButton("Q", "Retire character and quit", "retire-action"),
+            commandButton("Save", "Save"), commandButton("SaveAndQuit", "Save and quit")
+        );
+    } else if (openPanel === "commands") {
+        const commands = [...extraCommands];
+        if (world?.quickActions?.canSteal) commands.push(stealCommand);
+        commands.push(["Enter", "All Angband commands"]);
+        const rows = commands.map(entry => commandButton(commandKey(entry, world?.roguelike), entry[1]));
         const grouped = [];
         for (const [title, keys] of [
             ["Explore", ["p", ".", "R", "l", "[", "]", "<", ">", "/", "M"]],
@@ -4041,11 +4147,11 @@ function renderActionsPanel() {
             grouped.push(heading, ...rows.filter((_, index) => keys.includes(commands[index][0])));
         }
         actionsScreen.replaceChildren(...grouped);
-    } else actionsScreen.replaceChildren(...rows);
+    }
 }
 
 function activatePanelShortcut(event) {
-    if (event.key === "Tab" || (event.key === "Enter" && event.target !== pickerHeading)) return;
+    if (event.key === "Tab" || (event.key === "Enter" && event.target !== actionsScreen)) return;
     let shortcut = event.key;
     if (event.ctrlKey || event.metaKey) {
         if (event.shiftKey || (event.metaKey && shortcut.toLowerCase() !== "s")) return;
@@ -4679,6 +4785,7 @@ openMenu.addEventListener("click", () => {
         menuAfterLook = sendInput({ type: "key", code: keyCode("Escape") });
     }
 });
+
 function openCharacter(trigger, effects = false) {
     if (request === undefined || vitals.disabled || hud.hidden || hud.inert || !messagePause.hidden || messageDialog.open) return;
     cancelMapSwipe();
@@ -4696,12 +4803,10 @@ hudStatus.addEventListener("touchstart", event => {
     }
 }, { passive: false });
 hudStatus.addEventListener("click", () => openCharacter(hudStatus, true));
-for (const button of [infoCharacter, infoEffects]) {
-    button.addEventListener("click", () => {
-        closeInputPanel(false);
-        openCharacter(openMenu, button === infoEffects);
-    });
-}
+infoCharacter.addEventListener("click", () => {
+    showPanel();
+    openCharacter(openMenu);
+});
 
 function measurePickerHeight() {
     const height = controls.getBoundingClientRect().height;
@@ -4722,7 +4827,7 @@ function updatePickerOverflow() {
         !controls.style.getPropertyValue("--picker-height") && controls.clientHeight) {
         controls.style.setProperty("--picker-height", measurePickerHeight() + "px");
     }
-    const list = openPanel ? actionsScreen : pickerList.scrollArea;
+    const list = pickerList.scrollArea;
     const description = pickerList.description;
     const listOverflow = list.scrollHeight - list.clientHeight;
     const descriptionOverflow = description.scrollHeight - description.clientHeight;
@@ -4893,7 +4998,7 @@ pausedRecall.addEventListener("click", () => {
     if (!continueMessage.disabled) openMessageRecall();
 });
 infoMessages.addEventListener("click", () => {
-    closeInputPanel(false);
+    showPanel();
     openMessageRecall();
 });
 messageDialog.addEventListener("close", () => {
@@ -5283,6 +5388,7 @@ window.addEventListener("pageshow", () => {
 });
 
 document.addEventListener("keydown", (event) => {
+    if (main.inert) return;
     cancelMapSwipe();
     if (deleteSaveDialog.open || importSaveDialog.open || exportSaveDialog.open || messageDialog.open) return;
     if (menu?.search || event.target === knowledgeSearch) {

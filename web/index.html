@@ -14,6 +14,7 @@
 </head>
 <body class="game-app">
     <main class="starting">
+        <div id="menu-backdrop" aria-hidden="true" hidden></div>
         <div id="launch" class="status">
             <p id="status" role="status">Preparing Angband…</p>
             <progress id="download-progress" max="100" aria-label="Game download progress" hidden></progress>
@@ -119,29 +120,6 @@
                 </svg>
             </button>
             <fieldset id="map-lists" aria-label="Visible lists" disabled hidden>
-                <div id="map-info-actions">
-                    <button id="info-character" type="button" aria-controls="character-screen">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>
-                        </svg>
-                        <span>Character</span>
-                    </button>
-                    <button id="info-effects" type="button" aria-controls="character-screen">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M2 12h5l3-8 4 16 3-8h5"/>
-                        </svg>
-                        <span>Effects</span><span id="info-effects-count"></span>
-                    </button>
-                    <button id="info-messages" type="button" aria-haspopup="dialog" aria-controls="message-dialog">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M3 11a9 9 0 1 1 2.6 7.4M3 5v6h6M12 7v5l3 2"/>
-                        </svg>
-                        <span>Message recall</span>
-                    </button>
-                </div>
                 <div id="map-list-actions"></div>
             </fieldset>
             <button id="open-menu" type="button" aria-label="Menu" aria-controls="actions-screen" disabled hidden>☰</button>
@@ -155,6 +133,22 @@
                 <span id="monster-name"></span>
                 <span id="monster-health-bar" aria-hidden="true"></span>
             </div>
+            <fieldset id="actions-screen" class="menu-screen menu-rows" aria-labelledby="view-title" tabindex="-1" disabled hidden>
+                <div id="map-info-actions">
+                    <button id="info-character" type="button" aria-controls="character-screen">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>
+                        </svg>
+                        Character
+                    </button>
+                    <button id="info-messages" type="button" aria-haspopup="dialog" aria-controls="message-dialog">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M3 11a9 9 0 1 1 2.6 7.4M3 5v6h6M12 7v5l3 2"/>
+                        </svg>
+                        Message recall
+                    </button>
+                </div>
+            </fieldset>
             <div id="menu-screen" class="menu-screen" hidden>
                 <p id="delete-save-error" role="alert"></p>
                 <p id="save-transfer-status" role="status" hidden></p>
@@ -420,7 +414,6 @@
                 </header>
                 <p id="picker-prompt" class="menu-description" hidden></p>
                 <p id="picker-warning" class="command-warning" role="status" hidden></p>
-                <fieldset id="actions-screen" class="menu-screen menu-rows" disabled hidden></fieldset>
                 <div id="picker-list" class="menu-screen" hidden>
                     <div id="stat-method-character" hidden></div>
                 </div>
@@ -473,11 +466,13 @@
             </fieldset>
             <div class="game-controls-row">
                 <fieldset id="map-cell-actions" aria-label="Cell actions" disabled hidden>
-                    <p id="map-action-description" role="status" hidden></p>
-                    <div id="map-action-buttons"></div>
-                    <p id="map-action-direction" role="status" hidden></p>
-                    <div id="map-action-footer">
-                        <button id="close-map-cell-actions" type="button">Back</button>
+                    <div class="map-actions-panel">
+                        <p id="map-action-description" role="status" hidden></p>
+                        <div id="map-action-buttons"></div>
+                        <p id="map-action-direction" role="status" hidden></p>
+                        <div id="map-action-footer">
+                            <button id="close-map-cell-actions" type="button">Back</button>
+                        </div>
                     </div>
                 </fieldset>
                 <div class="game-controls-buttons">
@@ -623,6 +618,26 @@
             <fieldset class="menu-rows" aria-label="Choices" tabindex="-1"></fieldset>
             <p class="menu-empty" hidden>No items.</p>
         </div>
+    </template>
+    <template id="menu-icons">
+        <svg data-icon="commands" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 5h1m4 0h13M3 12h1m4 0h13M3 19h1m4 0h13"/>
+        </svg>
+        <svg data-icon="controls" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 6h8c3 0 4 2 5 6l1 5a2.5 2.5 0 0 1-4.3 2L15 16H9l-2.7 3A2.5 2.5 0 0 1 2 17l1-5c1-4 2-6 5-6Z"/>
+            <path d="M5.5 11h5M8 8.5v5M15 12h.2M18 10h.2"/>
+        </svg>
+        <svg data-icon="tiles" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+            <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+        </svg>
+        <svg data-icon="moon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/>
+        </svg>
+        <svg data-icon="sun" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4.5"/>
+            <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+        </svg>
     </template>
     <template id="delete-save-icon">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
