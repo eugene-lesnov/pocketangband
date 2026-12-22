@@ -151,23 +151,14 @@ const stopAction = document.querySelector("#stop-action");
 const exploreControls = document.querySelector("#explore-controls");
 const exploreAction = document.querySelector("#explore-action");
 const stairMenuToggle = document.querySelector("#stair-menu-toggle");
-const aimBar = document.querySelector("#aim-bar");
-const confirmAim = document.querySelector("#confirm-aim");
+const padTargetControls = document.querySelector("#pad-target-controls");
+const previousAimTarget = document.querySelector("#previous-aim-target");
+const nextAimTarget = document.querySelector("#next-aim-target");
 const nearest = document.querySelector("#nearest");
-const targetActions = document.querySelector("#target-actions");
-const aimTargetSwitch = document.querySelector("#aim-target-switch");
-const rangeActionsPanel = document.querySelector("#range-actions-panel");
-const retarget = document.querySelector("#retarget");
-const rangeActionsFooter = document.querySelector("#range-actions-footer");
-let rangeActionsCollapsed = false;
-const previousPlace = document.querySelector("#previous-place");
-const nextPlace = document.querySelector("#next-place");
 const targetMode = document.querySelector("#target-mode");
-const targetTypes = document.querySelector("#target-types");
-const targetMonster = document.querySelector("#target-monster");
-const targetLocation = document.querySelector("#target-location");
 const selectTarget = document.querySelector("#select-target");
 const rangeInspect = document.querySelector("#range-inspect");
+const rangeCancel = document.querySelector("#range-cancel");
 const lookInspect = document.querySelector("#look-inspect");
 const targetControls = document.querySelector("#target-controls");
 const targetInfo = document.querySelector("#target-info");
@@ -606,7 +597,7 @@ function draw() {
         const previousGrid = view.gridElement;
         const cursorCell = mode === "target" && cursor >= 0 ?
             { x: cursor % source.width, y: Math.floor(cursor / source.width) } : undefined;
-        const steadyMap = map && !!player && !usesDpad() && !inspectionCell && !isLooking();
+        const steadyMap = map && !!player && (!usesDpad() || mode === "aim") && !inspectionCell && !isLooking();
         const aimCell = mapDirectionAction || isGridDirection() ? player :
             isTargeting() ? context.targetCell ?? context.target : undefined;
         const cell = map ? inspectionCell ?? (mode === "target" && !steadyMap ? context.targetCell : undefined) ?? player :
@@ -1549,7 +1540,7 @@ function updateDirectionPad(disabled, choosing, stopVisible, showKeyboard) {
     directionPad.classList.toggle("look-controls", dpad && !!isLooking());
     directionPad.classList.toggle("running-mode", command && runMode && !commanding);
     directionPad.setAttribute("aria-label", commanding ? "Move the commanded monster" : command && runMode ? "Direction pad: Run" :
-        dpad && mode === "aim" && context.selecting ? "Adjust target selection" :
+        dpad && mode === "aim" ? "Adjust target selection" :
         !dpad && isGridDirection() ? "Choose a direction" : "Direction pad");
     const targets = mapDirectionAction?.targets;
     const hereLabel = mode === "direction" ? context.centerLabel : mapDirectionAction?.centerLabel;
@@ -1559,10 +1550,17 @@ function updateDirectionPad(disabled, choosing, stopVisible, showKeyboard) {
         if (button !== directionCenter) button.disabled = !!targets &&
             !targets.some(({ direction }) => mapDirections[direction].key === button.dataset.key);
     }
-    directionCenter.disabled = (!command || !!mapDirectionAction) && !hereLabel;
+    const retarget = dpad && mode === "aim";
+    const centerKey = retarget ? "*" : "5";
+    if (directionCenter.dataset.key !== centerKey) {
+        directionCenter.dataset.key = centerKey;
+        setKeyHint(directionCenter);
+    }
+    directionCenter.disabled = !retarget && (!command || !!mapDirectionAction) && !hereLabel;
     centerDot.hidden = !!hereLabel;
     centerCaption.hidden = !hereLabel;
-    directionCenter.setAttribute("aria-label", hereLabel || (command ? "Stand still" : "Center"));
+    directionCenter.setAttribute("aria-label", retarget ? "Target monster or location" :
+        hereLabel || (command ? "Stand still" : "Center"));
     return showPad;
 }
 
@@ -1689,7 +1687,7 @@ function updateTerminalControls({ disabled, outcome, resultChild, stopVisible, s
     const saveSlots = mode === "save-slots";
     const showFooter = mode !== undefined && !isTextEntry(mode) && !stopVisible && !outcome &&
         (mode !== "command" || !!openPanel || unavailable);
-    setActions(terminalKeys, showFooter && (!targeting || usesDpad()), disabled);
+    setActions(terminalKeys, showFooter && !targeting, disabled);
     setActions(outcomeActions, outcome && !stopVisible, disabled);
     terminalKeys.classList.toggle("single-row-controls", (playingGame || saveSlots) && !showPad);
     terminalKeys.classList.toggle("results-controls", context.postmortem || mode === "victory" || resultChild || mode === "retire");
@@ -1742,56 +1740,34 @@ function updateBirthControls(disabled) {
 }
 
 function updateDpadTargetControls(disabled, active) {
-    setActions(aimBar, active && mode === "aim", disabled);
-    setActions(rangeActionsPanel, active && !rangeActionsCollapsed, disabled);
-    rangeActionsPanel.parentElement.classList.toggle("show-range-actions", active);
-    heroActions.setAttribute("aria-controls", active ? rangeActionsPanel.id : mapCellActions.id);
+    const aiming = mode === "aim";
+    setActions(padTargetControls, active, disabled);
+    setActions(selectTarget, active, disabled || !(aiming ? context.current : context.canSelect));
+    setActions(nearest, active && aiming, disabled || !context.targetCount);
+    setActions(targetMode, active && !aiming, disabled || (context.freeAim && !context.targetCount));
+    setActions(rangeCancel, active, disabled);
     if (!active) return;
 
-    setActions(heroActions, true, disabled);
-    heroActions.setAttribute("aria-expanded", String(!rangeActionsCollapsed));
-    if (main.classList.contains("in-world")) {
-        const commanding = !!world?.quickActions?.commanding;
-        setActions(playKeys, true, true);
-        setActions(quickActionKeys, !commanding, true);
-        setActions(monsterCommands, commanding, true);
-        movementMode.hidden = commanding;
-        setActions(exploreControls, !commanding, true);
-        setActions(repeatAction, !commanding, true);
-        terminalKeys.hidden = true;
-    }
-    const aiming = mode === "aim";
-    const selecting = mode === "target";
-    const attackTargeting = selecting && context.attack;
+    rangeInspect.disabled = !context.canInspect;
+    updateKeyButton(selectTarget, targetActionLabel(), aiming ? "5" : "t");
+    const places = !aiming && !context.attack;
+    updateKeyButton(previousAimTarget, places ? "‹ Place" : "‹ Target");
+    updateKeyButton(nextAimTarget, places ? "Place ›" : "Target ›");
+    previousAimTarget.setAttribute("aria-label", places ? "Previous place" : "Previous target");
+    nextAimTarget.setAttribute("aria-label", places ? "Next place" : "Next target");
+    previousAimTarget.disabled = nextAimTarget.disabled = aiming ?
+        !context.targetCount || (context.targetCount === 1 && context.canInspect) :
+        context.freeAim || context.targetCount < 2;
     if (aiming) {
-        aimTargetSwitch.disabled = !context.targetCount;
-        confirmAim.disabled = !context.current;
-        updateKeyButton(confirmAim, targetActionLabel());
-        const label = `${context.verb === "Use" ? "Use on" : context.verb + " at"} nearest`;
-        nearest.disabled = !context.nearest;
-        updateKeyButton(nearest, label);
-        nearest.setAttribute("aria-label", `${label} target`);
-    }
-    setActions(retarget, aiming, disabled);
-    setActions(targetActions, selecting, disabled);
-    setActions(selectTarget, selecting, disabled || !context.canSelect);
-    if (selecting) updateKeyButton(selectTarget, targetActionLabel());
-    rangeActionsFooter.hidden = !selecting;
-    previousPlace.hidden = nextPlace.hidden = !selecting || context.freeAim || context.targetCount < 2;
-    targetMode.hidden = attackTargeting;
-    targetTypes.hidden = !attackTargeting;
-    if (attackTargeting) {
-        targetMonster.setAttribute("aria-pressed", String(!context.freeAim));
-        targetLocation.setAttribute("aria-pressed", String(context.freeAim));
-        targetMonster.disabled = !context.targetCount;
+        const verb = context.verb;
+        updateKeyButton(nearest, `${verb} nearest`);
+        nearest.setAttribute("aria-label", `${verb} ${verb === "Use" ? "on" : "at"} nearest target`);
     } else {
-        updateKeyButton(targetMode, context.freeAim ? "Places" : "Location",
-            context.freeAim ? "m" : "o");
-        targetMode.setAttribute("aria-label",
-            context.freeAim ? "Places, choose an interesting place" : "Location, choose any grid");
-        targetMode.disabled = selecting && context.freeAim && !context.targetCount;
+        const label = places ? "Places" : "Monster";
+        updateKeyButton(targetMode, context.freeAim ? label : "Location", context.freeAim ? "m" : "o");
+        targetMode.setAttribute("aria-label", !context.freeAim ? "Location, choose any grid" :
+            places ? "Places, choose an interesting place" : "Monster, choose a targetable monster");
     }
-    setActions(rangeInspect, selecting, disabled || !context.canInspect);
 }
 
 function updateSwipeTargetControls(disabled, active) {
@@ -2167,8 +2143,7 @@ function dpadTargetPrompt() {
         if (request === undefined) return "";
         const prepared = context.prepared;
         const action = prepared ? `${prepared.name}${prepared.mana >= 0 ? ` · Mana ${prepared.mana}` : ""}` : context.verb;
-        const target = context.current ? `${context.selecting ? "Select target: " : ""}${context.targetDescription}` :
-            "Choose a direction or select a target.";
+        const target = context.current ? context.targetDescription : "Tap the map or use the D-pad to select a target.";
         return `${action}\n${target}`;
     }
     const description = terminalLine(0);
@@ -2431,7 +2406,8 @@ function controlsHelp() {
     const dpad = usesDpad();
     const instructions = dpad ? [
         "Choose Walk or Run, then press a direction on the D\u2011pad.",
-        "When aiming, press a direction to act immediately. When looking, press a direction to move the cursor."
+        "When aiming, tap the map or use the D-pad to move the cursor, then confirm the target. Tap the center of the D-pad to open Target and choose Monster or Location.",
+        "When looking, press a direction to move the cursor."
     ] : [
         "In Swipe mode, choose Walk or Run, then drag on the map to preview one of eight directions. Lift your finger to take one step or start running.",
         "Keep your finger down to change direction. Return to the circle and lift to cancel without taking a turn.",
@@ -2941,9 +2917,8 @@ function handleWorkerMessage({ data }) {
                 const stayingOnMap = activeView === views.map &&
                     (data.context.worldView || data.menu?.choice || data.menu?.burden || promptModes.has(data.mode) ||
                         isTextPrompt(data.mode, data.context));
-                if (!stayingOnMap || !!data.context.looking !== !!context.looking) centerPending = true;
+                if (!stayingOnMap || !!data.context.looking !== !!context.looking || (usesDpad() && mode === "aim")) centerPending = true;
                 keyboardOpen = data.mode === "key";
-                rangeActionsCollapsed = data.mode === "aim";
                 openPanel = panelTrigger = undefined;
             }
             if (changed) {
@@ -3886,7 +3861,7 @@ mapListActions.replaceChildren(...visibleListCommands.map(([key, announcement, ,
 }));
 
 for (const button of document.querySelectorAll(
-    "#play-keys [data-key], #pad-actions [data-key], #aim-bar > [data-key], #range-actions-panel [data-key], #terminal-keys [data-key], " +
+    "#play-keys [data-key], #pad-actions [data-key], #pad-target-controls [data-key], #terminal-keys [data-key], " +
     "#birth-roll-actions [data-key], #name-fields [data-key], #text-fields [data-key], #reset-stats, #target-here"
 )) {
     setKeyHint(button);
@@ -4642,12 +4617,7 @@ for (const button of [heroActions, exploreAction, stairMenuToggle]) {
         if (!event.repeat) showPlayerActions(button);
     });
 }
-heroActions.addEventListener("click", () => {
-    if (usesDpad() && isTargeting()) {
-        rangeActionsCollapsed = !rangeActionsCollapsed;
-        updateControls();
-    } else showPlayerActions(heroActions);
-});
+heroActions.addEventListener("click", () => showPlayerActions(heroActions));
 cancelTarget.addEventListener("click", () => {
     if (mapDirectionAction) dismissMapActions();
     else sendInput({ type: "key", code: keyCode("Escape") });

@@ -441,15 +441,6 @@
             <fieldset id="option-digits" class="key-panel" aria-label="Enter a number" disabled hidden></fieldset>
             <fieldset id="rest" class="key-panel" aria-label="Rest duration" disabled hidden></fieldset>
             <fieldset id="keyboard" class="key-panel" aria-label="Angband on-screen keyboard" disabled hidden></fieldset>
-            <fieldset id="aim-bar" aria-label="Aiming" disabled hidden>
-                <fieldset id="aim-target-switch" class="key-row" aria-label="Target selection">
-                    <button id="previous-aim-target" type="button" data-key="-" aria-label="Previous target" aria-keyshortcuts="-">Target<span aria-hidden="true">&lt;</span></button>
-                    <button id="next-aim-target" type="button" data-key="+" aria-label="Next target" aria-keyshortcuts="Plus">Target<span aria-hidden="true">&gt;</span></button>
-                </fieldset>
-                <button id="confirm-aim" class="confirm-action" type="button" data-key="5" disabled>Select target</button>
-                <button id="nearest" type="button" data-key="'">Nearest</button>
-                <button type="button" data-key="Escape">Cancel</button>
-            </fieldset>
             <fieldset id="target-controls" aria-label="Targeting" disabled hidden>
                 <div id="target-info">
                     <div id="target-caption">
@@ -489,24 +480,12 @@
                         <button id="close-map-cell-actions" type="button">Back</button>
                     </div>
                 </fieldset>
-                <fieldset id="range-actions-panel" aria-label="Targeting" disabled hidden>
-                    <button id="retarget" type="button" data-key="*" hidden>Target</button>
-                    <fieldset id="target-actions" class="key-row" aria-label="Targeting" disabled hidden>
-                        <button id="target-mode" type="button" data-key="*">Target monster or location</button>
-                        <div id="target-types" class="key-row" role="group" aria-label="Target type" hidden>
-                            <button id="target-monster" type="button" data-key="m" aria-label="Monster, choose a targetable monster" aria-pressed="false">Monster</button>
-                            <button id="target-location" type="button" data-key="o" aria-label="Location, choose any grid" aria-pressed="false">Location</button>
-                        </div>
-                        <button id="previous-place" type="button" data-key="-" aria-label="Previous place">‹ Place</button>
-                        <button id="next-place" type="button" data-key="+" aria-label="Next place">Place ›</button>
-                    </fieldset>
-                    <button id="select-target" class="confirm-action" type="button" data-key="t" hidden>Select target</button>
-                    <div id="range-actions-footer">
-                        <button id="range-inspect" type="button" data-key="r" hidden>Details</button>
-                        <button id="range-cancel" type="button" data-key="Escape">Cancel</button>
-                    </div>
-                </fieldset>
                 <div class="game-controls-buttons">
+                    <fieldset id="pad-target-controls" aria-label="Target selection" disabled hidden>
+                        <button id="range-inspect" type="button" data-key="r">Details</button>
+                        <button id="previous-aim-target" type="button" data-key="-" aria-label="Previous target" aria-keyshortcuts="-">‹ Target</button>
+                        <button id="next-aim-target" type="button" data-key="+" aria-label="Next target" aria-keyshortcuts="Plus">Target ›</button>
+                    </fieldset>
                     <fieldset id="play-keys" aria-label="Game controls" disabled hidden>
                         <fieldset id="quick-actions" aria-label="Quick actions" disabled hidden>
                             <button id="use-action" type="button" data-key="U" aria-label="Use an item">Use</button>
@@ -550,6 +529,10 @@
                     <button type="button" data-key="3" aria-label="Down right">↘</button>
                 </fieldset>
                 <div id="pad-actions" role="group" aria-label="Game actions">
+                    <button id="select-target" class="confirm-action" type="button" data-key="5" disabled hidden>Select target</button>
+                    <button id="nearest" type="button" data-key="'" hidden>Nearest</button>
+                    <button id="target-mode" type="button" data-key="o" hidden>Location</button>
+                    <button id="range-cancel" type="button" data-key="Escape" hidden>Cancel</button>
                     <button id="hero-actions" type="button" aria-label="Actions" title="Actions" aria-controls="map-cell-actions" aria-expanded="false" hidden>
                         <span>
                             <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
