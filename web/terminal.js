@@ -3886,7 +3886,7 @@ for (const button of document.querySelectorAll(
     "#play-keys [data-key], #pad-actions [data-key], #pad-target-controls [data-key], #terminal-keys [data-key], " +
     "#birth-roll-actions [data-key], #name-fields [data-key], #text-fields [data-key], #reset-stats, #target-here"
 )) {
-    setKeyHint(button);
+    if (button !== exploreAction) setKeyHint(button);
 }
 exploreAction.setAttribute("aria-description", `Shortcut: p. ${exploreAction.title}`);
 for (const button of directionButtons) {
