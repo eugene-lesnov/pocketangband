@@ -3513,20 +3513,13 @@ index d6e8db2..d8ae5a7 100644
  		return;
  	}
  
-@@ -1605,11 +1636,11 @@ void do_cmd_explore(struct command *cmd)
+@@ -1612,5 +1643,5 @@ void do_cmd_explore(struct command *cmd)
  	if (reason) {
 -		disturb(player);
 +		disturb_with_message(player, DISTURB_BEFORE_MESSAGE);
  		msg("%s", reason);
  		return;
  	}
- 
- 	if (square_iswebbed(cave, player->grid)) {
--		disturb(player);
-+		disturb_with_message(player, DISTURB_BEFORE_MESSAGE);
- 		msg("You clear the web.");
- 		square_destroy_trap(cave, player->grid);
- 		upkeep->energy_use = z_info->move_energy;
 @@ -1622,7 +1653,7 @@ void do_cmd_explore(struct command *cmd)
  
  	dir = explore_direction(player, end_message, sizeof(end_message));
