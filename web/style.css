@@ -1172,9 +1172,12 @@ main:not(.dpad-controls) .shop-view {
 }
 #journal.prompt { color: var(--accent); }
 #journal.prompt #latest-message { overflow: auto; overscroll-behavior: contain; }
-.in-world.dpad-controls .view:has(#journal.notice:not([hidden])) { --journal-track: auto; }
-.in-world.dpad-controls #journal.notice { height: auto; min-height: var(--journal-height); }
-.in-world.dpad-controls #journal.notice #latest-message { max-height: none; }
+.in-world.dpad-controls .view:has(#journal.notice:not([hidden])),
+.in-world .view:has(#journal.explore-stop:not([hidden])) { --journal-track: auto; }
+.in-world.dpad-controls #journal.notice,
+.in-world #journal.explore-stop { height: auto; min-height: var(--journal-height); }
+.in-world.dpad-controls #journal.notice #latest-message,
+.in-world #journal.explore-stop #latest-message { max-height: none; }
 .in-world #journal.notice .journal-entry.notice .journal-text { display: block; }
 .in-world #journal.notice .journal-entry.warning .journal-text { display: block; color: var(--accent); font-weight: 600; }
 .journal-entry.summary .journal-text { color: var(--muted); }
