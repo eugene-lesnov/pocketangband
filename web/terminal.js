@@ -3280,7 +3280,10 @@ function sendInput(input) {
         !!context.mapCell?.actions?.some(action => action.code === input.code && action.stairRoute));
     stairMenuTrigger = playerActionsTrigger = undefined;
     discoveryArrow.hidden = true;
-    if (exploring) exploreCamera.reset();
+    if (exploring) {
+        exploreCamera.reset();
+        if (lastJournal?.exploreStop) lastJournal = undefined;
+    }
     if (input.type === "walk-to" && context.list) {
         mode = "command";
         context = { worldView: true };
