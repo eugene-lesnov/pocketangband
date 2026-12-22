@@ -1,8 +1,8 @@
 diff --git a/docs/command.rst b/docs/command.rst
-index 52e13dc..323a514 100644
+index 52e13dc..65b275d 100644
 --- a/docs/command.rst
 +++ b/docs/command.rst
-@@ -157,16 +157,43 @@ Go down staircase (``>``)
+@@ -157,16 +157,44 @@ Go down staircase (``>``)
    :ref:`Pathfinding <pathfinding-player>` has more information about how the
    path is calculated and what happens when following the path.
  
@@ -20,8 +20,9 @@ index 52e13dc..323a514 100644
 +  With the :ref:`Autoexplore Commands Option <autoexplore-commands-option>`
 +  enabled and no monsters in view, ``p`` follows known routes to unexplored
 +  parts of the level. It rests first if needed and there is a route or
-+  something to pick up. It will not rest on damaging terrain or within
-+  five grids of a detected monster. You cannot explore while confused,
++  something to pick up. It will not rest on damaging terrain. If a
++  detected monster is within five grids, exploration stops before resting,
++  picking a lock or digging through rubble. You cannot explore while confused,
 +  hallucinating, blind, poisoned, bleeding, faint from hunger or starving,
 +  or while Word of Recall or Deep Descent is active.
 +  You can cross glyphs of warding, pick locks, and dig through impassable
@@ -239,10 +240,32 @@ index 83bb47b..7045da5 100644
  	int light;
  	int16_t mon;
 diff --git a/src/cmd-cave.c b/src/cmd-cave.c
-index 918fc80..84c5573 100644
+index 918fc80..5c99d1f 100644
 --- a/src/cmd-cave.c
 +++ b/src/cmd-cave.c
-@@ -1068,6 +1068,12 @@ void move_player(int dir, bool disarm)
+@@ -1047,6 +1047,21 @@ void do_cmd_steal(struct command *cmd)
+ 	do_cmd_steal_aux(dir);
+ }
+
++static bool check_explore_discoveries(bool include_nearby)
++{
++	for (int i = 1; i < cave_monster_max(cave); ++i) {
++		const struct monster *mon = cave_monster(cave, i);
++		if (mon->race && monster_is_obvious(mon) &&
++				(monster_is_in_view(mon) || (include_nearby && mon->cdis <= 5)))
++			notice_explore_monster(player, mon);
++	}
++
++	if (!player->upkeep->explore_discovery)
++		return false;
++	disturb(player);
++	return true;
++}
++
+ /**
+  * Move player in the given direction.
+  *
+@@ -1068,6 +1083,12 @@ void move_player(int dir, bool disarm)
  	/* Many things can happen on movement */
  	if (m_idx > 0) {
  		/* Attack monsters */
@@ -255,7 +278,7 @@ index 918fc80..84c5573 100644
  		if (monster_is_camouflaged(mon)) {
  			become_aware(cave, mon);
  
-@@ -1076,6 +1082,20 @@ void move_player(int dir, bool disarm)
+@@ -1076,6 +1097,25 @@ void move_player(int dir, bool disarm)
  		} else {
  			py_attack(player, grid);
  		}
@@ -265,6 +288,11 @@ index 918fc80..84c5573 100644
 +		struct square *known = &player->cave->squares[grid.y][grid.x];
 +		bool more;
 +
++		if ((!door || square_islockeddoor(cave, grid)) &&
++				check_explore_discoveries(true)) {
++			player->upkeep->energy_use = 0;
++			return;
++		}
 +		player->upkeep->energy_use = z_info->move_energy;
 +		square_memorize(cave, grid);
 +		more = door ? do_cmd_open_aux(grid) : do_cmd_tunnel_aux(grid);
@@ -276,7 +304,7 @@ index 918fc80..84c5573 100644
  	} else if (((trap && disarm) || door) && square_isknown(cave, grid)) {
  		/* Auto-repeat if not already repeating */
  		if (cmd_get_nrepeats() == 0)
-@@ -1147,6 +1167,8 @@ void move_player(int dir, bool disarm)
+@@ -1147,6 +1187,8 @@ void move_player(int dir, bool disarm)
  		if (player->upkeep->running
  				&& !player->upkeep->running_firststep
  				&& old_dtrap && !new_dtrap) {
@@ -285,7 +313,7 @@ index 918fc80..84c5573 100644
  			disturb(player);
  			/* No move made so no energy spent. */
  			player->upkeep->energy_use = 0;
-@@ -1492,54 +1514,163 @@ void do_cmd_navigate_up(struct command *cmd)
+@@ -1492,54 +1534,155 @@ void do_cmd_navigate_up(struct command *cmd)
  	msg("No known path to upstairs.");
  }
  
@@ -356,17 +384,9 @@ index 918fc80..84c5573 100644
 -	if (player->timed[TMD_CONFUSED]) {
 -		msg("You cannot explore while confused.");
 +	needs_rest = !upkeep->running && !player_is_fully_rested(player);
-+	for (int i = 1; i < cave_monster_max(cave); ++i) {
-+		const struct monster *mon = cave_monster(cave, i);
-+		if (mon->race && monster_is_obvious(mon) &&
-+				(monster_is_in_view(mon) || (needs_rest && mon->cdis <= 5)))
-+			notice_explore_monster(player, mon);
-+	}
-+	if (upkeep->explore_discovery) {
-+		disturb(player);
- 		return;
- 	}
- 
++	if (check_explore_discoveries(needs_rest))
++		return;
++
 +	webbed = square_iswebbed(cave, player->grid);
 +	if (player->timed[TMD_CONFUSED])
 +		reason = "You cannot explore while confused.";
@@ -395,9 +415,9 @@ index 918fc80..84c5573 100644
 +	if (reason) {
 +		disturb(player);
 +		msg("%s", reason);
-+		return;
-+	}
-+
+ 		return;
+ 	}
+
 +	if (webbed) {
 +		struct trap_kind *web = lookup_trap("web");
  
@@ -476,7 +496,7 @@ index 918fc80..84c5573 100644
  }
  
  
-@@ -1633,8 +1764,6 @@ void do_cmd_rest(struct command *cmd)
+@@ -1633,8 +1776,6 @@ void do_cmd_rest(struct command *cmd)
  
  	/* Do some upkeep on the first turn of rest */
  	if (!player_is_resting(player)) {
@@ -485,7 +505,7 @@ index 918fc80..84c5573 100644
  		/* If a number of turns was entered, remember it */
  		if (n > 1)
  			player_set_resting_repeat_count(player, n);
-@@ -1643,17 +1772,9 @@ void do_cmd_rest(struct command *cmd)
+@@ -1643,17 +1784,9 @@ void do_cmd_rest(struct command *cmd)
  			n = player_get_resting_repeat_count(player);
  	}
  
