@@ -1,5 +1,5 @@
 import { gameTextColor, renderDescription, renderFrame, styleGlyph, textColors } from "./frame-renderer.js";
-import { ExploreCamera } from "./explore-camera.js";
+import { ExploreCamera, avoidMapControls } from "./explore-camera.js";
 import { renderInscriptionHelp } from "./inscriptions.js";
 import { applyOfflineUpdate, checkOfflineUpdate, offlineController, prepareOffline } from "./offline.js";
 import { graphicsModes, loadTiles, styleTerminalTile, tileAt } from "./tiles.js";
@@ -508,18 +508,20 @@ let journalHistory = false;
 let lastJournal;
 const preferencesKey = "__POCKETANGBAND_PROFILE__-touch";
 const preferences = loadPreferences();
+main.dataset.mapButtonSide = preferences.mapButtonSide;
 const finePointer = matchMedia("(any-pointer: fine)");
 const shortScreen = matchMedia("(max-height: 680px)");
 shortScreen.addEventListener("change", updateAimKeyboard);
 let preferencesWriteFailed = false;
 
 function loadPreferences() {
-    const defaults = { controlMode: "swipe", tiles: 0, lastSave: "", useCategories: {} };
+    const defaults = { controlMode: "swipe", mapButtonSide: "left", tiles: 0, lastSave: "", useCategories: {} };
     try {
         const saved = JSON.parse(localStorage.getItem(preferencesKey));
         if (!saved || typeof saved !== "object" || Array.isArray(saved)) return defaults;
         if (!["swipe", "dpad"].includes(saved.controlMode))
             saved.controlMode = saved.keepDirectionPad ? "dpad" : "swipe";
+        if (saved.mapButtonSide !== "right") saved.mapButtonSide = defaults.mapButtonSide;
         delete saved.keepDirectionPad;
         delete saved.leftHanded;
         delete saved.fastAim;
@@ -551,9 +553,13 @@ function usesDpad() {
 function applyControlMode() {
     const dpad = usesDpad();
     main.classList.toggle("dpad-controls", dpad);
-    if (dpad) mainView.after(hud);
-    else mainView.before(hud);
-    mapLists.after(openMenu);
+    if (dpad) {
+        mainView.after(hud);
+        mapLists.after(openMenu);
+    } else {
+        mainView.before(hud);
+        viewTitle.parentElement.append(openMenu);
+    }
     mapLists.append(mapInfoActions, mapListActions);
     updateMapListsDisclosure();
     worker?.postMessage({ type: "control-mode", mode: preferences.controlMode });
@@ -599,7 +605,7 @@ function draw() {
             { x: cursor % source.width, y: Math.floor(cursor / source.width) } : undefined;
         const steadyMap = map && !!player && (!usesDpad() || mode === "aim") && !inspectionCell && !isLooking();
         const aimCell = mapDirectionAction || isGridDirection() ? player :
-            isTargeting() ? context.targetCell ?? context.target : undefined;
+            isTargeting() ? context.targetCell ?? context.target : mapCellActions.hidden ? undefined : context.mapCell;
         const cell = map ? inspectionCell ?? (mode === "target" && !steadyMap ? context.targetCell : undefined) ?? player :
             cursorCell ?? target ?? context.player;
         const focusChanged = cell?.x !== view.focusCell?.x || cell?.y !== view.focusCell?.y ||
@@ -617,7 +623,9 @@ function draw() {
                     Boolean(graphicsModes.get(source.graphicsMode)?.atlas && source.terrainAttributes));
             }
             updateViewZoom(view);
-            const recenter = centerPending || focusChanged || sizeChanged || graphicsChanged;
+            const controlsChanged = !openPanel && view.controlMode !== preferences.controlMode;
+            if (controlsChanged) view.controlMode = preferences.controlMode;
+            const recenter = centerPending || focusChanged || sizeChanged || graphicsChanged || controlsChanged;
             if (view.position && (!steadyMap || recenter || frameStop)) {
                 view.gridElement.parentElement.style.removeProperty("padding-block");
             }
@@ -628,8 +636,11 @@ function draw() {
             }
             if (showDiscoveries && discoveries?.size) exploreCamera.update(view, discoveries);
             else discoveryArrow.hidden = true;
-            if (steadyMap) keepMapPosition(view, player, aimCell, recenter || frameStop);
-            else view.position = undefined;
+            if (steadyMap) {
+                const tracked = !aimCell && showDiscoveries && !discoveries?.size && !monsterHealth.hidden ?
+                    world?.monsterHealth?.cell : undefined;
+                keepMapPosition(view, player, aimCell, tracked, recenter || frameStop);
+            } else view.position = undefined;
             region = visibleMapRegion(view);
         }
         const regionChanged = !sameRegion(region, view.region);
@@ -671,14 +682,15 @@ function draw() {
     });
 }
 
-function keepMapPosition(view, player, target, reset) {
+function keepMapPosition(view, player, target, tracked, reset) {
     const { viewport, gridElement, grid } = view;
     const screen = viewport.getBoundingClientRect();
     const previous = reset ? undefined : view.position;
     const resized = previous && (previous.height !== screen.height || previous.top !== screen.top);
     const changed = target?.x !== previous?.target?.x || target?.y !== previous?.target?.y;
     const panned = previous && (viewport.scrollTop !== previous.scrollTop || viewport.scrollLeft !== previous.scrollLeft);
-    if (previous && !resized && !changed && !panned) return;
+    if (mapPanPosition && panned && !resized) return;
+    if (previous && !resized && !changed && !panned && previous.tracked === tracked) return;
 
     const bounds = gridElement.getBoundingClientRect();
     const width = bounds.width / grid.columns, height = bounds.height / grid.rows;
@@ -687,7 +699,7 @@ function keepMapPosition(view, player, target, reset) {
         playerVisible: bounds.top + player.y * height >= screen.top &&
             bounds.top + (player.y + 1) * height <= screen.bottom,
     };
-    if (resized || changed) {
+    if (resized || changed || (!usesDpad() && (target || tracked))) {
         const fit = (origin, start, end, size, hero, focus = hero) => {
             const together = (Math.abs(focus - hero) + 1) * size <= end - start;
             const first = together ? Math.min(hero, focus) : focus;
@@ -697,16 +709,31 @@ function keepMapPosition(view, player, target, reset) {
         };
         const bottom = monsterHealth.hidden ? screen.bottom :
             Math.min(screen.bottom, Math.max(monsterHealth.getBoundingClientRect().top, screen.top + height));
-        const x = target ? fit(anchor.x, screen.left, screen.right, width, player.x, target.x) : anchor.x;
-        const y = target || anchor.playerVisible ?
+        const fitView = resized || changed;
+        let x = fitView && target ? fit(anchor.x, screen.left, screen.right, width, player.x, target.x) : anchor.x;
+        let y = fitView && (target || anchor.playerVisible) ?
             fit(anchor.y, screen.top, bottom, height, player.y, target?.y) : anchor.y;
+        if (!usesDpad() && (target || tracked)) {
+            const cell = point => {
+                const left = x + point.x * width, top = y + point.y * height;
+                return { left: Math.floor(left), top: Math.floor(top),
+                    right: Math.ceil(left + width), bottom: Math.ceil(top + height) };
+            };
+            const area = { left: screen.left, top: screen.top, right: screen.right, bottom };
+            const offset = avoidMapControls(cell(player), cell(target ?? tracked), area,
+                [zoom, openMenu, mapKeyboardToggle, mapCellActions], !mapCellActions.hidden);
+            if (offset) {
+                x += offset.x;
+                y += offset.y;
+            }
+        }
         const above = Math.ceil(y - screen.top);
         const below = Math.ceil(screen.bottom - y - bounds.height);
         const padding = value => value > screen.height / 2 ? `${value}px` : "50cqh";
         gridElement.parentElement.style.paddingBlock = `${padding(above)} ${padding(below)}`;
         viewport.scrollBy(bounds.left - x, gridElement.getBoundingClientRect().top - y);
     }
-    view.position = { x: anchor.x, y: anchor.y, playerVisible: anchor.playerVisible, target,
+    view.position = { x: anchor.x, y: anchor.y, playerVisible: anchor.playerVisible, target, tracked,
         height: screen.height, top: screen.top, scrollTop: viewport.scrollTop, scrollLeft: viewport.scrollLeft };
 }
 
@@ -1465,6 +1492,10 @@ function updateControls() {
     renderAppUpdate();
     updateMenuControls(disabled, choosing);
     const showPad = updateDirectionPad(disabled, choosing, stopVisible, showKeyboard);
+    const compact = !usesDpad() && !showPad && !showKeyboard && !choosing && !openPanel &&
+        main.classList.contains("in-world") && (mode === "command" || stopVisible);
+    main.classList.toggle("compact-controls", compact);
+    main.classList.toggle("travelling-controls", exploring || walkingRoute);
     updateMapControls(disabled, showKeyboard, stopVisible);
     updateBirthControls(disabled);
     updateTerminalControls({ disabled: disabled || editingName, outcome,
@@ -1473,16 +1504,6 @@ function updateControls() {
     updateDpadTargetControls(disabled, padTargeting);
     updatePromptControls(disabled, stopVisible);
     updateKeyboardControls(disabled, canOpenKeyboard, showKeyboard, stopVisible);
-    const compact = !usesDpad() && !showPad && !showKeyboard && !choosing && !openPanel &&
-        main.classList.contains("in-world") && (mode === "command" || stopVisible);
-    const travelling = exploring || walkingRoute;
-    main.classList.toggle("compact-controls", compact);
-    main.classList.toggle("travelling-controls", travelling);
-    if (compact && stopVisible && !travelling) {
-        playKeys.hidden = movementMode.hidden;
-        heroActions.hidden = repeatAction.hidden = true;
-        lookAction.hidden = standStillAction.hidden = true;
-    }
     updateSwipeActions(disabled);
     updatePickerOverflow();
     updateMapSwipeControls();
@@ -1569,32 +1590,34 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     const mapCommandsAvailable = command && !openPanel && !stopVisible;
     const showPlayActions = mapCommandsAvailable && !showKeyboard && (usesDpad() || !mapDirectionAction);
     const inspectingCell = showPlayActions && !!context.mapCell?.actions;
-    const travelling = exploring || walkingRoute;
-    const focusStop = travelling && (exploreControls.contains(document.activeElement) ||
+    const keepActions = exploring || walkingRoute || (stopVisible && main.classList.contains("compact-controls"));
+    const focusStop = keepActions && (exploreControls.contains(document.activeElement) ||
         mapCellActions.contains(document.activeElement));
     vitals.disabled = disabled || stopVisible || !(command || context.character);
     infoCharacter.disabled = vitals.disabled;
     hudStatus.disabled = infoEffects.disabled = vitals.disabled || !hudConditions.length;
     stopAction.hidden = !stopVisible;
-    setActions(playKeys, showPlayActions || runningFromPad || travelling, travelling || (disabled && !stopVisible));
+    setActions(playKeys, showPlayActions || runningFromPad || keepActions, stopVisible ? !runningFromPad : disabled);
     const commanding = !!world?.quickActions?.commanding;
-    const showQuickActions = (showPlayActions || travelling) && !commanding;
-    setActions(lookAction, !usesDpad() && showQuickActions, disabled || travelling || !!mapDirectionAction);
+    const showQuickActions = (showPlayActions || keepActions) && !commanding;
+    setActions(lookAction, !usesDpad() && showQuickActions, disabled || stopVisible || !!mapDirectionAction);
     setActions(standStillAction, !usesDpad() && (showQuickActions || showPlayActions) && directionPad.hidden,
-        disabled || travelling || !!mapDirectionAction);
+        disabled || stopVisible || !!mapDirectionAction);
     const playerMenu = inspectingCell && context.mapCell.here && !commanding;
     const stairMenu = playerMenu && !!stairMenuTrigger;
-    setActions(quickActionKeys, showQuickActions, disabled || travelling);
-    setActions(heroActions, showQuickActions, disabled || travelling || !context.worldView);
-    setActions(repeatAction, showQuickActions, disabled || travelling || !repeatName);
+    setActions(quickActionKeys, showQuickActions, disabled || stopVisible);
+    setActions(heroActions, showQuickActions, disabled || stopVisible || !context.worldView);
+    setActions(repeatAction, showQuickActions, disabled || stopVisible || !repeatName);
     setActions(monsterCommands, showPlayActions && commanding, disabled);
     setActions(exploreControls, showPlayActions && !commanding, disabled);
-    movementMode.hidden = commanding || !(showPlayActions || runningFromPad || travelling);
-    walkMode.disabled = runModeButton.disabled = travelling || (stopVisible ? stopAction.disabled : disabled);
+    movementMode.hidden = commanding || playKeys.hidden;
+    walkMode.disabled = runModeButton.disabled = stopVisible ? !runningFromPad || stopAction.disabled : disabled;
     if (focusStop) stopAction.focus({ preventScroll: true });
-    walkMode.setAttribute("aria-pressed", String(!runMode));
-    runModeButton.setAttribute("aria-pressed", String(runMode));
+    const showRun = runMode || (runningFromPad && !stopAction.disabled);
+    walkMode.setAttribute("aria-pressed", String(!showRun));
+    runModeButton.setAttribute("aria-pressed", String(showRun));
     openMenu.disabled = disabled || (!command && (usesDpad() || !isLooking())) || !!openPanel || stopVisible;
+    openMapLists.hidden = !usesDpad() || zoom.hidden;
     openMapLists.disabled = disabled || !mapCommandsAvailable || !context.worldView || !!mapDirectionAction;
     if (openMapLists.hidden || openMapLists.disabled) setMapListsOpen(false);
     mapLists.disabled = openMapLists.disabled;
@@ -1790,10 +1813,12 @@ function updateSwipeTargetControls(disabled, active) {
     const looking = isLooking();
     const locating = mode === "locate";
     const cycling = isTargeting() && !looking && !!context.targetCount;
-    targetNavigation.hidden = !looking && !cycling;
+    const inspectBefore = cycling && targetInfo.parentElement === mainView ? nextTarget : confirmTarget;
+    if (targetInspect.nextElementSibling !== inspectBefore) inspectBefore.before(targetInspect);
+    targetInspect.disabled = disabled;
+    targetNavigation.hidden = !cycling;
     lookCenter.hidden = !looking;
     lookCenter.disabled = disabled;
-    previousTarget.hidden = nextTarget.hidden = !cycling;
     previousTarget.disabled = nextTarget.disabled = disabled || !cycling;
     previousTarget.setAttribute("aria-label", mode === "target" && !context.attack ? "Previous place" : "Previous target");
     nextTarget.setAttribute("aria-label", mode === "target" && !context.attack ? "Next place" : "Next target");
@@ -2341,10 +2366,7 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     if (hud.hidden) monsterHealth.hidden = true;
     viewTitle.textContent = getViewTitle({ character, outcome });
     zoom.hidden = activeView.viewport.hidden;
-    for (const control of [openMenu, openMapLists]) {
-        control.hidden = zoom.hidden;
-    }
-    openMapLists.hidden ||= !usesDpad();
+    openMenu.hidden = zoom.hidden;
     if (previous !== activeView) {
         if (activeView === views.target && !returningToTarget) {
             activeView.zoom = views.map.zoom;
@@ -3249,7 +3271,8 @@ function sendInput(input) {
     if (!saveStatus.classList.contains("error")) saveStatus.hidden = true;
     const movingToCell = input.type === "map-cell" && input.mouse && !input.openMenu && context.mapCell?.canRoute &&
         input.x === context.mapCell?.x && input.y === context.mapCell?.y;
-    runningFromPad = input.type === "run-direction";
+    const runCommand = mode === "run-direction" && input.type === "key" && input.code !== keyCode("Escape");
+    runningFromPad = input.type === "run-direction" || (!usesDpad() && runCommand);
     exploring = mode === "command" && input.type === "key" && input.code === keyCode("p");
     walkingRoute = input.type === "walk-to" || (input.type === "map-action" &&
         !!context.mapCell?.actions?.some(action => action.code === input.code && action.stairRoute));
@@ -3265,9 +3288,8 @@ function sendInput(input) {
         centerPending = true;
         updateView();
     }
-    running = runningFromPad || exploring || walkingRoute ||
-        (movingToCell && world && Math.max(Math.abs(input.x - world.x), Math.abs(input.y - world.y)) > 1) ||
-        (mode === "run-direction" && input.type === "key" && input.code !== keyCode("Escape"));
+    running = runningFromPad || runCommand || exploring || walkingRoute ||
+        (movingToCell && world && Math.max(Math.abs(input.x - world.x), Math.abs(input.y - world.y)) > 1);
     if (context.mapCell) {
         context = { ...context, mapCell: undefined };
         mapDirectionAction = undefined;
@@ -3923,11 +3945,33 @@ function renderActionsPanel() {
                 applyControlMode();
                 renderActionsPanel();
                 updateControls();
+                recenterView();
                 actionsScreen.querySelector('.control-mode-option[aria-pressed="true"]').focus({ preventScroll: true });
             };
             return button;
         });
-        actionsScreen.replaceChildren(heading, ...buttons, controlsHelp());
+        actionsScreen.replaceChildren(heading, ...buttons);
+        if (!usesDpad()) {
+            const label = document.createElement("h3");
+            label.textContent = "Map buttons";
+            const sides = document.createElement("div");
+            sides.className = "key-row map-button-side";
+            sides.setAttribute("role", "group");
+            sides.setAttribute("aria-label", label.textContent);
+            for (const [value, name] of [["left", "Left"], ["right", "Right"]]) {
+                const button = makeButton(name);
+                button.setAttribute("aria-pressed", String(preferences.mapButtonSide === value));
+                button.onclick = () => {
+                    preferences.mapButtonSide = value;
+                    main.dataset.mapButtonSide = value;
+                    savePreferences();
+                    for (const side of sides.children) side.setAttribute("aria-pressed", String(side === button));
+                };
+                sides.append(button);
+            }
+            actionsScreen.append(label, sides);
+        }
+        actionsScreen.append(controlsHelp());
         return;
     }
     const currentGraphics = views.map.frame?.graphicsMode ?? 0;
@@ -5191,6 +5235,7 @@ function endTouches(event) {
     if (event.cancelable) event.preventDefault();
     zoomDistance = undefined;
     zoomViewport = undefined;
+    if (mapPanPosition) draw();
     mapPanPosition = undefined;
     multiTouch = event.touches.length > 0;
 }

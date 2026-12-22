@@ -682,20 +682,20 @@ main:not(.dpad-controls) #map-list-actions { border-block: 1px solid var(--borde
         width: calc(100% - 0.5rem);
     }
 }
+main:not(.dpad-controls) {
+    --swipe-play-height: clamp(52px, 10dvh, 60px);
+    --swipe-action-height: 48px;
+}
 :is(.in-world, .inspecting-map):not(.dpad-controls) > .view {
-    --map-button-background: var(--button);
     --map-button-size: 48px;
     grid-template:
-        "prompt prompt prompt prompt" auto
-        "content content content content" minmax(var(--map-min-height, 0px), 1fr)
-        "journal journal journal journal" var(--journal-track, var(--journal-height))
-        "save save save save" auto
-        "details details details details" fit-content(45%)
-        "target-pad target-pad target-pad target-pad" auto
-        ". . . ." var(--map-tools-gap, 4px)
-        "map-tools map-tools map-tools map-tools" var(--map-tools-height, var(--map-button-size));
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    column-gap: 0.25rem;
+        "prompt" auto
+        "content" minmax(var(--map-min-height, 0px), 1fr)
+        "journal" var(--journal-track, var(--journal-height))
+        "save" auto
+        "details" fit-content(45%)
+        "target-pad" auto
+        "map-tools" auto / minmax(0, 1fr);
     border: 0;
     border-radius: 0;
 }
@@ -712,38 +712,46 @@ main:not(.dpad-controls) #map-list-actions { border-block: 1px solid var(--borde
 :is(.in-world, .inspecting-map):not(.dpad-controls) > .view > .screen { grid-area: content; }
 :is(.in-world, .inspecting-map):not(.dpad-controls) > .view > .screen:not(:focus-visible) { outline: none; }
 .in-world:not(.dpad-controls) :is(#map-screen, #target-screen) { border-radius: 0.4375rem 0.4375rem 0 0; }
-:is(.in-world, .inspecting-map):not(.dpad-controls) > .view > .view-bar { display: contents; }
-:is(.in-world, .inspecting-map):not(.dpad-controls) :is(#open-menu, #zoom, #map-keyboard-toggle) {
-    position: relative;
-    grid-row: map-tools;
-    inset: auto;
-    align-self: stretch;
-    justify-self: stretch;
-    width: auto;
-    height: var(--map-button-size);
-    margin: 0;
+.in-world:not(.dpad-controls) > .view > .view-bar {
+    --map-button-size: 44px;
+    grid-area: content;
+    inset-inline: 0.375rem auto;
+    inset-block-end: clamp(0.375rem, 100% - 3 * var(--map-button-size) - 0.875rem,
+        0.375rem + var(--map-tools-offset, 0px));
+    flex-direction: column;
 }
-:is(.in-world, .inspecting-map):not(.dpad-controls) #open-menu { grid-column: 1; }
-:is(.in-world, .inspecting-map):not(.dpad-controls) #zoom {
-    display: grid;
-    grid-column: 3 / -1;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0;
+.in-world:not(.dpad-controls)[data-map-button-side="right"] > .view > .view-bar { inset-inline: auto 0.375rem; }
+.compact-controls > .view {
+    --map-tools-offset: calc(var(--map-button-size) + 0.25rem - 2 * (var(--swipe-play-height) - var(--swipe-action-height)));
 }
-.in-world:not(.dpad-controls) > .view:has(#map-keyboard-toggle[hidden]) #zoom { grid-column-start: 2; }
-.compact-controls:not(.swipe-response):has(#hero-actions:not([hidden])) #zoom { grid-column-end: 4; }
-:is(.in-world, .inspecting-map):not(.dpad-controls) #zoom button { min-width: 0; width: auto; }
-:is(.in-world, .inspecting-map):not(.dpad-controls) #map-keyboard-toggle { grid-column: 2; }
-:is(.in-world, .inspecting-map):not(.dpad-controls) #zoom-in {
-    border-radius: 0.375rem 0 0 0.375rem;
+.in-world.targeting-controls > .view:has(#target-navigation[hidden]) {
+    --map-tools-offset: calc(var(--swipe-action-height) + 0.25rem);
 }
-:is(.in-world, .inspecting-map):not(.dpad-controls) #zoom-out {
-    border-left: 0;
-    border-radius: 0 0.375rem 0.375rem 0;
+.in-world:not(.dpad-controls) .view-bar #zoom { flex-direction: inherit; }
+.in-world:not(.dpad-controls) .view-bar #map-keyboard-toggle { order: -1; }
+.in-world:not(.dpad-controls) #open-menu { order: 1; }
+.in-world:not(.dpad-controls) #open-menu:disabled {
+    opacity: 1;
+    border-color: color-mix(in srgb, var(--border) 50%, var(--panel));
+    color: color-mix(in srgb, var(--accent) 45%, var(--panel));
 }
-main:not(.dpad-controls):is(.choosing, .inspecting-map, .swipe-message-pause, :has(#terminal-screen:not([hidden]))) > .view {
-    --map-tools-gap: 0px;
-    --map-tools-height: 0px;
+@media (max-height: 760px) {
+    .in-world:not(.dpad-controls):has(#keyboard:not([hidden]), #target-pad .direction-pad:not([hidden]))
+        > .view > .view-bar {
+        display: grid;
+        grid-template-columns: repeat(2, var(--map-button-size));
+        inset-block-end: 0.375rem;
+    }
+    .in-world:not(.dpad-controls) .view-bar #zoom { grid-area: 1 / 1 / 3 / 2; }
+    .in-world:not(.dpad-controls) .view-bar #open-menu { grid-row: 2; }
+    .in-world:not(.dpad-controls):has(#keyboard:not([hidden]), #target-pad .direction-pad:not([hidden]))
+        > .view:has(#monster-health:not([hidden])) > .view-bar { inset-block-end: 2.5rem; }
+}
+@media (max-height: 600px) {
+    .in-world:not(.dpad-controls):has(#target-pad .direction-pad:not([hidden])) > .view > .view-bar {
+        display: flex;
+        flex-direction: row;
+    }
 }
 main:not(.dpad-controls):is(.choosing, .inspecting-map, .swipe-message-pause, :has(#terminal-screen:not([hidden])))
     :is(#open-menu, #zoom, #map-keyboard-toggle, .view > #target-info) {
@@ -772,6 +780,12 @@ main:not(.dpad-controls):is(.choosing, .inspecting-map, .swipe-message-pause, :h
 :is(.in-world, .inspecting-map):not(.dpad-controls) #monster-health-bar { height: 3px; }
 :is(.in-world, .inspecting-map):not(.dpad-controls) #monster-health-bar > :not(.filled) {
     background: color-mix(in srgb, var(--track) 50%, var(--map));
+}
+.in-world:not(.dpad-controls, .compact-aim, .choosing, .swipe-message-pause)[data-map-button-side="left"] #monster-health {
+    padding-inline-start: calc(44px + 0.875rem);
+}
+.in-world:not(.dpad-controls, .compact-aim, .choosing, .swipe-message-pause)[data-map-button-side="right"] #monster-health {
+    padding-inline-end: calc(44px + 0.875rem);
 }
 #zoom button {
     min-width: 44px;
@@ -1275,7 +1289,12 @@ main.swipe-message-pause #message-pause { grid-template-columns: minmax(0, 1fr);
 #picker .command-warning { border-top: 1px solid var(--border); }
 #actions-screen .control-mode-option { display: block; text-align: start; }
 .control-mode-option small { display: block; margin-top: 0.25rem; color: var(--muted); font-weight: normal; }
-#actions-screen .control-mode-option[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--pressed); }
+#actions-screen .map-button-side button { text-align: center; }
+#actions-screen :is(.control-mode-option, .map-button-side button)[aria-pressed="true"] {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--pressed);
+}
 .controls-help { margin: 0; padding: 0.25rem 0.625rem; font-size: 0.875rem; line-height: 1.45; }
 main:not(.inspection-expanded) .controls:has(#inspection-panel:not([hidden])) { max-height: 50%; }
 .controls:has(#inspection-panel:not([hidden])) .game-controls-row { flex: none; }
@@ -1431,46 +1450,33 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .dpad-controls #pad-actions > #repeat-action { grid-area: 3 / 1; }
 #pad-actions > #look-action { grid-area: 3 / 1; }
 .compact-controls .game-controls-row {
-    --action-row-extra: calc((48px + 0.25rem) / 2);
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    grid-template-rows: repeat(2, 48px);
+    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(76px, 1fr) minmax(94px, 1fr);
+    grid-template-rows: repeat(2, var(--swipe-play-height));
     gap: 0.25rem;
     align-items: stretch;
 }
 .compact-controls :is(.game-controls-buttons, #play-keys, #quick-actions, #pad-actions) { display: contents; }
-.compact-controls #use-action { grid-area: 1 / 1 / 2 / 4; }
-.compact-controls #pack-action { grid-area: 1 / 4 / 2 / 7; }
+.compact-controls #use-action { grid-area: 1 / 1; }
+.compact-controls #pack-action { grid-area: 1 / 2; }
 .compact-controls #pad-actions > #hero-actions {
-    grid-area: 1 / 10 / 2 / 13;
-    margin-block: calc(-2 * var(--action-row-extra)) var(--action-row-extra);
+    grid-area: 1 / 4;
+    grid-template-columns: minmax(0, 1fr) 1.5rem;
 }
-.compact-controls #movement-mode { grid-area: 2 / 7 / 3 / 10; }
-.compact-controls #pad-actions > #look-action { grid-area: 2 / 1 / 3 / 4; }
-.compact-controls #stand-still-action { grid-area: 2 / 4 / 3 / 7; }
-.compact-controls #pad-actions > #repeat-action { grid-area: 1 / 7 / 2 / 10; }
-.compact-controls #explore-controls {
-    grid-area: 2 / 10 / 3 / 13;
-    grid-template-columns: minmax(0, 1fr) min(44px, 40%);
-    margin-block-start: calc(-1 * var(--action-row-extra));
-}
+.compact-controls #hero-actions svg { width: 1rem; height: 1rem; }
+.compact-controls #movement-mode { grid-area: 2 / 3; }
+.compact-controls #pad-actions > #look-action { grid-area: 2 / 1; }
+.compact-controls #stand-still-action { grid-area: 2 / 2; }
+.compact-controls #pad-actions > #repeat-action { grid-area: 1 / 3; }
+.compact-controls #explore-controls, .compact-controls #pad-actions > #stop-action { grid-area: 2 / 4; }
+.compact-controls #explore-controls { grid-template-columns: minmax(0, 1fr) 42px; }
 .compact-controls #explore-action {
     grid-template-rows: auto auto;
     align-content: center;
     row-gap: 0.5rem;
     padding-block: 0;
 }
-.compact-controls #pad-actions > #stop-action { grid-area: 1 / 1 / 3 / 13; }
-.compact-controls:not(.travelling-controls) .game-controls-row:has(#movement-mode:not([hidden])) #stop-action { grid-row-end: 2; }
-.compact-controls:not(.travelling-controls) .game-controls-row:has(#stop-action:not([hidden])) #movement-mode { grid-area: 2 / 1 / 3 / 13; }
-.compact-controls.travelling-controls #pad-actions > #stop-action {
-    grid-area: 2 / 10 / 3 / 13;
-    margin-block-start: calc(-1 * var(--action-row-extra));
-}
 .compact-controls :is(#pad-actions, #quick-actions) button { font-size: 0.8125rem; overflow-wrap: normal; }
 .compact-controls #pad-actions > #stand-still-action { padding-inline: 0; }
-.compact-controls .game-controls-row:has(#hero-actions:not([hidden])) > #map-cell-actions {
-    inset-block-end: calc(100% + 2 * var(--action-row-extra));
-}
 #monster-commands {
     display: grid;
     grid-row: 1 / -1;
@@ -1479,7 +1485,7 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 }
 .compact-controls .game-controls-row:has(#monster-commands:not([hidden])) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-template-rows: 48px;
+    grid-template-rows: var(--swipe-action-height);
 }
 .compact-controls #monster-commands { display: contents; }
 .compact-controls .game-controls-row:has(#monster-commands:not([hidden])) #stand-still-action { grid-area: auto; }
@@ -1535,7 +1541,7 @@ button kbd:not(.key-hint) {
     background: var(--panel);
     box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 60%);
 }
-.game-controls-row:has(#explore-action[aria-expanded="true"]) > #map-cell-actions {
+:where(main:not(.compact-controls)) .game-controls-row:has(#explore-action[aria-expanded="true"]) > #map-cell-actions {
     inset-block-end: calc(var(--pad-height) - var(--pad-row-height));
 }
 #map-action-buttons {
@@ -1583,20 +1589,15 @@ button kbd:not(.key-hint) {
 #target-prepared { color: var(--muted); font-size: 0.8125rem; }
 #target-navigation { display: flex; gap: 0.25rem; }
 #target-navigation button { flex: 1; min-width: 44px; }
-#look-center {
-    grid-template-columns: auto;
-    grid-auto-flow: column;
-    justify-content: center;
-    column-gap: 0.375rem;
-    padding-block-end: 0;
-}
-#look-center > span { display: contents; }
-#look-center svg { grid-row: 1 / -1; color: var(--accent); }
-#look-center > .key-hint { margin-block-end: 0.25rem; }
+#look-center > span { display: flex; align-items: center; justify-content: center; gap: 0.375rem; }
+#look-center svg { color: var(--accent); }
 #previous-target, #next-target { font-size: 1.5rem; }
 #target-pad { display: flex; justify-content: center; }
 main:not(.in-world) #target-pad:has(#direction-pad:not([hidden])) { padding-block: 0.25rem 0.75rem; }
-#target-pad .direction-pad:not(.run-direction) { grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(3, 48px); }
+#target-pad .direction-pad:not(.run-direction) {
+    grid-template-columns: repeat(3, var(--swipe-action-height));
+    grid-template-rows: repeat(3, var(--swipe-action-height));
+}
 #target-controls > #keyboard { margin-block: 0.5rem; }
 #target-footer { display: flex; align-items: center; justify-content: space-between; gap: 0.375rem; padding-top: 0.5rem; border-top: 1px solid var(--border); }
 #target-footer > button { flex: 1; min-width: 0; padding-inline: 0.25rem; overflow-wrap: anywhere; }
@@ -1605,15 +1606,13 @@ main.in-world.targeting-controls > .view {
     min-height: calc(var(--journal-height) + 2 * var(--map-button-size) + var(--map-min-height) + 0.5rem);
 }
 .in-world:not(.compact-aim) #target-info { display: contents; }
-.in-world.targeting-controls:not(.compact-aim) > .view:has(#look-center:not([hidden])) {
-    grid-template-columns: 15fr 15fr [target-nav] 40fr [zoom] 30fr;
+.in-world:not(.compact-aim) #target-navigation {
+    grid-area: map-tools;
+    margin-block-start: 0.25rem;
+    min-height: var(--swipe-action-height);
 }
-.in-world.targeting-controls:not(.compact-aim) > .view:has(#previous-target:not([hidden])) {
-    grid-template-columns: 15fr 15fr 30fr [target-nav] 40fr;
-}
-.in-world.targeting-controls:not(.compact-aim) > .view:has(#look-center:not([hidden])) #zoom { grid-column: zoom; }
-.in-world.targeting-controls:not(.compact-aim) > .view:has(#previous-target:not([hidden])) #zoom { grid-column-end: target-nav; }
-.in-world #target-navigation { grid-area: map-tools / target-nav; }
+.in-world #target-navigation > button { flex: 31; padding-inline: 0; }
+.in-world #target-navigation > #target-inspect { flex: 37; }
 .in-world:not(.compact-aim) #target-caption, .compact-aim #target-info {
     grid-area: details;
     align-content: center;
@@ -1634,11 +1633,9 @@ main.targeting-controls .game-controls-row { display: none; }
 .in-world #target-controls > #keyboard { margin: 0; }
 main.in-world.compact-aim > .view {
     --map-min-height: 6rem;
-    --map-tools-height: 0px;
-    --map-tools-gap: 0px;
     min-height: min-content;
 }
-.compact-aim :is(#open-menu, #look-center svg) { display: none; }
+.compact-aim #open-menu { display: none; }
 .compact-aim #target-info {
     align-items: safe center;
     min-height: 44px;
@@ -1646,7 +1643,7 @@ main.in-world.compact-aim > .view {
     padding: 0.125rem 0.25rem 0.125rem 0.625rem;
 }
 .compact-aim #keyboard { --map-button-size: 44px; --map-button-background: var(--button); overflow-y: auto; }
-.compact-aim #zoom { flex: 0 0 88px; }
+.compact-aim #keyboard #zoom { flex: 0 0 88px; flex-direction: row; gap: 0; }
 .compact-aim #map-keyboard-toggle { flex: 0 0 44px; }
 .in-world.compact-aim #monster-health {
     grid-template: auto / minmax(0, auto) minmax(50%, 1fr);
@@ -1697,11 +1694,11 @@ main:has(#help-screen:not([hidden])) #terminal-keys > [hidden] {
 #swipe-actions > :is(#terminal-keys, #target-footer) > button {
     flex: 1;
     min-width: 0;
-    min-height: 48px;
+    min-height: var(--swipe-action-height);
 }
-#swipe-actions > #continue-message { min-height: 48px; }
+#swipe-actions > #continue-message { min-height: var(--swipe-action-height); }
 #swipe-actions > #terminal-keys > [hidden] { display: none !important; }
-#swipe-actions > #terminal-keys > #keyboard-toggle { flex: 0 0 48px; }
+#swipe-actions > #terminal-keys > #keyboard-toggle { flex: 0 0 var(--swipe-action-height); }
 main.swipe-response :is(.game-controls-buttons, #pad-actions) { display: none; }
 main.swipe-response .game-controls-row:not(:has(#direction-pad:not([hidden]))) { display: none; }
 main.swipe-response .game-controls-row:has(#direction-pad:not([hidden])) {

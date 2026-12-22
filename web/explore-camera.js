@@ -47,6 +47,13 @@ function nearestOffset(cells, screen, controls, limits = rect(-Infinity, -Infini
     return best;
 }
 
+export function avoidMapControls(hero, focus, screen, controls, protectHero) {
+    const boxes = controls.filter(control => !control.hidden).map(control => control.getBoundingClientRect())
+        .filter(box => box.width && box.height && overlaps(box, screen));
+    if (!boxes.some(box => overlaps(focus, box) || (protectHero && overlaps(hero, box)))) return;
+    return nearestOffset([hero, focus], screen, boxes) ?? nearestOffset([focus], screen, boxes);
+}
+
 function placeArrow(button, target, screen, controls, protectedCells) {
     button.hidden = false;
     const width = button.offsetWidth, height = button.offsetHeight;

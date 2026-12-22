@@ -1743,10 +1743,11 @@ EM_JS(void, add_world_stat, (const char *label, const char *value, bool reduced)
     });
 });
 
-EM_JS(void, set_world_monster_health, (const char *name, int segments, const char *color), {
+EM_JS(void, set_world_monster_health, (const char *name, int segments, const char *color, int x, int y), {
     Module['worldMonsterHealth'] = {
         name: name ? UTF8ToString(name) : null, segments,
         color: color ? UTF8ToString(color) : null,
+        cell: x >= 0 && y >= 0 ? { x, y } : undefined,
     };
 });
 
@@ -1756,14 +1757,15 @@ static void publish_monster_health(void)
     if (!mon) return;
     if (!mon->race || !monster_is_visible(mon) || player->timed[TMD_IMAGE] ||
             mon->hp < 0 || mon->maxhp <= 0) {
-        set_world_monster_health(NULL, 0, NULL);
+        set_world_monster_health(NULL, 0, NULL, -1, -1);
         return;
     }
     int pct = 100L * mon->hp / mon->maxhp;
     int segments = (pct < 10) ? 1 : (pct < 90) ? pct / 10 + 1 : 10;
     char color[8];
     web_text_color(color, sizeof(color), monster_health_attr());
-    set_world_monster_health(mon->race->name, segments, color);
+    struct loc cell = monster_is_obvious(mon) ? overhead_cell(mon->grid) : loc(-1, -1);
+    set_world_monster_health(mon->race->name, segments, color, cell.x, cell.y);
 }
 
 static void publish_stats(void)
