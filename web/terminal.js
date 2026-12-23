@@ -2310,12 +2310,20 @@ function renderJournalPreview(panel, entries, { reason, prompt = "", history = f
         return;
     }
     const lines = Number(getComputedStyle(panel).getPropertyValue("--journal-lines"));
-    const incomingHit = reason && entries.findLast(entry => entry.incomingHit);
-    const preview = showStop && entries.length > lines ?
-        entries.filter(entry => entry === reason || entry === warning || entry === incomingHit || entry === entries.at(-1)) :
-        entries.slice(notice && !reason && !warning ? -1 : -lines);
+    const victoryIndex = entries.findIndex(entry => entry.text === "You have won the game!");
+    const victory = entries[victoryIndex];
+    const incomingHit = (reason || victory) && entries.findLast(entry => entry.incomingHit);
+    let preview;
+    if (victory) {
+        const next = warning || incomingHit || reason || entries[victoryIndex + 1];
+        preview = next && lines > 1 ? [victory, next] : [victory];
+    } else if (showStop && entries.length > lines) {
+        preview = entries.filter(entry => entry === reason || entry === warning || entry === incomingHit || entry === entries.at(-1));
+    } else {
+        preview = entries.slice(notice && !reason && !warning ? -1 : -lines);
+    }
     let hidden = entries.length - preview.length;
-    let pinned = warning || incomingHit || reason || (!notice && (entries.findLast(entry => entry.recovery) ||
+    let pinned = victory || warning || incomingHit || reason || (!notice && (entries.findLast(entry => entry.recovery) ||
         entries.findLast(entry => entry.attack)));
     if (pinned && !preview.includes(pinned)) {
         if (!warning && !reason && preview[0].incomingHit) pinned = preview[0];

@@ -8726,6 +8726,27 @@ diff --git a/src/load.c b/src/load.c
  
  	/* More info */
  	rd_byte(&tmp8u);
+diff --git a/src/save.c b/src/save.c
+--- a/src/save.c
++++ b/src/save.c
+@@ -53,5 +53,17 @@ void wr_description(void)
++#ifdef __EMSCRIPTEN__
++	if (player->is_dead) {
++		if (player->total_winner)
++			strnfmt(buf, sizeof buf, "%s, Winner", player->full_name);
++		else if (streq(player->died_from, "Retiring"))
++			strnfmt(buf, sizeof buf, "%s, Retired", player->full_name);
++		else
++			strnfmt(buf, sizeof buf, "%s, Dead (%s)",
++					player->full_name, player->died_from);
++	}
++#else
+ 	if (player->is_dead)
+ 		strnfmt(buf, sizeof buf, "%s, dead (%s)",
+ 				player->full_name,
+ 				player->died_from);
++#endif
+ 	else
 diff --git a/src/savefile.c b/src/savefile.c
 --- a/src/savefile.c
 +++ b/src/savefile.c
