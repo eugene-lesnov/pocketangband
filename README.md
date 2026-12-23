@@ -5,7 +5,7 @@ PocketAngband brings the classic single-player dungeon roguelike [Angband](https
 PocketAngband’s ideas were inspired by [PocketZot](https://github.com/pocketzot/pocketzot).
 
 <p>
-  <a href="screenshots/hello.png"><img src="screenshots/hello.png" width="280" alt="PocketAngband welcome screen in the dark Atlas theme"></a>
+  <a href="screenshots/hello.webp"><img src="screenshots/hello.webp" width="280" alt="The player and Morgoth trade spells on the PocketAngband welcome screen in the dark Atlas theme."></a>
   <a href="screenshots/ascii.png"><img src="screenshots/ascii.png" width="280" alt="Elenor, a level 50 mage with all 30 spells learned, fights Sauron at 4,950 feet as he summons ringwraiths. The ASCII view shows Swipe controls and a diagonal split between the dark and light Atlas themes."></a>
 </p>
 
