@@ -117,6 +117,7 @@ const heroActions = document.querySelector("#hero-actions");
 const lookAction = document.querySelector("#look-action");
 const standStillAction = document.querySelector("#stand-still-action");
 const useAction = document.querySelector("#use-action");
+const packAction = document.querySelector("#pack-action");
 const monsterCommands = document.querySelector("#monster-commands");
 const repeatAction = document.querySelector("#repeat-action");
 const movementMode = document.querySelector("#movement-mode");
@@ -441,6 +442,7 @@ const openMenuGroups = new Set();
 let openPanel;
 let menuView;
 let menuSection;
+let commandOrigin;
 let panelTrigger;
 let characterEntry;
 let menuAfterLook = false;
@@ -983,8 +985,6 @@ function renderWorld(state, previousSpeed) {
         state.magic && `SP ${spValue.textContent}`,
         `Armor class ${state.ac}`, `Level ${state.level}`]
         .filter(Boolean).join(", "));
-
-    updateJournal();
 }
 
 function characterRows(rows) {
@@ -2190,6 +2190,12 @@ function acknowledgeMessage(code) {
 
 continueMessage.addEventListener("click", () => acknowledgeMessage(keyCode("Enter")));
 
+function setPromptText(element, text) {
+    if (element.textContent === text) return;
+    element.textContent = text;
+    element.scrollTop = 0;
+}
+
 function updatePrompt() {
     if (!messagePause.hidden) return;
     const dpad = usesDpad();
@@ -2205,14 +2211,14 @@ function updatePrompt() {
         (!dpad && (isTargeting() || isDirectionPrompt() || mapDirectionAction))) text = "";
     if (commandState && !picker.hidden) pickerHeading.textContent = commandState;
     inputPrompt.hidden = !hud.hidden || !text;
-    if (inputPrompt.textContent !== (text || "")) inputPrompt.textContent = text || "";
+    setPromptText(inputPrompt, text || "");
     const actionText = !dpad && mode === "command" && mapCell?.actions && !keyboardOpen && !openPanel && !mapDirectionAction ?
         text || "" : "";
     mapActionDescription.hidden = !actionText;
-    if (mapActionDescription.textContent !== actionText) mapActionDescription.textContent = actionText;
+    setPromptText(mapActionDescription, actionText);
     const commandText = !actionText && !openPanel && !isChoosing() ? commandState || text || "" : "";
     commandPrompt.hidden = dpad || hud.hidden || !commandText;
-    if (commandPrompt.textContent !== commandText) commandPrompt.textContent = commandText;
+    setPromptText(commandPrompt, commandText);
     const saveNotice = !saveStatus.hidden && !saveStatus.classList.contains("error");
     const showResult = context.actionMessages?.length && !openPanel &&
         (context.newMessages || (!activeList.screen.hidden && (menu?.store || menu?.pickup)));
@@ -2222,9 +2228,11 @@ function updatePrompt() {
     messageRecall.hidden = !commandPrompt.hidden;
     const hasMessages = updateJournal(dpad && !hud.hidden ? commandText : "");
     journal.hidden = !commandPrompt.hidden || !inspectionPanel.hidden || !showJournal || saveNotice ||
+        (isChoosing() && (!hasMessages || journalHistory)) ||
         (menu?.title === "Screen dump" && !hasMessages);
     messageRow.hidden = journal.hidden && commandPrompt.hidden;
-    if (journal.hidden && commandPrompt.hidden && messageDialog.open && messageRecallInput === undefined) messageDialog.close();
+    if (journal.hidden && commandPrompt.hidden && messageDialog.open && messageRecallInput === undefined &&
+        openPanel !== "menu") messageDialog.close();
 }
 
 function dpadTargetPrompt() {
@@ -2295,8 +2303,10 @@ function renderJournalPreview(panel, entries, { reason, prompt = "", history = f
     latestMessage.classList.remove("paired-preview");
     if (prompt || !entries.length) {
         showEarlierMessages(0);
-        if (latestMessage.childElementCount || latestMessage.textContent !== prompt)
+        if (latestMessage.childElementCount || latestMessage.textContent !== prompt) {
             latestMessage.textContent = prompt;
+            latestMessage.scrollTop = 0;
+        }
         return;
     }
     const lines = Number(getComputedStyle(panel).getPropertyValue("--journal-lines"));
@@ -2343,6 +2353,7 @@ function updateJournal(prompt) {
         journalEntries = entries;
         journalExploreStop = exploreStop;
         journalHistory = history;
+        if (journal.classList.contains("notice")) journal.querySelector(".latest-message").scrollTop = 0;
         renderJournal();
     }
     return !!prompt || !!entries?.length || !!exploreStop;
@@ -2387,6 +2398,7 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     knowledgeSearchToggle.setAttribute("aria-label", knowledgeSearch.hidden ? "Search Knowledge" : "Close search");
     if (choosing) {
         if (!inspectionPanel.hidden) closeInspectionPanel();
+        if (menu?.burden && activeView !== views.map) updateMainView(region, returningToTarget, true);
         zoom.hidden = activeView.viewport.hidden;
         zoomIn.disabled = zoomOut.disabled = true;
         unavailableScreen.hidden = true;
@@ -2409,16 +2421,16 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     if (world) renderWorld(world, previousSpeed);
 }
 
-function updateMainView(region, returningToTarget) {
+function updateMainView(region, returningToTarget, inventory = false) {
     const previous = activeView;
     views.target.crop = region;
     const { fullScreen, inGamePanel, intro, character, outcome } = updateScreenContents();
     const inspectingMap = !inspectionPanel.hidden;
-    activeView = inspectingMap || (world && context.worldView) ? views.map :
+    activeView = inspectingMap || (world && (inventory || context.worldView)) ? views.map :
         (isTargeting() || isDirectionPrompt()) && region ? views.target : views.terminal;
     views.map.viewport.setAttribute("aria-label", isLooking() ? "Look: drag to pan, tap to inspect" : "Angband map");
 
-    const showViewport = !fullScreen && !menu && !openPanel;
+    const showViewport = !fullScreen && (!menu || inventory) && !openPanel;
     const overview = mode === "overview" && context.overview && context.overviewFrame;
     unavailableScreen.hidden = mode === undefined || !showViewport || activeView !== views.terminal || overview;
     for (const view of Object.values(views))
@@ -2849,7 +2861,7 @@ function stop(message, failed) {
     world = menu = undefined;
     context = {};
     mapDirectionAction = undefined;
-    openPanel = menuView = menuSection = panelTrigger = characterEntry = undefined;
+    openPanel = menuView = menuSection = commandOrigin = panelTrigger = characterEntry = undefined;
     menuAfterLook = false;
     clearPendingInput();
     closeMessagePause();
@@ -2968,6 +2980,12 @@ function handleWorkerMessage({ data }) {
                     expanded: pickerExpanded,
                     height: controls.style.getPropertyValue("--picker-height"),
                 };
+            }
+            if (data.mode === "command" && data.playing && inventoryView?.cancelled) {
+                inventoryView.cancelled = false;
+                worker.postMessage({ type: "key", code: keyCode(packAction.dataset.key), command: true,
+                    request: data.request, mouseAvailable: finePointer.matches });
+                break;
             }
             if (data.mode === "command" || !data.playing) inventoryView = undefined;
             const returningToInventory = !!data.menu?.burden && !wasInventory && inventoryView &&
@@ -3154,7 +3172,8 @@ function handleWorkerMessage({ data }) {
                 (context.outcome || menu?.title || menu?.choice || (menuSection && menu?.options) || (wasChoosing && menu))) {
                 const selected = activeList.rows.querySelector('[aria-current="true"]') ??
                     outcomeActions.querySelector('[aria-current="true"]:not([disabled])');
-                (selected ?? activeList.rows).focus({ preventScroll: true });
+                const fallback = activeList.empty.hidden ? activeList.rows : activeList.empty;
+                (selected ?? fallback).focus({ preventScroll: true });
                 if (selected && activeList.rows.contains(selected) && menuCursor > 0) {
                     (selected.closest(".described-choice") ?? selected).scrollIntoView({ block: "nearest" });
                 }
@@ -3164,12 +3183,15 @@ function handleWorkerMessage({ data }) {
             if (changed && !visibleListScreen.hidden) visibleListScreen.focus({ preventScroll: true });
             if (changed && isGridDirection())
                 activeView.viewport.focus({ preventScroll: true });
-            if (mode === "command" && playFocus) playFocus.focus({ preventScroll: true });
-            else if (mode === "command" && wasChoosing) activeView.viewport.focus({ preventScroll: true });
+            if (mode === "command" && !commandOrigin?.back) {
+                if (playFocus) playFocus.focus({ preventScroll: true });
+                else if (wasChoosing) activeView.viewport.focus({ preventScroll: true });
+            }
             if (returningToInventory) {
                 const selected = pickerList.rows.querySelector('[aria-current="true"]');
                 (selected ?? pickerHeading).focus({ preventScroll: true });
                 pickerList.scrollArea.scrollTop = inventoryView.scroll;
+                if (selected) scrollMenuRowIntoView(selected, pickerList.scrollArea);
                 lastMenuScrollSize = menuScrollSize(pickerList.scrollArea);
             } else if (returningList) {
                 activeList.scrollArea.scrollTop = returningList.scroll;
@@ -3179,6 +3201,19 @@ function handleWorkerMessage({ data }) {
                 mapActionButtons.scrollTop = 0;
                 const item = mapCellActions.querySelector("button:enabled:not([hidden])");
                 (item ?? stairMenuTrigger)?.focus({ preventScroll: true });
+            }
+            if (commandOrigin && (mode === "command" || !playingGame)) {
+                if (playingGame && commandOrigin.back && !menuAfterLook) {
+                    if (commandOrigin.listButton) {
+                        setMapListsOpen(true);
+                        commandOrigin.listButton.focus({ preventScroll: true });
+                    } else {
+                        menuView = commandOrigin.parent;
+                        showPanel(commandOrigin.panel, openMenu);
+                        restoreActionFocus(actionsScreen.querySelector(`[data-key="${commandOrigin.key}"]`), commandOrigin.scroll);
+                    }
+                }
+                commandOrigin = undefined;
             }
             if (menuAfterLook && (mode === "command" || !playingGame)) {
                 menuAfterLook = false;
@@ -3302,7 +3337,7 @@ function handleWorkerMessage({ data }) {
             if (messageDialog.open) messageDialog.close();
             context = {};
             mapDirectionAction = undefined;
-            openPanel = menuView = menuSection = panelTrigger = characterEntry = undefined;
+            openPanel = menuView = menuSection = commandOrigin = panelTrigger = characterEntry = undefined;
             keyboardOpen = false;
             if (!outcomeSaveFailed) saveStatus.hidden = true;
             outcomeSaveFailed = false;
@@ -3395,6 +3430,10 @@ function sendInput(input) {
         }
     }
 
+    if (!mapLists.hidden && input.type === "key") {
+        const listButton = [...mapListActions.children].find(button => keyCode(button.dataset.key) === input.code);
+        if (listButton) commandOrigin = { listButton };
+    }
     setMapListsOpen(false);
     if (!saveStatus.classList.contains("error")) saveStatus.hidden = true;
     const movingToCell = input.type === "map-cell" && input.mouse && !input.openMenu && context.mapCell?.canRoute &&
@@ -3420,7 +3459,13 @@ function sendInput(input) {
         mapDirectionAction = undefined;
         draw();
     }
-    if (menuSection) menuSection.back = input.type === "key" && input.code === keyCode("Escape");
+    const back = input.type === "key" && input.code === keyCode("Escape");
+    const cancelled = back || (mode === "confirm" && input.type === "key" && input.code === keyCode("n"));
+    if (menuSection) menuSection.back = back;
+    if (commandOrigin) commandOrigin.back = cancelled || mode === "overview" ||
+        (mode === "details" && input.type === "key" && input.code === keyCode("Enter"));
+    if (inventoryView) inventoryView.cancelled = cancelled &&
+        ["text", "quantity", "aim", "direction", "confirm"].includes(mode);
     worker.postMessage({ ...input, request, mouseAvailable: finePointer.matches });
     const openingPlayerActions = input.type === "map-cell" && input.openMenu && input.x === world?.x && input.y === world?.y;
     if (input.type !== "set-tiles" && !openingPlayerActions) {
@@ -3782,7 +3827,12 @@ main.addEventListener("click", (event) => {
     if (!sendInput(input)) return;
     if (button.classList.contains("menu-link") || (openPanel === "commands" && key === "Enter")) {
         menuSection = { panel: openPanel, key, scroll: actionsScreen.scrollTop, scrolls: new Map() };
-    } else if (openPanel) showPanel();
+    } else if (openPanel) {
+        if (openPanel === "commands" || button.classList.contains("retire-action")) {
+            commandOrigin = { panel: openPanel, key, scroll: actionsScreen.scrollTop, parent: menuView };
+        }
+        showPanel();
+    }
     if (controlled || (keyboard.contains(button) && shifted && /^[A-Z]$/.test(key) && keyboardLayer === 0)) {
         controlKey = false;
         shifted = false;
@@ -4381,11 +4431,12 @@ function highlightMenuRow(rows, index) {
 }
 
 function scrollMenuRowIntoView(row, scrollArea, previousTop) {
+    if (!scrollArea.clientHeight) return;
     const choice = row.closest(".described-choice");
     const bounds = (choice ?? row).getBoundingClientRect();
     const screen = scrollArea.getBoundingClientRect();
     const top = screen.top + scrollArea.clientTop;
-    const bottom = screen.bottom - (choice ? pickerListShadow.offsetHeight : 0);
+    const bottom = top + scrollArea.clientHeight - (pickerList.screen.contains(row) ? pickerListShadow.offsetHeight : 0);
     const target = Math.max(top, Math.min(previousTop ?? bounds.top, bottom - bounds.height));
     if (Math.abs(bounds.top - target) >= 0.5) scrollArea.scrollTop += bounds.top - target;
 }
@@ -4871,6 +4922,10 @@ function updatePickerOverflow() {
 
 const menuResize = new ResizeObserver((entries) => {
     const { rows, scrollArea } = activeList;
+    if (main.classList.contains("in-store") && entries.some(({ target }) => target === pageList.scrollArea)) {
+        const selected = pageList.rows.querySelector('[aria-current="true"]');
+        if (selected) scrollMenuRowIntoView(selected, pageList.scrollArea);
+    }
     if (entries.some(({ target }) => target === scrollArea)) {
         const previous = lastMenuScrollSize;
         const size = menuScrollSize(scrollArea);
@@ -4906,6 +4961,8 @@ pickerToggle.addEventListener("click", () => {
     pickerExpanded = !pickerExpanded;
     updateView();
     updateControls();
+    const selected = pickerList.rows.querySelector('[aria-current="true"]');
+    if (!pickerExpanded && selected) scrollMenuRowIntoView(selected, pickerList.scrollArea);
 });
 
 function isMessageSummary(entry) {
@@ -4970,6 +5027,7 @@ function setMessageSearchOpen(open) {
     messageSearch.hidden = !open;
     messageSearchToggle.setAttribute("aria-expanded", String(open));
     messageSearchToggle.setAttribute("aria-label", open ? "Close search" : "Find messages");
+    messageDialogClose.firstChild.textContent = open || messageDialogTitle.textContent === "Messages" ? "Back" : "Close";
     if (!open) messageSearch.value = "";
 }
 
@@ -5009,7 +5067,6 @@ function openMessageRecall(inputRequest, postmortem = false) {
     messageRecallInput = inputRequest;
     if (messageDialog.open) return;
     messageDialogTitle.textContent = postmortem ? "Messages" : "Message recall";
-    messageDialogClose.firstChild.textContent = postmortem ? "Back" : "Close";
     setMessageSearchOpen(false);
     messageSearchToggle.disabled = true;
     messageSearchStatus.textContent = "Loading messages…";
@@ -5025,9 +5082,17 @@ pausedRecall.addEventListener("click", () => {
     if (!continueMessage.disabled) openMessageRecall();
 });
 infoMessages.addEventListener("click", () => {
-    showPanel();
+    infoMessages.focus({ preventScroll: true });
     openMessageRecall();
 });
+function backFromMessageSearch(event) {
+    if (!messageSearch.hidden) {
+        event.preventDefault();
+        messageSearchToggle.click();
+    }
+}
+messageDialog.addEventListener("cancel", backFromMessageSearch);
+messageDialogClose.form.addEventListener("submit", backFromMessageSearch);
 messageDialog.addEventListener("close", () => {
     recalledMessages = [];
     messages.replaceChildren();
@@ -5416,6 +5481,11 @@ window.addEventListener("pageshow", () => {
 
 document.addEventListener("keydown", (event) => {
     if (main.inert) return;
+    if (event.repeat && (event.key === "Escape" || event.key === "Enter") && !event.isComposing &&
+        !(event.target instanceof HTMLTextAreaElement)) {
+        event.preventDefault();
+        return;
+    }
     cancelMapSwipe();
     if (deleteSaveDialog.open || importSaveDialog.open || exportSaveDialog.open || messageDialog.open) return;
     if (menu?.search || event.target === knowledgeSearch) {
