@@ -257,7 +257,7 @@ a { color: var(--muted); font-size: 0.75rem; }
     font-variant-numeric: tabular-nums;
 }
 #hud button:disabled { opacity: 1; }
-#hud button:enabled:active, #hud-tabs button:active { background: var(--pressed); }
+#hud button:enabled:active { background: var(--pressed); }
 #hud-level, #hud button {
     display: flex;
     align-items: center;
@@ -344,8 +344,7 @@ a { color: var(--muted); font-size: 0.75rem; }
 }
 #hud-tabs [aria-pressed="true"] {
     color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 7%, transparent);
-    box-shadow: inset 0 -2px var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
 }
 #hud-details {
     display: grid;
@@ -528,7 +527,6 @@ dt { color: var(--muted); }
     overflow-wrap: anywhere;
 }
 #monster-sort .key-hint { grid-column: 1 / -1; }
-#monster-sort:enabled:active { background: var(--pressed); }
 #monster-sort:has(+ #inspection-toggle:not([hidden])) { grid-area: 1 / 1; justify-self: start; }
 #monster-sort::before {
     content: "";
@@ -539,7 +537,7 @@ dt { color: var(--muted); }
     transform: translateY(-0.1em) rotate(45deg);
     visibility: hidden;
 }
-#monster-sort[aria-pressed="true"] { color: var(--accent); }
+#monster-sort[aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 #monster-sort[aria-pressed="true"]::before { visibility: visible; }
 .view {
     --map-button-size: 44px;
@@ -555,16 +553,20 @@ dt { color: var(--muted); }
 .view-bar { grid-area: bar; }
 .view > :is(.screen, .menu-screen) { grid-area: content; }
 :is(.in-world, .inspecting-map) .view {
-    grid-template: "content" minmax(var(--map-min-height, 0px), 1fr) "map-health" auto "map-tools" var(--map-tools-height, minmax(calc(var(--map-button-size) + 0.5rem), auto)) "." 4px "prompt" auto
+    grid-template: "content" minmax(var(--map-min-height, 0px), 1fr) "map-health" auto "map-tools" var(--map-tools-height, minmax(calc(var(--map-button-size) + 0.5rem), auto))
+        "map-offset" var(--pad-tools-offset, 0px) "." 4px "prompt" auto
         "journal" var(--journal-track, var(--journal-height)) "save" auto "details" fit-content(45%) / minmax(0, 1fr);
     overflow: clip;
     border-color: transparent;
     background: transparent;
 }
-:is(.in-world, .inspecting-map) .view > .screen { grid-row: content-start / map-tools-end; }
+:is(.in-world, .inspecting-map) .view > .screen { grid-row: content-start / map-offset-end; }
 .inspecting-map .view { --journal-track: 0px; }
 
 .dpad-controls { --map-tools-height: auto; }
+.in-world.dpad-controls:has(#play-keys:not([hidden])) > .view:has(#map-keyboard-toggle:not([hidden])) {
+    --pad-tools-offset: max(0px, 4 * var(--button-min-height) + 0.75rem - var(--pad-height));
+}
 .dpad-controls :is(#open-menu, #open-map-lists) {
     position: absolute;
     grid-area: content;
@@ -593,9 +595,8 @@ dt { color: var(--muted); }
     color: var(--accent);
     font-size: 1.25rem;
 }
-:is(#open-menu, #map-keyboard-toggle, #open-map-lists):enabled:active,
+#open-menu:enabled:active,
 :is(.in-world, .inspecting-map) #zoom button:enabled:active { background: var(--pressed); }
-:is(#open-map-lists, #map-keyboard-toggle)[aria-expanded="true"] { border-color: var(--accent); }
 
 #map-lists {
     --list-menu-left: max(0px, var(--menu-left) - var(--play-padding-left) - 1px);
@@ -778,13 +779,13 @@ main:not(.dpad-controls) {
     --map-button-size: 44px;
     grid-area: content;
     inset-inline: 0.375rem auto;
-    inset-block-end: clamp(0.375rem, 100% - 4 * var(--map-button-size) - 1.125rem,
+    inset-block-end: clamp(0.375rem, 100% - var(--map-tools-height, calc(5 * var(--map-button-size) + 1.375rem)),
         0.375rem + var(--map-tools-offset, 0px));
     flex-direction: column;
 }
 .in-world:not(.dpad-controls)[data-map-button-side="right"] > .view > .view-bar { inset-inline: auto 0.375rem; }
 .in-world .view-bar #map-lists {
-    --list-menu-bottom: calc(var(--map-button-size) + 0.25rem);
+    --list-menu-bottom: calc(2 * var(--map-button-size) + 0.5rem);
     inset-inline: calc(100% + var(--menu-button-gap)) auto;
     max-width: calc(100vw - var(--play-padding-left) - var(--play-padding-right) - var(--map-button-size) - 1.25rem);
     pointer-events: auto;
@@ -793,13 +794,14 @@ main:not(.dpad-controls) {
     inset-inline: auto calc(100% + var(--menu-button-gap));
 }
 .compact-controls > .view {
-    --map-tools-offset: calc(var(--map-button-size) + 0.25rem - 2 * (var(--swipe-play-height) - var(--swipe-action-height)));
+    --map-tools-offset: calc(4 * var(--button-min-height) + 0.5rem - 2 * var(--swipe-play-height));
 }
 .in-world.targeting-controls > .view:has(#target-navigation[hidden]) {
     --map-tools-offset: calc(var(--swipe-action-height) + 0.25rem);
 }
 .in-world:not(.dpad-controls) .view-bar #zoom { flex-direction: inherit; }
 .in-world:not(.dpad-controls) .view-bar #map-keyboard-toggle { order: -1; }
+.in-world:not(.dpad-controls) .view-bar:has(#open-map-lists:not([hidden])) #map-keyboard-toggle { order: 1; }
 .in-world:not(.dpad-controls) #open-menu { order: 1; }
 .in-world:not(.dpad-controls) #open-menu:disabled {
     opacity: 1;
@@ -807,7 +809,7 @@ main:not(.dpad-controls) {
     color: color-mix(in srgb, var(--accent) 45%, var(--panel));
 }
 @media (max-height: 760px) {
-    .in-world:not(.dpad-controls):has(#keyboard:not([hidden]), #target-pad .direction-pad:not([hidden]))
+    .in-world:not(.dpad-controls):has(#open-map-lists[hidden]):has(#keyboard:not([hidden]), #target-pad .direction-pad:not([hidden]))
         > .view > .view-bar {
         display: grid;
         grid-template-columns: repeat(2, var(--map-button-size));
@@ -815,8 +817,16 @@ main:not(.dpad-controls) {
     }
     .in-world:not(.dpad-controls) .view-bar #zoom { grid-area: 1 / 1 / 3 / 2; }
     .in-world:not(.dpad-controls) .view-bar #open-menu { grid-row: 2; }
-    .in-world:not(.dpad-controls):has(#keyboard:not([hidden]), #target-pad .direction-pad:not([hidden]))
+    .in-world:not(.dpad-controls):has(#open-map-lists[hidden]):has(#keyboard:not([hidden]), #target-pad .direction-pad:not([hidden]))
         > .view:has(#monster-health:not([hidden])) > .view-bar { inset-block-end: 2.5rem; }
+}
+@media (max-height: 610px) {
+    .in-world:not(.dpad-controls) .view-bar:has(#open-map-lists:not([hidden])) {
+        --map-tools-height: calc(4 * var(--map-button-size) + 1.125rem);
+        #zoom { flex-direction: row; width: var(--map-button-size); }
+        #map-lists { --list-menu-bottom: calc(var(--map-button-size) + 0.25rem); }
+    }
+    .in-world:not(.dpad-controls)[data-map-button-side="right"] .view-bar #zoom { justify-content: end; }
 }
 @media (max-height: 600px) {
     .in-world:not(.dpad-controls):has(#target-pad .direction-pad:not([hidden])) > .view > .view-bar {
@@ -1397,9 +1407,7 @@ main.swipe-message-pause #message-pause { grid-template-columns: minmax(0, 1fr);
 .control-mode-option small { display: block; margin-top: 0.25rem; color: var(--muted); font-weight: normal; }
 #actions-screen .map-button-side button { text-align: center; }
 #actions-screen :is(.control-mode-option, .map-button-side button)[aria-pressed="true"] {
-    border-color: var(--accent);
     color: var(--accent);
-    background: var(--pressed);
 }
 .controls-help { margin: 0; padding: 0.25rem 0.625rem; font-size: 0.875rem; line-height: 1.45; }
 main:not(.inspection-expanded) .controls:has(#inspection-panel:not([hidden])) { max-height: 50%; }
@@ -1578,22 +1586,13 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     gap: 2px 4px;
     font-size: 0.75rem;
 }
-#explore-action > span { column-gap: 2px; }
+.dpad-controls #explore-action > span { column-gap: 2px; }
 #hero-actions::after { justify-self: center; }
 #explore-controls, #pad-actions > #stop-action { grid-row: 2; }
 #explore-controls { border: 1px solid var(--border); border-radius: 0.375rem; background: var(--button); }
 #explore-controls button { border: 0; padding-inline: 0; background: transparent; }
 #explore-action { border-radius: 0.3125rem 0 0 0.3125rem; -webkit-touch-callout: none; user-select: none; }
-#explore-controls #stair-menu-toggle {
-    display: grid;
-    place-items: center;
-    border-inline-start: 1px solid var(--border);
-    border-radius: 0 0.3125rem 0.3125rem 0;
-    color: var(--accent);
-}
-#explore-controls button:enabled:active, #explore-controls #stair-menu-toggle[aria-expanded="true"] {
-    background: var(--pressed);
-}
+#stair-menu-toggle { display: grid; place-items: center; border-radius: 0 0.3125rem 0.3125rem 0; color: var(--accent); }
 @media (380px <= width < 400px) {
     .game-controls-row { --pad-gap: 4px; }
 }
@@ -1610,8 +1609,7 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .compact-controls #use-action { grid-area: 1 / 1; }
 .compact-controls #pack-action { grid-area: 1 / 2; }
 .compact-controls #pad-actions > #hero-actions { grid-area: 1 / 4; }
-.compact-controls #hero-actions { grid-template-columns: minmax(0, 1fr) 1.5rem; }
-.compact-controls #explore-controls { grid-template-columns: minmax(0, 1fr) 44px; }
+.compact-controls :is(#hero-actions, #explore-controls) { grid-template-columns: minmax(0, 1fr) 1.5rem; }
 .compact-controls :is(#hero-actions, #explore-action) svg { width: 1rem; height: 1rem; }
 .compact-controls #movement-mode { grid-area: 2 / 3; }
 .compact-controls #pad-actions > #look-action { grid-area: 2 / 1; }
@@ -1638,11 +1636,10 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     grid-row: 3;
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-#movement-mode button { min-width: 0; padding: 0; color: var(--muted); background: var(--panel); font-size: 0.8125rem; }
-main:not(.dpad-controls) #movement-mode button:not([aria-pressed="true"]) { background: var(--button); }
+#movement-mode button { min-width: 0; padding: 0; color: var(--muted); font-size: 0.8125rem; }
 #walk-mode { border-radius: 0.375rem 0 0 0.375rem; }
-#run-mode { border-left: 0; border-radius: 0 0.375rem 0.375rem 0; }
-#movement-mode button[aria-pressed="true"] { color: var(--text); background: var(--pressed); box-shadow: inset 0 -2px var(--accent); }
+#run-mode { margin-left: -1px; border-radius: 0 0.375rem 0.375rem 0; }
+#movement-mode button[aria-pressed="true"] { z-index: 1; color: var(--accent); }
 .direction-pad.running-mode button { border-color: var(--accent); background: var(--pressed); }
 button:has(> .key-hint) {
     display: grid;
@@ -1663,11 +1660,6 @@ button kbd:not(.key-hint) {
     text-align: center;
 }
 #keyboard-utilities { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 2fr); }
-#hero-actions[aria-expanded="true"] {
-    border-color: var(--accent);
-    background: var(--pressed);
-}
-#explore-controls:has(#stair-menu-toggle[aria-expanded="true"]) { border-color: var(--accent); }
 #map-cell-actions {
     --action-menu-offset: max(0px, var(--menu-right) - var(--play-padding-right) - var(--pad-margin, 0px));
     position: absolute;
@@ -1815,7 +1807,6 @@ main.in-world.compact-aim > .view {
 #terminal-keys { grid-template-columns: minmax(0, 1fr) 60px minmax(0, 1fr); }
 .keyboard-icon { vertical-align: middle; }
 #keyboard-toggle { color: var(--accent); }
-#keyboard-toggle[aria-expanded="true"] { border-color: var(--accent); background: var(--pressed); }
 #terminal-keys > [hidden] { display: block !important; visibility: hidden; }
 #terminal-keys > :is(#look-inspect, #edit-history, #birth-start-over, #birth-reroll, #character-dump)[hidden],
 #terminal-keys.birth-confirmation-controls > [hidden],
@@ -1895,7 +1886,7 @@ main:has(#option-digits:not([hidden])) #keyboard-toggle { display: none !importa
 .keyboard-row button { flex: 1; min-width: 0; padding-inline: 0; }
 .keyboard-row .space-key { flex: 1.5; }
 .keyboard-utility-row button { min-width: min(44px, 15%); }
-:is(.keyboard-row, #keyboard-utilities) button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--pressed); }
+:is(.keyboard-row, #keyboard-utilities) button[aria-pressed="true"] { color: var(--accent); }
 
 .menu-screen { overflow: auto; overscroll-behavior: contain; border-top: 1px solid var(--border); }
 .menu-screen.scroll-menu-items {
@@ -1998,6 +1989,7 @@ main:has(#option-digits:not([hidden])) #keyboard-toggle { display: none !importa
     border-bottom: 2px solid var(--accent);
     transform: rotate(-45deg);
 }
+.defense-rows button[aria-expanded="true"] { box-shadow: inset 0 0 0 1px var(--accent); }
 .defense-rows button[aria-expanded="true"]::after { transform: rotate(45deg); }
 .defense-rows button strong { color: var(--hp-color); font-weight: 550; text-align: end; }
 .defense-rows button small { display: block; color: var(--accent); font-size: inherit; }
@@ -2021,7 +2013,6 @@ main:has(#option-digits:not([hidden])) #keyboard-toggle { display: none !importa
 .defense-grid.sustains button { flex-direction: column; justify-content: center; gap: 0.125rem; padding-block: 0.25rem; }
 .defense-grid button strong { font-size: 0.875rem; }
 .defense-grid button.present { border-color: var(--border); }
-.defense-grid button[aria-expanded="true"] { border-color: var(--accent); background: var(--pressed); }
 #defense-list .character-rows { grid-column: 1 / -1; padding-inline: 0.25rem; }
 #defense-list .character-rows > div { grid-template-columns: minmax(0, 1fr) fit-content(45%); overflow-wrap: anywhere; }
 #defense-list .character-rows > div + div { color: var(--muted); }
@@ -2208,11 +2199,8 @@ main.inscribing #text-title { font-size: 1rem; }
 #option-save-status:empty { position: absolute; min-height: 0; padding: 0; }
 .menu-sections button[aria-pressed="true"] {
     color: var(--accent);
-    border-color: var(--accent);
-    background: var(--pressed);
     opacity: 1;
 }
-.menu-sections button:active:enabled { box-shadow: inset 0 0 0 1px var(--accent); }
 .use-items-menu .menu-sections { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .menu-rows { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.25rem; }
 .menu-items > .menu-rows:empty { display: none; }
@@ -2447,7 +2435,11 @@ button, #download-result {
     text-decoration: none;
 }
 button:enabled { cursor: pointer; }
-button:enabled:active { background: var(--pressed); }
+:is(button[aria-pressed="true"], button[aria-expanded="true"], #explore-controls:has(#explore-action[aria-expanded="true"])) {
+    border-color: var(--accent);
+    :root[data-theme="light"] & { background-color: var(--pressed); }
+}
+button:enabled:active:not(:where([aria-pressed], [aria-expanded])) { background: var(--pressed); }
 .confirm-action:enabled:not([aria-disabled="true"]) {
     color: var(--page);
     background: var(--accent);
@@ -2691,7 +2683,8 @@ main.menu-open.choosing .controls {
 }
 
 @media (min-width: 48rem) {
-    main.in-world.dpad-controls:not(.choosing):not(:has(#keyboard:not([hidden]))) {
+    main.in-world.dpad-controls:not(.choosing):not(:has(#keyboard:not([hidden]))),
+    main.in-world.dpad-controls:not(.choosing):has(#keyboard-utilities:not([hidden])) {
         display: grid;
         max-width: 64rem;
         grid-template:

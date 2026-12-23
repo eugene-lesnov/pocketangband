@@ -828,6 +828,7 @@ function recenterView() {
 
 function changeZoom(step) {
     if (!messagePause.hidden) return false;
+    if (mode === "command" && (!mapLists.hidden || !keyboard.hidden)) closeInputPanel();
     if (mode === "overview") {
         return step > 0 && sendInput({ type: "key", code: keyCode("Escape") });
     }
@@ -1543,7 +1544,7 @@ function updateControls() {
     characterNameEdit.disabled = characterNameFields.disabled = disabled;
     characterDump.hidden = !liveCharacter;
     renderAppUpdate();
-    updateMenuControls(disabled, choosing);
+    updateMenuControls(disabled, choosing, showKeyboard);
     const showPad = updateDirectionPad(disabled, choosing, stopVisible, showKeyboard);
     const compact = !usesDpad() && !showPad && !showKeyboard && !choosing && !openPanel &&
         main.classList.contains("in-world") && (mode === "command" || stopVisible);
@@ -1581,7 +1582,7 @@ function updateSwipeActions(disabled = request === undefined || saving || deleti
     main.classList.toggle("swipe-message-pause", actions === continueMessage);
 }
 
-function updateMenuControls(disabled, choosing) {
+function updateMenuControls(disabled, choosing, showKeyboard) {
     if (mode !== "save-slots") {
         deleteSaveStatus.textContent = "";
         deleteSaveError.textContent = "";
@@ -1595,7 +1596,7 @@ function updateMenuControls(disabled, choosing) {
     terminalKeys.classList.toggle("options-controls", Boolean(menu?.options));
     setActions(actionsScreen, !!openPanel && openPanel !== "character",
         disabled || (openPanel === "tiles" && actionsScreen.contains(loadingTiles ?? null)));
-    setActions(menuActions, (!!menu?.actions.length || mode === "save-slots") && !openPanel, disabled);
+    setActions(menuActions, (!!menu?.actions.length || mode === "save-slots") && !openPanel && !showKeyboard, disabled);
     activeList.rows.disabled = activeList.sections.disabled = disabled;
 }
 
@@ -1670,7 +1671,7 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     walkMode.setAttribute("aria-pressed", String(!showRun));
     runModeButton.setAttribute("aria-pressed", String(showRun));
     openMenu.disabled = disabled || (!command && (usesDpad() || !isLooking())) || !!openPanel || stopVisible;
-    openMapLists.hidden = zoom.hidden || (!usesDpad() && (!command || showKeyboard));
+    openMapLists.hidden = zoom.hidden || (!usesDpad() && !command);
     openMapLists.disabled = disabled || !mapCommandsAvailable || !context.worldView || !!mapDirectionAction;
     if (openMapLists.hidden || openMapLists.disabled) setMapListsOpen(false);
     mapLists.disabled = openMapLists.disabled;
@@ -1922,8 +1923,8 @@ function updateKeyboardControls(disabled, canOpenKeyboard, showKeyboard, stopVis
     updateAimKeyboard();
     setActions(keyboardUtilities, mode === "command" && showKeyboard && !stopVisible, disabled);
     keyboardToggle.hidden = !canOpenKeyboard || mode !== "menu";
-    setActions(mapKeyboardToggle, !zoom.hidden && canOpenKeyboard && !stopVisible &&
-        (isLooking() || (mode === "command" && showKeyboard)), disabled);
+    setActions(mapKeyboardToggle, !zoom.hidden && (mode === "command" || isLooking()),
+        disabled || !canOpenKeyboard || stopVisible || !!mapDirectionAction);
     for (const toggle of [keyboardToggle, mapKeyboardToggle]) {
         toggle.setAttribute("aria-expanded", String(showKeyboard));
         toggle.setAttribute("aria-label", showKeyboard ? "Hide keyboard" : "Show keyboard");
@@ -3956,14 +3957,16 @@ function dismissMapActions() {
 closeMapCellActions.addEventListener("click", dismissMapActions);
 
 document.addEventListener("pointerdown", (event) => {
-    if (!event.isPrimary || mapLists.hidden || mapLists.contains(event.target) ||
-        openMapLists.contains(event.target)) return;
-    setMapListsOpen(false);
-    if (views.map.viewport.contains(event.target)) {
-        openMapLists.focus({ preventScroll: true });
+    if (!event.isPrimary) return;
+    if (views.map.viewport.contains(event.target) &&
+        (!mapLists.hidden || (mode === "command" && !keyboard.hidden))) {
+        closeInputPanel();
         event.preventDefault();
         event.stopPropagation();
+        return;
     }
+    if (!mapLists.hidden && !mapLists.contains(event.target) && !openMapLists.contains(event.target))
+        setMapListsOpen(false);
 }, { capture: true });
 
 let dismissedMapActionsOnPress = false;
@@ -4046,6 +4049,7 @@ function updateMapListsDisclosure() {
 
 function setMapListsOpen(open) {
     if (mapLists.hidden === !open) return;
+    if (open && keyboardOpen) toggleKeyboard();
     mapLists.hidden = mapLists.inert = !open;
     updateMapListsDisclosure();
     draw();
@@ -4692,10 +4696,6 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
             makeKey(String.fromCharCode(action.key), action.label);
         const key = keyFromCode(action.key);
         setKeyHint(button, key);
-        if (state.store && !state.store.home && !state.store.itemActions && (key === "p" || key === "l" || key === "x")) {
-            button.title = `${key} — ${key === "p" ? "Purchase" : "Examine"} which item?`;
-            button.setAttribute("aria-description", button.title);
-        }
         if (state.store?.itemActions && (key === "p" || key === "o")) {
             button.disabled = !!state.rows[menuCursor]?.unaffordable;
         }
@@ -4812,6 +4812,7 @@ for (const button of [...quantity.querySelectorAll('[data-key="*"]'), ...rest.fi
 function toggleKeyboard() {
     keyboardOpen = !keyboardOpen;
     if (keyboardOpen) {
+        setMapListsOpen(false);
         keyboardLayer = 0;
         shifted = false;
         controlKey = false;
@@ -4820,7 +4821,7 @@ function toggleKeyboard() {
     updateControls();
     if (usesDpad() || activeView !== views.map || isLooking()) centerPending = true;
     draw();
-    const trigger = mode === "command" ? openMenu : isLooking() ? mapKeyboardToggle : keyboardToggle;
+    const trigger = mode === "command" || isLooking() ? mapKeyboardToggle : keyboardToggle;
     (keyboardOpen ? keyboard.querySelector("button") : trigger)?.focus({ preventScroll: true });
 }
 
