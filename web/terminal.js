@@ -1402,7 +1402,7 @@ function isResultsScreen() {
     return mode === "results-list" || mode === "results-file";
 }
 
-function closeInputPanel(closeKeyboard = true, button) {
+function closeInputPanel(closeKeyboard = true) {
     if (!birthPreview.hidden && birthPreview.classList.contains("expanded")) {
         birthPreview.classList.remove("expanded");
         updateBirthToggle();
@@ -1431,7 +1431,7 @@ function closeInputPanel(closeKeyboard = true, button) {
         showPanel("menu", panelTrigger);
         return true;
     }
-    if (openPanel === "menu" && button !== cancelKey) {
+    if (openPanel === "menu") {
         dismissMenu();
         return true;
     }
@@ -3668,7 +3668,7 @@ main.addEventListener("click", (event) => {
         return;
     }
     if ((button === cancelKey || (button === confirmKey && context.listSelection?.reading)) &&
-        closeInputPanel(false, button)) return;
+        closeInputPanel(false)) return;
     if (button === confirmKey && menu) {
         sendInput({ type: "menu-row", code: menuCursor });
         return;
