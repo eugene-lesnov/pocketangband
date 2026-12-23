@@ -221,6 +221,7 @@ a { color: var(--muted); font-size: 0.75rem; }
 .save-transfer-dialog .key-row { display: flex; gap: 0.5rem; }
 .save-transfer-dialog .key-row > * { flex: 1; min-width: 0; }
 .save-transfer-dialog .error { color: var(--alert); }
+#choose-import-save { display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
 #import-save-status:empty, #export-save-status:empty,
 #import-save-filename:empty, #export-save-filename:empty { display: none; }
 #import-save-filename, #export-save-filename { color: var(--accent); }

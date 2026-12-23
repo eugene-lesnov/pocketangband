@@ -598,7 +598,13 @@
         <form id="import-save-form" novalidate>
             <h2 id="import-save-title">Import save</h2>
             <p class="save-transfer-description">Continue a game from PocketAngband or Angband 4.2.6. The character will be added to a new slot.</p>
-            <button id="choose-import-save" type="button" aria-describedby="import-save-filename">Choose save file</button>
+            <button id="choose-import-save" type="button" aria-describedby="import-save-filename">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2 19V5h7l2 2h8v4M2 19l3-8h17l-3 8Z"/>
+                </svg>
+                Choose save file
+            </button>
             <input id="import-save-file" type="file" aria-label="Save file" hidden required>
             <p id="import-save-filename" dir="auto" aria-live="polite"></p>
             <p id="import-save-status" role="status" aria-live="polite"></p>
