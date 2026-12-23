@@ -1896,7 +1896,7 @@ index 956ef26..2942e56 100644
 +	WEB_MAP_MOUSE_TAP, WEB_MAP_MOUSE_REPEAT };
 +bool web_map_cell(int x, int y, int gesture);
 +bool web_act_on_map_cell(int x, int y, int action);
-+void web_inspect_floor(struct player *p, struct object **items, int count);
++void web_inspect_floor(struct player *p, struct loc grid, struct object **items, int count);
 +void web_run_direction(int direction);
 +bool web_can_equip_light(const struct object *obj);
 +bool web_get_map_aim_dir(int *dir, struct loc grid);
@@ -2747,7 +2747,7 @@ index 4aa25c8..6c13c78 100644
  }
  
 +#ifdef __EMSCRIPTEN__
-+void web_inspect_floor(struct player *p, struct object **items, int count)
++void web_inspect_floor(struct player *p, struct loc grid, struct object **items, int count)
 +{
 +	struct menu *m = menu_dynamic_new();
 +	int pos;
@@ -2764,7 +2764,7 @@ index 4aa25c8..6c13c78 100644
 +	while ((pos = menu_dynamic_select(m)) >= 0) {
 +		track_object(p->upkeep, items[pos]);
 +		handle_stuff(p);
-+		display_object_recall_interactive(items[pos]);
++		web_show_object_details(grid, items[pos]);
 +	}
 +	menu_dynamic_free(m);
 +}
@@ -2778,7 +2778,7 @@ index 4aa25c8..6c13c78 100644
  					|| (auxst->press.type == EVT_KBRD
  					&& auxst->press.key.code == 'r')) {
 +#ifdef __EMSCRIPTEN__
-+				web_inspect_floor(p, floor_list, floor_num);
++				web_inspect_floor(p, auxst->grid, floor_list, floor_num);
 +#else
  				int pos;
  				while (1) {

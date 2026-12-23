@@ -2980,8 +2980,9 @@ function handleWorkerMessage({ data }) {
             if (data.context.trade) {
                 data.context.trade.description ??= context.trade?.description;
             }
-            inspectingChoice = data.mode === "details" && data.context.detail !== undefined && !data.context.list &&
+            const detailsFromChoice = data.mode === "details" && data.context.detail !== undefined && !data.context.list &&
                 (wasChoosing || isShopStockChoice(menu) || !!menu?.store?.itemActions);
+            inspectingChoice = detailsFromChoice && !data.context.mapDetail;
             const closingKnowledgeSearch = menu?.search && data.menu?.title === "Knowledge" && !data.menu.search;
             const changed = !!menu?.search !== !!data.menu?.search || data.mode !== mode || data.menu?.choice !== menu?.choice ||
                 (menuSection && menu?.options !== data.menu?.options) ||
@@ -3011,7 +3012,7 @@ function handleWorkerMessage({ data }) {
                 (data.menu.selectionTitle !== menu?.selectionTitle ||
                     data.menu.prompt !== menu?.prompt || data.context.prompt !== context.prompt);
             const returningList = context.listView && data.menu?.id === context.listView.id ? context.listView : null;
-            if (inspectingChoice) {
+            if (detailsFromChoice) {
                 data.context.listView = menu ? {
                     id: menu.id, expanded: pickerExpanded, scroll: activeList.scrollArea.scrollTop,
                 } : context.listView;

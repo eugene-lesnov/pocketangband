@@ -2398,7 +2398,7 @@ bool web_act_on_map_cell(int x, int y, int action)
     }
     if (action == MAP_DETAILS || action == MAP_INSPECT || action == MAP_FLOOR) {
         if (action == MAP_DETAILS) web_show_monster_details(mon, get_lore(mon->race));
-        else if (action == MAP_FLOOR) web_inspect_floor(player, objects, count);
+        else if (action == MAP_FLOOR) web_inspect_floor(player, grid, objects, count);
         else web_show_object_details(grid, objects[0]);
         web_map_cell(x, y, WEB_MAP_HOLD);
         return false;
