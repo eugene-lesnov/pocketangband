@@ -2430,7 +2430,7 @@ function updateMainView(region, returningToTarget) {
     hud.hidden = !showWorld || !world;
     if (hud.hidden) monsterHealth.hidden = true;
     viewTitle.textContent = getViewTitle({ character, outcome });
-    zoom.hidden = activeView.viewport.hidden;
+    zoom.hidden = activeView.viewport.hidden || !!overview || inspectingMap;
     openMenu.hidden = zoom.hidden;
     if (previous !== activeView) {
         if (activeView === views.target && !returningToTarget) {
@@ -3532,6 +3532,7 @@ function renderTextEntry() {
     textPrompt.textContent = prompt?.trim() || (promptCell && terminalLine(promptCell.y, promptCell.x)) || "Text entry";
     field.value = value;
     field.setCustomValidity("");
+    setKeyHint(confirmText, multiline ? null : "Enter");
     inscriptionHelp.hidden = !inscription;
     confirmText.disabled = false;
     composingInscription = false;
@@ -4017,8 +4018,8 @@ for (const [button, key] of [[closeMapCellActions, "Escape"], [stopAction, "Esca
     [cancelTarget, "Escape"], [targetInspect, "r"], [previousTarget, "-"], [nextTarget, "+"],
     [lookCenter, "p"], [standStillAction, "5"],
     [monsterSort, "x"],
-    [messageDialog.querySelector("form button"), "Escape"],
-    [cancelImportSave, "Escape"],
+    [messageDialogClose, "Escape"], [cancelImportSave, "Escape"],
+    [deleteSaveDialog.querySelector("button"), "Escape"], [exportSaveDialog.querySelector("form button"), "Escape"],
     [continueMessage, "Enter"], [document.querySelector("#confirm-name"), "Enter"]]) setKeyHint(button, key);
 
 function commandKey([key, , alternative], roguelike) {

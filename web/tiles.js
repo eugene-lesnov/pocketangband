@@ -63,7 +63,7 @@ export function renderTileMap(canvas, tiles, frame, grid, colors) {
     const style = getComputedStyle(canvas);
     const cursorColor = style.getPropertyValue("--game-yellow");
     const discoveryColor = style.getPropertyValue("--game-light-blue");
-    const cursorWidth = size / 16;
+    const cursorWidth = Math.max(1, size / 16);
     context.clearRect(0, 0, width, height);
     context.font = `${size * 0.75}px monospace`;
     context.textAlign = "center";

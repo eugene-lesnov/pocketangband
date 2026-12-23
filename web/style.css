@@ -204,19 +204,20 @@ a { color: var(--muted); font-size: 0.75rem; }
     inset: auto 0 max(0.25rem, env(safe-area-inset-bottom));
     margin: 0 auto;
     width: min(28rem, calc(100% - 1rem));
+    max-height: calc(100dvh - max(1rem, env(safe-area-inset-top)) - max(1rem, env(safe-area-inset-bottom)));
+    overflow: auto;
+    overscroll-behavior: contain;
     padding: 0.375rem 1rem 1rem;
     border: 1px solid var(--border);
     border-radius: 0.5rem;
     background: var(--panel);
     color: inherit;
 }
-#delete-save-dialog::backdrop { background: rgb(0 0 0 / 0.65); }
+#delete-save-dialog::backdrop, .save-transfer-dialog::backdrop { background: rgb(0 0 0 / 0.65); }
 #delete-save-dialog form { display: grid; gap: 0.625rem; }
 #delete-save-label { overflow-wrap: anywhere; }
 #delete-save-warning { color: var(--muted); font-size: 0.875rem; }
 #delete-save-dialog .key-row { display: grid; gap: 0.5rem; margin-top: 0.25rem; }
-.save-transfer-dialog { max-height: calc(100dvh - 2rem); overflow: auto; }
-.save-transfer-dialog::backdrop { background: rgb(0 0 0 / 0.65); }
 .save-transfer-dialog[open], #import-save-form { display: grid; gap: 0.75rem; }
 .save-transfer-dialog p { font-size: 0.875rem; overflow-wrap: anywhere; }
 .save-transfer-description { color: var(--muted); }
@@ -819,9 +820,28 @@ main:not(.dpad-controls) {
         flex-direction: row;
     }
 }
-main:not(.dpad-controls):is(.choosing, .inspecting-map, .swipe-message-pause, :has(#terminal-screen:not([hidden])))
+main:is(.choosing, .inspecting-map, .swipe-message-pause, :has(#terminal-screen:not([hidden])))
     :is(#open-menu, #open-map-lists, #zoom, #map-keyboard-toggle, .view > #target-info) {
     display: none;
+}
+main.dpad-controls.choosing #monster-health {
+    grid-area: map-tools;
+    width: calc(100% - 0.5rem);
+}
+@container map (max-height: 9rem) {
+    .dpad-controls.choosing #monster-health {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding-block: 0.125rem;
+    }
+    .dpad-controls.choosing #monster-name {
+        margin: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .dpad-controls.choosing #monster-health-bar { flex: 1 0 35%; }
 }
 :is(.in-world, .inspecting-map):not(.dpad-controls) #monster-health {
     position: absolute;
@@ -972,8 +992,17 @@ main:not(.dpad-controls):is(.choosing, .inspecting-map, .swipe-message-pause, :h
     color: var(--muted);
     font: 1.0625rem/1.55 Georgia, serif;
 }
-#splash-screen nav { display: flex; flex: none; flex-wrap: wrap; justify-content: center; gap: 0.75rem; }
+#splash-screen nav { display: flex; flex: none; flex-wrap: wrap; justify-content: center; gap: 0.25rem 0.75rem; }
 #splash-screen a { display: grid; align-items: center; min-height: 44px; font-size: 0.875rem; }
+@media (max-height: 680px) {
+    #splash-screen, .splash-content { gap: 0.5rem; }
+    #splash-screen { padding: 0.625rem; }
+    .splash-map { font-size: min(4.75cqi, 2.25dvh); }
+    #splash-screen h3 { font-size: 1.5rem; }
+    #splash-screen blockquote { font-size: 0.9375rem; line-height: 1.4; }
+    #splash-screen nav { column-gap: 0.5rem; }
+    #splash-screen a { font-size: 0.75rem; }
+}
 .intro .view-bar { min-height: 0; padding-block: 0; }
 .intro #terminal-keys :is(#cancel-key, #keyboard-toggle) { display: none !important; }
 .intro #splash-screen { border-top: 0; }
@@ -1351,6 +1380,9 @@ main.swipe-message-pause #message-pause { grid-template-columns: minmax(0, 1fr);
 }
 .command-warning { margin: 0; padding: 0.625rem; color: var(--accent); font-size: 0.875rem; line-height: 1.45; white-space: pre-line; }
 #picker-prompt { margin: 0; padding: 0.625rem; font-size: 0.875rem; line-height: 1.45; }
+@media (max-height: 640px) {
+    .controls:has(> .key-panel:not([hidden])) #picker-prompt { padding-block: 0.25rem; line-height: 1.25; }
+}
 #picker .command-warning { border-top: 1px solid var(--border); }
 .control-mode-option small { display: block; margin-top: 0.25rem; color: var(--muted); font-weight: normal; }
 #actions-screen .map-button-side button { text-align: center; }
@@ -1535,14 +1567,22 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     gap: 2px 4px;
     font-size: 0.75rem;
 }
-.dpad-controls #explore-action > span { column-gap: 2px; }
+#explore-action > span { column-gap: 2px; }
 #hero-actions::after { justify-self: center; }
 #explore-controls, #pad-actions > #stop-action { grid-row: 2; }
 #explore-controls { border: 1px solid var(--border); border-radius: 0.375rem; background: var(--button); }
 #explore-controls button { border: 0; padding-inline: 0; background: transparent; }
 #explore-action { border-radius: 0.3125rem 0 0 0.3125rem; -webkit-touch-callout: none; user-select: none; }
-#stair-menu-toggle { display: grid; place-items: center; border-radius: 0 0.3125rem 0.3125rem 0; color: var(--accent); }
-#explore-controls:has(button:enabled:active) { background: var(--pressed); }
+#explore-controls #stair-menu-toggle {
+    display: grid;
+    place-items: center;
+    border-inline-start: 1px solid var(--border);
+    border-radius: 0 0.3125rem 0.3125rem 0;
+    color: var(--accent);
+}
+#explore-controls button:enabled:active, #explore-controls #stair-menu-toggle[aria-expanded="true"] {
+    background: var(--pressed);
+}
 @media (380px <= width < 400px) {
     .game-controls-row { --pad-gap: 4px; }
 }
@@ -1559,10 +1599,8 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .compact-controls #use-action { grid-area: 1 / 1; }
 .compact-controls #pack-action { grid-area: 1 / 2; }
 .compact-controls #pad-actions > #hero-actions { grid-area: 1 / 4; }
-.compact-controls :is(#hero-actions, #stair-menu-toggle) { grid-template-columns: minmax(0, 1fr) 1.5rem; }
-.compact-controls #explore-controls { --stair-width: 42px; grid-template-columns: minmax(0, 1fr) var(--stair-width); }
-.compact-controls #explore-action > span { position: relative; margin-inline-end: calc(1.5rem - var(--stair-width)); }
-.compact-controls #stair-menu-toggle::after { grid-column: 2; }
+.compact-controls #hero-actions { grid-template-columns: minmax(0, 1fr) 1.5rem; }
+.compact-controls #explore-controls { grid-template-columns: minmax(0, 1fr) 44px; }
 .compact-controls :is(#hero-actions, #explore-action) svg { width: 1rem; height: 1rem; }
 .compact-controls #movement-mode { grid-area: 2 / 3; }
 .compact-controls #pad-actions > #look-action { grid-area: 2 / 1; }
@@ -1614,10 +1652,11 @@ button kbd:not(.key-hint) {
     text-align: center;
 }
 #keyboard-utilities { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 2fr); }
-#hero-actions[aria-expanded="true"], #explore-controls:has(#explore-action[aria-expanded="true"]) {
+#hero-actions[aria-expanded="true"] {
     border-color: var(--accent);
     background: var(--pressed);
 }
+#explore-controls:has(#stair-menu-toggle[aria-expanded="true"]) { border-color: var(--accent); }
 #map-cell-actions {
     --action-menu-offset: max(0px, var(--menu-right) - var(--play-padding-right) - var(--pad-margin, 0px));
     position: absolute;
@@ -2410,13 +2449,18 @@ main.choosing .view { min-height: 0; }
     overscroll-behavior: contain;
 }
 .choosing .controls > :not(#picker) { flex: none; }
-.choosing:not(.menu-open) .controls:has(> .key-panel:not([hidden])) > #picker:not(.resizable) { flex: none; }
-main.choosing:not(.dpad-controls) .controls:has(> .key-panel:not([hidden])):has(> #picker:not(.resizable)) {
+main.choosing:not(.menu-open) .controls:has(> .key-panel:not([hidden]), #text-screen:not([hidden])) {
     flex-shrink: 1;
     max-height: none;
-    overflow: hidden;
 }
-main.choosing:not(.dpad-controls) .controls:has(> .key-panel:not([hidden])) > #picker { flex: 1 1 auto; }
+main.choosing:has(#picker > #text-screen:not([hidden])) { container: text-prompt / size; }
+@container text-prompt (max-height: 23rem) {
+    #hud { display: none; }
+    #picker > #text-screen { padding-block: 0.375rem; }
+}
+main.in-world.choosing:not(.picker-expanded):has(.controls > .key-panel:not([hidden])) > .view {
+    min-height: min(5.5rem, 16dvh);
+}
 .stable-picker:not(.picker-expanded) .controls { height: var(--picker-height, auto); }
 .stable-picker #picker-list { flex: 1 1 auto; }
 .choosing .controls > #picker.resizable { min-height: var(--button-min-height); }
@@ -2541,6 +2585,11 @@ main.menu-open > .view {
     min-height: 0;
     border: 0;
     background: transparent;
+}
+main.menu-open:has(#actions-screen:not([hidden]) > :is(.control-mode-option, [data-input="set-tiles"])),
+main.menu-open:has(> .controls > #option-digits:not([hidden])) {
+    height: auto;
+    > .view, > .controls { flex-basis: auto; }
 }
 .menu-open #help-screen:has(> #help-index:not([hidden])) { padding: 0.25rem; }
 .menu-open #help-index { gap: 0.25rem; }
