@@ -167,14 +167,18 @@ main:is(.in-play, .in-world, .in-game-panel) {
     padding-block: env(safe-area-inset-top) max(0.25rem, env(safe-area-inset-bottom));
     padding-inline: var(--play-padding-left) var(--play-padding-right);
 }
-.view-bar {
-    display: flex;
+.view-bar, .picker-bar, #character-panel header {
+    display: grid;
+    grid-template-columns: [title] minmax(0, 1fr);
     align-items: center;
-    justify-content: space-between;
-    gap: 0.625rem;
 }
+:is(.view-bar, .picker-bar, #character-panel header):has(> button:not([hidden])) {
+    grid-template-columns: 44px [title] minmax(0, 1fr) 44px;
+}
+:is(.view-bar, .picker-bar) > h2, .hud-identity { grid-column: title; }
 
 h1, h2, p, dl, dd { margin: 0; }
+h1, h2, .hud-identity { text-align: center; }
 h1 { color: var(--accent); font-size: 1.25rem; }
 h2 { font-size: 0.875rem; overflow-wrap: anywhere; }
 a { color: var(--muted); font-size: 0.75rem; }
@@ -290,14 +294,10 @@ a { color: var(--muted); font-size: 0.75rem; }
     grid-template: auto auto auto minmax(0, 1fr) / minmax(0, 1fr);
     min-height: 0;
 }
-#character-panel header {
-    display: flex;
-    align-items: center;
-    padding: 0.375rem 0.25rem 0.125rem var(--hud-inset);
-}
+#character-panel header { padding: 0.375rem 0.25rem 0.125rem; }
+#character-panel header:has(form:not([hidden])) { padding-inline-start: var(--hud-inset); }
 .hud-identity {
     display: grid;
-    flex: 1;
     min-width: 0;
     gap: 0.125rem;
     color: var(--muted);
@@ -306,7 +306,6 @@ a { color: var(--muted); font-size: 0.75rem; }
 .hud-identity > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #hud-name { color: var(--text); font-size: 1.125rem; white-space: normal; overflow-wrap: anywhere; }
 #character-name-edit {
-    flex: 0 0 44px;
     height: 44px;
     display: grid;
     place-items: center;
@@ -314,7 +313,7 @@ a { color: var(--muted); font-size: 0.75rem; }
     color: var(--accent);
     font-size: 1.25rem;
 }
-#character-name-editor { flex: 1; min-width: 0; padding: 0.375rem 0.5rem 0.375rem 0; }
+#character-name-editor { min-width: 0; padding: 0.375rem 0.5rem 0.375rem 0; }
 #character-panel header:has(form:not([hidden])) > :not(form) { display: none; }
 #character-panel #hud-vitals { padding-bottom: 0.625rem; }
 #character-panel #hud-character-level { color: var(--level-color); }
@@ -503,18 +502,27 @@ main:not(.dpad-controls, .in-world) #message-recall:enabled:active { background:
 }
 dt { color: var(--muted); }
 
-.view-bar { min-height: 44px; padding-inline: 0.625rem 0.25rem; }
+.view-bar { min-height: 44px; gap: 0.625rem; padding-inline: 0.25rem; }
 :where(main:not(.menu-open)) .view:has(.menu-screen:not([hidden])) .view-bar { min-height: 2rem; }
+.dpad-controls .view-bar:has(> #zoom:not([hidden])) {
+    grid-template-columns: 88px [title] minmax(0, 1fr) 88px;
+}
+.view-bar:has(> #monster-sort:not([hidden])) {
+    grid-template-columns: minmax(44px, 1fr) [title] auto minmax(44px, 1fr);
+    gap: 0.25rem;
+}
 #monster-sort {
     display: flex;
-    flex: none;
+    justify-self: end;
     align-items: center;
     gap: 0.375rem;
-    padding: 0 0.625rem;
+    padding: 0 0.25rem;
     border: 0;
     background: transparent;
     color: var(--muted);
+    overflow-wrap: anywhere;
 }
+#monster-sort:has(+ #inspection-toggle:not([hidden])) { grid-area: 1 / 1; justify-self: start; }
 #monster-sort::before {
     content: "";
     width: 0.4em;
@@ -689,6 +697,8 @@ dt { color: var(--muted); }
 
 #zoom { display: flex; }
 :is(.in-world, .inspecting-map) > .view > .view-bar {
+    display: flex;
+    justify-content: space-between;
     position: absolute;
     grid-area: content-start / 1 / map-tools-end / -1;
     inset-block-end: 0.25rem;
@@ -1359,7 +1369,6 @@ main:not(.inspection-expanded) .controls:has(#inspection-panel:not([hidden])) { 
     background: var(--panel);
 }
 #inspection-panel .view-bar { flex: none; }
-#inspection-title { flex: 1; }
 #inspection-panel .menu-screen { min-height: 0; }
 main.inspection-expanded .controls,
 .inspection-expanded #inspection-panel,
@@ -1372,7 +1381,7 @@ main.inspection-expanded .controls,
     overflow: auto;
     overscroll-behavior: contain;
 }
-.picker-bar { display: flex; flex: none; align-items: center; justify-content: space-between; }
+.picker-bar { flex: none; }
 .stable-picker .picker-bar,
 :is(.view-bar, .picker-bar):has(> button:not([hidden])) { padding-block: 0.25rem; }
 #picker-heading {
@@ -1403,7 +1412,8 @@ main.inspection-expanded .controls,
 #picker-list { min-height: 0; }
 #picker-toggle, #inspection-toggle, #birth-toggle {
     display: grid;
-    flex: 0 0 44px;
+    justify-self: end;
+    width: 44px;
     place-items: center;
     color: var(--accent);
 }
@@ -2428,8 +2438,6 @@ main.picker-expanded .controls, .choosing .controls:has(#stat-method-character:n
 #message-dialog[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 0.25rem; }
 #message-dialog::backdrop { background: rgb(0 0 0 / 65%); }
 #message-dialog .view-bar, .view-bar:has(> #knowledge-search-toggle:not([hidden])) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 44px;
     gap: 0.375rem;
     padding-inline: 0.625rem;
 }
