@@ -3688,6 +3688,15 @@ index b2ac4fc..61f2be3 100644
  
  	/* Command repetition */
  	if (game_cmds[idx].repeat_allowed) {
+@@ -445,2 +474,7 @@ errr cmdq_push_repeat(cmd_code c, int nrepeats)
+-	return cmdq_push_copy(&cmd);
++	errr result = cmdq_push_copy(&cmd);
++#ifdef __EMSCRIPTEN__
++	if (result && c == CMD_REPEAT && !web_has_pending_messages())
++		msg("You cannot repeat the previous command.");
++#endif
++	return result;
+ }
 @@ -847,14 +876,21 @@ int cmd_get_string(struct command *cmd, const char *arg, const char **str,
  		return CMD_OK;
  
