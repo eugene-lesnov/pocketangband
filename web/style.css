@@ -747,6 +747,7 @@ main:not(.dpad-controls) {
     grid-template:
         "prompt" auto
         "content" minmax(var(--map-min-height, 0px), 1fr)
+        "." 4px
         "journal" var(--journal-track, var(--journal-height))
         "save" auto
         "details" fit-content(45%)
@@ -755,19 +756,7 @@ main:not(.dpad-controls) {
     border: 0;
     border-radius: 0;
 }
-:is(.in-world, .inspecting-map):not(.dpad-controls) > .view::after {
-    content: "";
-    position: absolute;
-    grid-area: prompt-start / 1 / save-end / -1;
-    inset: 0;
-    z-index: 1;
-    border: 1px solid var(--border);
-    border-radius: 0.4375rem;
-    pointer-events: none;
-}
 :is(.in-world, .inspecting-map):not(.dpad-controls) > .view > .screen { grid-area: content; }
-:is(.in-world, .inspecting-map):not(.dpad-controls) > .view > .screen:not(:focus-visible) { outline: none; }
-.in-world:not(.dpad-controls) :is(#map-screen, #target-screen) { border-radius: 0.4375rem 0.4375rem 0 0; }
 .in-world:not(.dpad-controls) > .view > .view-bar {
     --map-button-size: 44px;
     grid-area: content;
@@ -1306,11 +1295,6 @@ main:not(.dpad-controls) .shop-view {
     background-color: transparent;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 35%, transparent);
 }
-.in-world:not(.dpad-controls) #journal { box-shadow: none; }
-.in-world:not(.dpad-controls) #journal:has(#latest-message:empty):not(:active) {
-    background: var(--map);
-    box-shadow: none;
-}
 .in-world:not(.dpad-controls) #latest-message > .secondary:not(:last-child) { opacity: 0.75; }
 .in-world:not(.dpad-controls) #journal.history :is(#earlier-messages, .journal-text, .journal-repeat) { color: var(--game-slate); }
 .in-world #message-recall:active #journal { background: var(--pressed); }
@@ -1385,11 +1369,6 @@ main.swipe-message-pause #message-pause { grid-template-columns: minmax(0, 1fr);
     overflow-wrap: anywhere;
     overflow-y: auto;
     text-align: start;
-}
-.in-world:not(.dpad-controls) :is(#journal, #command-prompt, #message-pause, #save-status:not(.error)) {
-    border: 0;
-    border-radius: 0 0 0.4375rem 0.4375rem;
-    background: var(--map);
 }
 .command-warning { margin: 0; padding: 0.625rem; color: var(--accent); font-size: 0.875rem; line-height: 1.45; white-space: pre-line; }
 #picker-prompt { margin: 0; padding: 0.625rem; font-size: 0.875rem; line-height: 1.45; }
