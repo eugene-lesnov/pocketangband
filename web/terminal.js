@@ -4819,7 +4819,7 @@ function toggleKeyboard() {
         renderKeyboard();
     }
     updateControls();
-    if (usesDpad() || activeView !== views.map || isLooking()) centerPending = true;
+    if (activeView !== views.map || isLooking()) centerPending = true;
     draw();
     const trigger = mode === "command" || isLooking() ? mapKeyboardToggle : keyboardToggle;
     (keyboardOpen ? keyboard.querySelector("button") : trigger)?.focus({ preventScroll: true });

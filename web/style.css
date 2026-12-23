@@ -554,18 +554,21 @@ dt { color: var(--muted); }
 .view > :is(.screen, .menu-screen) { grid-area: content; }
 :is(.in-world, .inspecting-map) .view {
     grid-template: "content" minmax(var(--map-min-height, 0px), 1fr) "map-health" auto "map-tools" var(--map-tools-height, minmax(calc(var(--map-button-size) + 0.5rem), auto))
-        "map-offset" var(--pad-tools-offset, 0px) "." 4px "prompt" auto
+        "." 4px "prompt" auto
         "journal" var(--journal-track, var(--journal-height)) "save" auto "details" fit-content(45%) / minmax(0, 1fr);
     overflow: clip;
     border-color: transparent;
     background: transparent;
 }
-:is(.in-world, .inspecting-map) .view > .screen { grid-row: content-start / map-offset-end; }
+:is(.in-world, .inspecting-map) .view > .screen { grid-row: content-start / map-tools-end; }
 .inspecting-map .view { --journal-track: 0px; }
 
 .dpad-controls { --map-tools-height: auto; }
-.in-world.dpad-controls:has(#play-keys:not([hidden])) > .view:has(#map-keyboard-toggle:not([hidden])) {
-    --pad-tools-offset: max(0px, 4 * var(--button-min-height) + 0.75rem - var(--pad-height));
+.in-world.dpad-controls:not(.choosing) {
+    --pad-row-height: max(52px, 3rem);
+}
+.in-world.dpad-controls .controls:has(#keyboard-utilities:not([hidden])) :is(#keyboard, #keyboard-utilities) {
+    --button-min-height: calc((var(--pad-height) - 0.75rem) / 4);
 }
 .dpad-controls :is(#open-menu, #open-map-lists) {
     position: absolute;
@@ -614,7 +617,7 @@ dt { color: var(--muted); }
     filter: drop-shadow(var(--menu-shadow));
 }
 :is(.in-world, .inspecting-map) #map-lists { --list-menu-bottom: var(--menu-button-gap); }
-.in-world.dpad-controls .view:has(> #monster-health[hidden]):has(#map-keyboard-toggle[hidden]) > #map-lists {
+.in-world.dpad-controls .view > #map-lists {
     --list-menu-left: calc(var(--map-button-size) + 0.25rem + var(--menu-button-gap));
     --list-menu-bottom: 0.25rem;
     grid-area: content-start / 1 / map-tools-end / -1;
@@ -642,16 +645,6 @@ dt { color: var(--muted); }
 }
 .in-world.dpad-controls .view:has(> #monster-health:not([hidden]), #map-keyboard-toggle:not([hidden])) {
     container: map / size;
-}
-@container map (max-height: 16rem) {
-    .dpad-controls #map-lists {
-        inset-block-start: 0.25rem;
-        align-self: safe end;
-        height: max-content;
-        max-height: none;
-        max-width: calc(100% - var(--list-menu-left) - 0.25rem);
-        #map-list-actions { grid-auto-flow: column; }
-    }
 }
 #actions-screen svg {
     flex: none;
@@ -1586,7 +1579,7 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     gap: 2px 4px;
     font-size: 0.75rem;
 }
-.dpad-controls #explore-action > span { column-gap: 2px; }
+.dpad-controls :is(#hero-actions, #explore-action) > span { flex-flow: column nowrap; }
 #hero-actions::after { justify-self: center; }
 #explore-controls, #pad-actions > #stop-action { grid-row: 2; }
 #explore-controls { border: 1px solid var(--border); border-radius: 0.375rem; background: var(--button); }
