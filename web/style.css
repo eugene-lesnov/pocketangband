@@ -2518,6 +2518,7 @@ main.menu-open::before {
 }
 .menu-open #hud { display: grid !important; }
 .menu-open #map-screen { display: block !important; visibility: visible; }
+.menu-open #save-status:not(.error) { display: none; }
 main.menu-open > .view {
     flex: 1;
     min-height: 0;
