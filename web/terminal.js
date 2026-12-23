@@ -1486,6 +1486,12 @@ async function dismissMenu() {
 
 menuBackdrop.addEventListener("click", dismissMenu);
 
+function restoreActionFocus(button, scroll) {
+    actionsScreen.scrollTop = scroll;
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: "nearest" });
+}
+
 function showPanel(panel, trigger, effects = false) {
     const entering = panel === "menu" && menuBackdrop.hidden;
     if (entering) main.classList.add("menu-entering");
@@ -1508,10 +1514,10 @@ function showPanel(panel, trigger, effects = false) {
     if (panel === "character") focusCharacter(effects);
     else if (panel === "commands" && !world?.quickActions?.commanding) {
         actionsScreen.focus({ preventScroll: true });
+    } else if (returning) {
+        restoreActionFocus(actionsScreen.querySelector(`[data-panel="${returning.panel}"]`), returning.scroll);
     } else if (panel) {
-        if (returning) actionsScreen.scrollTop = returning.scroll;
-        const selector = returning ? `[data-panel="${returning.panel}"]` : "button:enabled";
-        actionsScreen.querySelector(selector)?.focus({ preventScroll: true });
+        actionsScreen.querySelector("button:enabled")?.focus({ preventScroll: true });
     }
 }
 
@@ -3170,8 +3176,7 @@ function handleWorkerMessage({ data }) {
                 if (mode === "command") showPanel("menu", openMenu);
             }
             if (returningPanel) {
-                actionsScreen.scrollTop = returningPanel.scroll;
-                actionsScreen.querySelector(`[data-key="${returningPanel.key}"]`)?.focus({ preventScroll: true });
+                restoreActionFocus(actionsScreen.querySelector(`[data-key="${returningPanel.key}"]`), returningPanel.scroll);
             } else if (returningScroll !== undefined && !menu?.search) {
                 pageList.scrollArea.scrollTop = returningScroll;
                 lastMenuScrollSize = menuScrollSize(pageList.scrollArea);
