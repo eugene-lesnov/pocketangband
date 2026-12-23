@@ -1826,7 +1826,7 @@ diff --git a/src/ui-input.h b/src/ui-input.h
 index 956ef26..2942e56 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
-@@ -24,6 +24,168 @@
+@@ -24,6 +24,169 @@
  #include "ui-event.h"
  #include "ui-term.h"
  
@@ -1889,6 +1889,7 @@ index 956ef26..2942e56 100644
 +void web_set_direction_center(bool available);
 +void web_set_target_options(bool free_aim, int count, bool can_select,
 +	bool can_inspect, bool attack, bool looking, int x, int y);
++void web_show_object_details(struct loc grid, struct object *obj);
 +void web_show_monster_details(const struct monster *mon, const struct monster_lore *lore);
 +enum { WEB_MAP_TERM = 6 };
 +enum web_map_gesture { WEB_MAP_HOLD = 1, WEB_MAP_WALK_TO, WEB_MAP_TAP,
@@ -2700,20 +2701,21 @@ index 4aa25c8..6c13c78 100644
  #include "ui-mon-lore.h"
  #include "ui-object.h"
  #include "ui-output.h"
-@@ -387,7 +390,12 @@ static ui_event target_recall_loop_object(struct object *obj, int y, int x,
+@@ -387,7 +390,13 @@ static ui_event target_recall_loop_object(struct object *obj, int y, int x,
  	while (1) {
  		if (recall) {
- 			display_object_recall_interactive(cave->objects[obj->oidx]);
 +#ifdef __EMSCRIPTEN__
++			web_show_object_details(loc(x, y), cave->objects[obj->oidx]);
 +			recall = false;
 +			continue;
 +#else
+ 			display_object_recall_interactive(cave->objects[obj->oidx]);
  			press = inkey_m();
 +#endif
  		} else {
  			char o_name[80];
  
-@@ -501,7 +509,11 @@ static bool aux_hallucinate(struct chunk *c, struct player *p,
+@@ -501,7 +510,11 @@ static bool aux_hallucinate(struct chunk *c, struct player *p,
  	prt(out_val, 0, 0);
  	move_cursor_relative(auxst->grid.y, auxst->grid.x);
  
@@ -2725,7 +2727,7 @@ index 4aa25c8..6c13c78 100644
  
  	/* Stop on everything but "return" */
  	return auxst->press.key.code != KC_ENTER;
-@@ -546,8 +558,14 @@ static bool aux_monster(struct chunk *c, struct player *p,
+@@ -546,8 +559,14 @@ static bool aux_monster(struct chunk *c, struct player *p,
  	while (1) {
  		/* Recall or target */
  		if (recall) {
@@ -2740,7 +2742,7 @@ index 4aa25c8..6c13c78 100644
  		} else {
  			char buf[80];
  
-@@ -757,6 +775,30 @@ static bool aux_trap(struct chunk *c, struct player *p,
+@@ -757,6 +776,30 @@ static bool aux_trap(struct chunk *c, struct player *p,
  	return true;
  }
  
@@ -2771,7 +2773,7 @@ index 4aa25c8..6c13c78 100644
  /**
   * Help target_set_interactive_aux():  handle objects.
   */
-@@ -820,6 +862,9 @@ static bool aux_object(struct chunk *c, struct player *p,
+@@ -820,6 +863,9 @@ static bool aux_object(struct chunk *c, struct player *p,
  					auxst->grid.y)
  					|| (auxst->press.type == EVT_KBRD
  					&& auxst->press.key.code == 'r')) {
@@ -2781,7 +2783,7 @@ index 4aa25c8..6c13c78 100644
  				int pos;
  				while (1) {
  					/* Save screen */
-@@ -853,6 +898,7 @@ static bool aux_object(struct chunk *c, struct player *p,
+@@ -853,6 +899,7 @@ static bool aux_object(struct chunk *c, struct player *p,
  					}
  					break;
  				}
@@ -2789,7 +2791,7 @@ index 4aa25c8..6c13c78 100644
  
  				/*
  				 * Now that the user's done with the display
-@@ -1269,7 +1315,12 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1269,7 +1316,12 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  	int wid, hgt, help_prompt_loc;
  
  	bool done = false;
@@ -2802,7 +2804,7 @@ index 4aa25c8..6c13c78 100644
  	bool help = false;
  	keycode_t ignore_key = cmd_lookup_key(CMD_IGNORE,
  		(OPT(player, rogue_like_commands)) ?
-@@ -1341,8 +1392,25 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1341,8 +1393,25 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  					player->grid.y, player->grid.x);
  
  		/* Describe and Prompt */
@@ -2828,7 +2830,7 @@ index 4aa25c8..6c13c78 100644
  
  		/* Remove the path */
  		if (path_drawn) load_path(path_n, path_g, path_char, path_attr);
-@@ -1391,11 +1459,23 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1391,11 +1460,23 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  			}
  			done = true;
  
@@ -2853,7 +2855,7 @@ index 4aa25c8..6c13c78 100644
  			/* If they clicked on an edge of the map, drag the cursor further
  			   to trigger a panel scroll */
  			if (press.mouse.y <= 1) {
-@@ -1407,6 +1487,7 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1407,6 +1488,7 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  			} else if (press.mouse.x >= Term->wid - 2) {
  				x++;
  			}
@@ -2861,7 +2863,7 @@ index 4aa25c8..6c13c78 100644
  
  			/* Restrict cursor to inbounds */
  			x = MAX(0, MIN(x, cave->width - 1));
-@@ -1418,6 +1499,9 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1418,6 +1500,9 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  			 */
  			adjust_panel_help(y, x, help, player, mode, &targets,
  				&show_interesting, &target_index);
@@ -2871,7 +2873,7 @@ index 4aa25c8..6c13c78 100644
  
  		} else if (event_is_key(press, ESCAPE) || event_is_key(press, 'q')) {
  			/* Cancel */
-@@ -1425,12 +1509,26 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1425,12 +1510,26 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  
  		} else if (event_is_key(press, ' ') || event_is_key(press, '*')
  				|| event_is_key(press, '+')) {

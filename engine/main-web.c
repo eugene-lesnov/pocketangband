@@ -2355,6 +2355,12 @@ static void describe_map_detail(struct loc grid, const char *monster_name)
     set_map_detail(cell.x, cell.y, location, monster_name);
 }
 
+void web_show_object_details(struct loc grid, struct object *obj)
+{
+    describe_map_detail(grid, NULL);
+    display_object_recall_interactive(obj);
+}
+
 void web_show_monster_details(const struct monster *mon, const struct monster_lore *lore)
 {
     char name[200];
@@ -2393,10 +2399,7 @@ bool web_act_on_map_cell(int x, int y, int action)
     if (action == MAP_DETAILS || action == MAP_INSPECT || action == MAP_FLOOR) {
         if (action == MAP_DETAILS) web_show_monster_details(mon, get_lore(mon->race));
         else if (action == MAP_FLOOR) web_inspect_floor(player, objects, count);
-        else {
-            describe_map_detail(grid, NULL);
-            display_object_recall_interactive(objects[0]);
-        }
+        else web_show_object_details(grid, objects[0]);
         web_map_cell(x, y, WEB_MAP_HOLD);
         return false;
     }
