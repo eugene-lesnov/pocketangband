@@ -1531,7 +1531,7 @@ function updateControls() {
     const editingName = !characterNameEditor.hidden;
     const canOpenKeyboard = unavailableScreen.hidden && !openPanel && !context.postmortem &&
         (mode === "command" || mode === "key" || isLooking() || (mode === "menu" && menu?.store && !menu.noKeyboard));
-    const showKeyboard = keyboardOpen && canOpenKeyboard && !exploring;
+    const showKeyboard = keyboardOpen && canOpenKeyboard && !exploring && !walkingRoute;
     const stopVisible = running || !stopAction.hidden;
     const padTargeting = usesDpad() && isTargeting() && !isLooking() && !openPanel && !stopVisible;
     const swipeTargeting = !usesDpad() && (isTargeting() || isDirectionPrompt() || !!mapDirectionAction) &&
@@ -2862,7 +2862,11 @@ function handleWorkerMessage({ data }) {
         case "command-state":
             if (pendingInput === data.request) {
                 commandState = data.text;
-                if (!running && stopTimer === undefined) {
+                if (!running && (data.exploring || data.running)) {
+                    beginTravel(data.exploring);
+                    updateControls();
+                    draw();
+                } else if (!running && stopTimer === undefined) {
                     stopTimer = setTimeout(() => {
                         stopAction.hidden = false;
                         updateControls();
@@ -3353,6 +3357,16 @@ function clearPendingInput() {
     stopAction.disabled = false;
 }
 
+function beginTravel(explore) {
+    running = true;
+    exploring = explore;
+    walkingRoute = !explore;
+    if (exploring) {
+        exploreCamera.reset();
+        if (lastJournal?.exploreStop) lastJournal = undefined;
+    }
+}
+
 function sendInput(input) {
     if (request === undefined || saving || deletingSave || stopped || applyingUpdate || !messagePause.hidden) return false;
     if (context.quantity?.valid === false && input.type === "key" && input.code === keyCode("Enter")) return false;
@@ -3378,23 +3392,20 @@ function sendInput(input) {
         input.x === context.mapCell?.x && input.y === context.mapCell?.y;
     const runCommand = mode === "run-direction" && input.type === "key" && input.code !== keyCode("Escape");
     runningFromPad = input.type === "run-direction" || (!usesDpad() && runCommand);
-    exploring = mode === "command" && input.type === "key" && input.code === keyCode("p");
-    walkingRoute = input.type === "walk-to" || (input.type === "map-action" &&
+    const explore = mode === "command" && input.type === "key" && input.code === keyCode("p");
+    const route = input.type === "walk-to" || (input.type === "map-action" &&
         !!context.mapCell?.actions?.some(action => action.code === input.code && action.stairRoute));
+    running = runningFromPad || runCommand ||
+        (movingToCell && world && Math.max(Math.abs(input.x - world.x), Math.abs(input.y - world.y)) > 1);
+    if (explore || route) beginTravel(explore);
     stairMenuTrigger = playerActionsTrigger = undefined;
     discoveryArrow.hidden = true;
-    if (exploring) {
-        exploreCamera.reset();
-        if (lastJournal?.exploreStop) lastJournal = undefined;
-    }
     if (input.type === "walk-to" && context.list) {
         mode = "command";
         context = { worldView: true };
         centerPending = true;
         updateView();
     }
-    running = runningFromPad || runCommand || exploring || walkingRoute ||
-        (movingToCell && world && Math.max(Math.abs(input.x - world.x), Math.abs(input.y - world.y)) > 1);
     if (context.mapCell) {
         context = { ...context, mapCell: undefined };
         mapDirectionAction = undefined;

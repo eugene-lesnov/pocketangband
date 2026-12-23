@@ -283,10 +283,11 @@ async function play(afterRun) {
         takeInput() {
             return input.shift();
         },
-        setCommandState(text) {
-            if (runningRequest !== undefined && (text !== commandState || world)) {
-                commandState = text;
-                self.postMessage({ type: "command-state", text, request: runningRequest, world });
+        setCommandState(text, exploring, running) {
+            if (runningRequest !== undefined && (!commandState || world || text !== commandState.text ||
+                exploring !== commandState.exploring || running !== commandState.running)) {
+                commandState = { text, exploring, running };
+                self.postMessage({ type: "command-state", ...commandState, request: runningRequest, world });
             }
             world = undefined;
         },

@@ -69,7 +69,6 @@ static const char *cast_warning;
 static cmd_code direction_command;
 static struct command *aim_command;
 static bool web_has_overhead_map(void);
-static bool pace_map_route;
 static bool background_save;
 static bool store_changed;
 static bool checkpoint_dirty;
@@ -2281,8 +2280,6 @@ static bool queue_map_command(cmd_code command, struct loc grid)
     } else if (command == CMD_FIRE || command == CMD_CAST || command == CMD_THROW) {
         cmd_set_arg_point(cmdq_peek(), "map target", grid);
     }
-    if (command == CMD_PATHFIND || command == CMD_NAVIGATE_UP || command == CMD_NAVIGATE_DOWN)
-        pace_map_route = true;
     return true;
 }
 
@@ -2443,8 +2440,8 @@ EM_JS(bool, take_interrupt, (bool exploring), {
     return Module['takeInterrupt'](exploring);
 });
 
-EM_JS(void, publish_command_state, (const char *text), {
-    Module['setCommandState'](UTF8ToString(text));
+EM_JS(void, publish_command_state, (const char *text, bool exploring, bool running), {
+    Module['setCommandState'](UTF8ToString(text), !!exploring, !!running);
 });
 
 static const char *web_command_state(void)
@@ -2470,10 +2467,8 @@ void web_poll_interrupt(void)
     bool explore_rest_finished = exploring && resting && player_is_fully_rested(player);
     if (!exploring && !running && !resting && cmd_get_nrepeats() <= 0) return;
     double now = emscripten_get_now();
-    /* Directional runs have no precomputed path. */
-    bool paced_run = running && (!player->upkeep->steps || pace_map_route);
     int delay = 0;
-    if (exploring ? (!resting || explore_rest_finished) : paced_run) {
+    if (exploring ? (!resting || explore_rest_finished) : running) {
         if (web_has_overhead_map()) {
             term *map = angband_term[WEB_MAP_TERM];
             handle_stuff(player);
@@ -2492,7 +2487,7 @@ void web_poll_interrupt(void)
         last_interrupt_poll = now;
         if (explore_rest_finished || (exploring && !loc_eq(player->grid, last_world_grid)))
             publish_world(false);
-        publish_command_state(explore_rest_finished ? "" : web_command_state());
+        publish_command_state(explore_rest_finished ? "" : web_command_state(), exploring, running);
         emscripten_sleep(delay);
     }
     if (take_interrupt(player->upkeep->exploring)) {
@@ -2707,7 +2702,6 @@ static ui_event_type wait_for_input(void)
     }
     if (mode == WEB_INPUT_TARGET && !map_visible) mode = WEB_INPUT_DETAILS;
     if (mode == WEB_INPUT_DIRECTION && direction_command == CMD_RUN) mode = WEB_INPUT_RUN_DIRECTION;
-    pace_map_route = false;
 
     if (!playing) forced_turns = 0;
     else if (mode == WEB_INPUT_COMMAND && forced_turns) report_forced_turns();
