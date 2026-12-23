@@ -3149,10 +3149,6 @@ function handleWorkerMessage({ data }) {
             if (mode === "character" && finishingNameEdit) characterNameEdit.focus({ preventScroll: true });
             else if (changed && !isChoosing() && !characterScreen.hidden) focusCharacter(characterEntry?.effects);
             if (changed && !visibleListScreen.hidden) visibleListScreen.focus({ preventScroll: true });
-            if (mode === "command" && characterEntry) {
-                characterEntry.trigger.focus({ preventScroll: true });
-                characterEntry = undefined;
-            }
             if (changed && isGridDirection())
                 activeView.viewport.focus({ preventScroll: true });
             if (mode === "command" && playFocus) playFocus.focus({ preventScroll: true });
@@ -3174,6 +3170,13 @@ function handleWorkerMessage({ data }) {
             if (menuAfterLook && (mode === "command" || !playingGame)) {
                 menuAfterLook = false;
                 if (mode === "command") showPanel("menu", openMenu);
+            }
+            if (mode === "command" && characterEntry) {
+                if (characterEntry.trigger === infoCharacter) {
+                    showPanel("menu", openMenu);
+                    restoreActionFocus(infoCharacter, characterEntry.scroll);
+                } else characterEntry.trigger.focus({ preventScroll: true });
+                characterEntry = undefined;
             }
             if (returningPanel) {
                 restoreActionFocus(actionsScreen.querySelector(`[data-key="${returningPanel.key}"]`), returningPanel.scroll);
@@ -4787,11 +4790,11 @@ openMenu.addEventListener("click", () => {
     }
 });
 
-function openCharacter(trigger, effects = false) {
+function openCharacter(trigger, effects = false, scroll) {
     if (request === undefined || vitals.disabled || hud.hidden || hud.inert || !messagePause.hidden || messageDialog.open) return;
     cancelMapSwipe();
     if (mode === "command") {
-        if (sendInput({ type: "open-character" })) characterEntry = { trigger, effects };
+        if (sendInput({ type: "open-character" })) characterEntry = { trigger, effects, scroll };
     } else if (context.character) {
         showPanel("character", trigger, effects);
     }
@@ -4805,8 +4808,9 @@ hudStatus.addEventListener("touchstart", event => {
 }, { passive: false });
 hudStatus.addEventListener("click", () => openCharacter(hudStatus, true));
 infoCharacter.addEventListener("click", () => {
+    const scroll = actionsScreen.scrollTop;
     showPanel();
-    openCharacter(openMenu);
+    openCharacter(infoCharacter, false, scroll);
 });
 
 function measurePickerHeight() {
