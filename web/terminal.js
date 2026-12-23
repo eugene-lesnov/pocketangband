@@ -4017,6 +4017,7 @@ for (const [button, key] of [[closeMapCellActions, "Escape"], [stopAction, "Esca
     [lookCenter, "p"], [standStillAction, "5"],
     [monsterSort, "x"],
     [messageDialog.querySelector("form button"), "Escape"],
+    [cancelImportSave, "Escape"],
     [continueMessage, "Enter"], [document.querySelector("#confirm-name"), "Enter"]]) setKeyHint(button, key);
 
 function commandKey([key, , alternative], roguelike) {
