@@ -3498,7 +3498,7 @@ index d6e8db2..d8ae5a7 100644
  					player->upkeep->running = 0;
  					step = false;
  				}
-@@ -1447,7 +1478,7 @@ void do_cmd_navigate_down(struct command *cmd)
+@@ -1473,7 +1504,7 @@ void do_cmd_navigate_down(struct command *cmd)
  
  	/* Screen for visible monsters */
  	if (player_has_monster_in_view(player)) {
@@ -3507,7 +3507,14 @@ index d6e8db2..d8ae5a7 100644
  		return;
  	}
  
-@@ -1493,7 +1524,7 @@ void do_cmd_navigate_up(struct command *cmd)
+@@ -1493,2 +1524,5 @@ void do_cmd_navigate_down(struct command *cmd)
+-	msg("No known path to downstairs.");
++	if (square_isdownstairs(player->cave, player->grid))
++		msg("You are already on the %s.", square_apparent_name(player->cave, player->grid));
++	else
++		msg("No known path to downstairs.");
+ }
+@@ -1519,7 +1553,7 @@ void do_cmd_navigate_up(struct command *cmd)
  
  	/* Screen for visible monsters */
  	if (player_has_monster_in_view(player)) {
@@ -3516,6 +3523,13 @@ index d6e8db2..d8ae5a7 100644
  		return;
  	}
  
+@@ -1539,2 +1573,5 @@ void do_cmd_navigate_up(struct command *cmd)
+-	msg("No known path to upstairs.");
++	if (square_isupstairs(player->cave, player->grid))
++		msg("You are already on the %s.", square_apparent_name(player->cave, player->grid));
++	else
++		msg("No known path to upstairs.");
+ }
 @@ -1612,5 +1643,5 @@ void do_cmd_explore(struct command *cmd)
  	if (reason) {
 -		disturb(player);
