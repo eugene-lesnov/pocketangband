@@ -1758,7 +1758,7 @@ main.in-world.targeting-controls > .view {
 .in-world #target-navigation > #target-inspect { flex: 37; }
 .in-world:not(.compact-aim) #target-caption, .compact-aim #target-info {
     grid-area: details;
-    align-content: center;
+    align-content: safe center;
     min-height: var(--map-button-size);
     margin-block-start: 0.25rem;
     padding: 0.25rem 0.625rem;

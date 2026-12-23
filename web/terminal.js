@@ -160,6 +160,7 @@ const rangeCancel = document.querySelector("#range-cancel");
 const lookInspect = document.querySelector("#look-inspect");
 const targetControls = document.querySelector("#target-controls");
 const targetInfo = document.querySelector("#target-info");
+const targetCaption = document.querySelector("#target-caption");
 const targetNavigation = document.querySelector("#target-navigation");
 const targetTitle = document.querySelector("#target-title");
 const targetPrepared = document.querySelector("#target-prepared");
@@ -1870,13 +1871,14 @@ function updateSwipeTargetControls(disabled, active) {
     const looking = isLooking();
     const locating = mode === "locate";
     const cycling = isTargeting() && !looking && !!context.targetCount;
+    const singleTarget = context.targetCount === 1 && (mode === "aim" ? context.canInspect : !context.freeAim);
     const inspectBefore = cycling && targetInfo.parentElement === mainView ? nextTarget : confirmTarget;
     if (targetInspect.nextElementSibling !== inspectBefore) inspectBefore.before(targetInspect);
     targetInspect.disabled = disabled;
     targetNavigation.hidden = !cycling;
     lookCenter.hidden = !looking;
     lookCenter.disabled = disabled;
-    previousTarget.disabled = nextTarget.disabled = disabled || !cycling;
+    previousTarget.disabled = nextTarget.disabled = disabled || !cycling || singleTarget;
     previousTarget.setAttribute("aria-label", mode === "target" && !context.attack ? "Previous place" : "Previous target");
     nextTarget.setAttribute("aria-label", mode === "target" && !context.attack ? "Next place" : "Next target");
     targetTitle.textContent = looking ? "Look" : locating ? "Locate" :
@@ -1884,15 +1886,20 @@ function updateSwipeTargetControls(disabled, active) {
     const prepared = context.prepared;
     targetPrepared.textContent = prepared?.name || "";
     targetPrepared.hidden = !prepared;
+    let description;
     if (isGridDirection() || mapDirectionAction) {
-        targetDescription.textContent = context.worldView ? "Swipe to choose a direction." : "Choose a direction.";
+        description = context.worldView ? "Swipe to choose a direction." : "Choose a direction.";
     } else if (mode === "aim") {
-        targetDescription.textContent = !context.current ?
+        description = !context.current ?
             "Swipe to choose a direction." : context.targetDescription || "";
     } else {
-        targetDescription.textContent = terminalLine(0).replace(/\s*\[[^\]]*\]\s*$/, "").trim();
+        description = terminalLine(0).replace(/\s*\[[^\]]*\]\s*$/, "").trim();
     }
-    targetDescription.hidden = !targetDescription.textContent;
+    if (targetDescription.textContent !== description) {
+        targetDescription.textContent = description;
+        targetCaption.scrollTop = targetInfo.scrollTop = 0;
+    }
+    targetDescription.hidden = !description;
     targetInspect.hidden = !isTargeting() || !context.canInspect;
     cancelTarget.firstChild.textContent = looking || locating ? "Back" : "Cancel";
     confirmTarget.hidden = !isTargeting() || looking;
@@ -2225,13 +2232,13 @@ function dpadTargetPrompt() {
         if (request === undefined) return "";
         const prepared = context.prepared;
         const action = prepared ? `${prepared.name}${prepared.mana >= 0 ? ` · Mana ${prepared.mana}` : ""}` : context.verb;
-        const target = context.current ? context.targetDescription : "Tap the map or use the D-pad to select a target.";
+        const target = context.current ? context.targetDescription : "Tap the map or use the D-pad to aim.";
         return `${action}\n${target}`;
     }
     const description = terminalLine(0);
     if (context.attack || isLooking()) return description;
     const label = context.freeAim ? "Location" : "Places";
-    return description ? `${label}\n${description}` : label;
+    return description ? `${label} · ${description}` : label;
 }
 
 function formatMessage({ text, count }) {
@@ -2326,7 +2333,8 @@ function updateJournal(prompt) {
     let exploreStop = !prompt && mode === "command" ? context.exploreStop : undefined;
     if (!playingGame || usesDpad()) lastJournal = undefined;
     else if (entries || exploreStop) lastJournal = { entries, exploreStop };
-    const history = !prompt && !hud.hidden && !entries && !exploreStop && !!lastJournal;
+    const history = !prompt && !hud.hidden && !entries && !exploreStop && !!lastJournal &&
+        !isTargeting() && !isDirectionPrompt() && !mapDirectionAction;
     if (history) ({ entries, exploreStop } = lastJournal);
     if (prompt !== journalPrompt || entries !== journalEntries || exploreStop !== journalExploreStop || history !== journalHistory) {
         journalPrompt = prompt;
