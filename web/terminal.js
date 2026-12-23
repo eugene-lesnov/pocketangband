@@ -5506,13 +5506,14 @@ document.addEventListener("keydown", (event) => {
     }
     const navigationMenu = !mapLists.hidden ? mapLists :
         !mapCellActions.hidden && context.mapCell?.here && !mapDirectionAction ? mapCellActions : undefined;
-    if (navigationMenu && ["ArrowUp", "ArrowDown"].includes(event.key)) {
+    if (navigationMenu && (["ArrowUp", "ArrowDown"].includes(event.key) ||
+        (navigationMenu === mapLists && ["ArrowLeft", "ArrowRight"].includes(event.key)))) {
         event.preventDefault();
         const buttons = [...navigationMenu.querySelectorAll("button:enabled:not([hidden])")]
             .filter(button => button.getClientRects().length);
         const index = buttons.indexOf(document.activeElement);
-        const next = event.key === "ArrowDown" ? buttons[index + 1] ?? buttons[0] :
-            buttons[index - 1] ?? buttons.at(-1);
+        const forward = event.key === "ArrowDown" || event.key === "ArrowRight";
+        const next = forward ? buttons[index + 1] ?? buttons[0] : buttons[index - 1] ?? buttons.at(-1);
         next?.focus();
         return;
     }
