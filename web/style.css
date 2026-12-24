@@ -2302,6 +2302,12 @@ main.inscribing #text-title { font-size: 1rem; }
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 0.25rem 0.5rem;
+    overflow-wrap: anywhere;
+}
+.in-store .menu-summary strong { color: var(--text); }
+#menu-actions.store-inspection button { font-size: 0.875rem; padding-inline: 0.25rem; }
+@media (max-width: 23rem) {
+    #menu-actions.store-inspection button { flex-basis: 45%; }
 }
 .in-store .menu-rows .price { font-variant-numeric: tabular-nums; }
 #trade-summary, #edit-value, .in-store #menu-actions, .in-store #confirm-key { font-variant-numeric: tabular-nums; }

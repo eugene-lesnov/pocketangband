@@ -1965,7 +1965,7 @@ index 956ef26..e7e9d6c 100644
 +bool web_choose_use_item(struct object **choice, bool (*tester)(const struct object *), int mode);
 +void web_set_inven_burden(const char *burden);
 +void web_set_inventory_selection(int row);
-+void web_set_store(const char *name, bool home, bool inspect_only, bool item_actions);
++void web_set_store(const struct store *store, bool inspect_only, bool item_actions);
 +int web_store_price_one(struct store *store, struct object *stock);
 +int web_store_quantity(struct store *store, struct object *item, bool from_stock, bool single);
 +enum { WEB_SEARCH_CLOSED = -2, WEB_SEARCH_COLLECT = -1 };
@@ -2225,6 +2225,23 @@ diff --git a/src/ui-store.c b/src/ui-store.c
  
  /* Compound flag for the initial display of a store */
  #define STORE_INIT_CHANGE		(STORE_FRAME_CHANGE | STORE_GOLD_CHANGE)
+@@ -284,9 +291,9 @@ static void store_display_entry(struct menu *menu, int oid, bool cursor, int row,
+
+-	/* Describe the object - preserving insriptions in the home */
+-	if (store->feat == FEAT_HOME) {
+-		desc |= ODESC_FULL;
+-	} else {
+-		desc |= ODESC_FULL | ODESC_STORE;
+-	}
+-	object_desc(o_name, sizeof(o_name), obj, desc, player);
++	/* Describe the object - preserving insriptions in the home */
++	desc |= ODESC_FULL;
++	if (store->feat != FEAT_HOME) desc |= ODESC_STORE;
++#ifdef __EMSCRIPTEN__
++	if (ctx->inspect_only) desc |= ODESC_NO_SEEN;
++#endif
++	object_desc(o_name, sizeof(o_name), obj, desc, player);
+
 @@ -458,6 +465,7 @@ static void store_redraw(struct store_context *ctx)
  	}
  }
@@ -2363,13 +2380,16 @@ diff --git a/src/ui-store.c b/src/ui-store.c
  	uint32_t odesc_flags = ODESC_PREFIX | ODESC_FULL;
  
  	if (item < 0) return;
-@@ -773,11 +804,23 @@ static void store_examine(struct store_context *ctx, int item)
+@@ -773,11 +804,26 @@ static void store_examine(struct store_context *ctx, int item)
  	tb = object_info(obj, OINFO_NONE);
++#ifdef __EMSCRIPTEN__
++	if (ctx->inspect_only) odesc_flags |= ODESC_NO_SEEN;
++#endif
  	object_desc(header, sizeof(header), obj, odesc_flags, player);
  
 +#ifdef __EMSCRIPTEN__
 +	int browse_key = 0;
-+	if (web_search_entry == WEB_SEARCH_CLOSED && obj_can_browse(obj)) {
++	if (obj_can_browse(obj)) {
 +		int keymap = OPT(player, rogue_like_commands) ? KEYMAP_MODE_ROGUE : KEYMAP_MODE_ORIG;
 +		browse_key = cmd_lookup_key(CMD_BROWSE_SPELL, keymap);
 +	}
@@ -2388,7 +2408,7 @@ diff --git a/src/ui-store.c b/src/ui-store.c
  		textui_book_browse(obj);
  }
  
-@@ -849,7 +892,9 @@ static bool store_process_command_key(struct keypress kp)
+@@ -849,7 +895,9 @@ static bool store_process_command_key(struct keypress kp)
  		case 'i': do_cmd_inven(); break;
  		case '|': do_cmd_quiver(); break;
  		case KTRL('E'): toggle_inven_equip(); break;
@@ -2398,21 +2418,22 @@ diff --git a/src/ui-store.c b/src/ui-store.c
  		case KTRL('P'): do_cmd_messages(); break;
  		case ')': do_cmd_save_screen(); break;
  
-@@ -865,15 +910,85 @@ static bool store_process_command_key(struct keypress kp)
+@@ -865,15 +913,117 @@ static bool store_process_command_key(struct keypress kp)
  /**
   * Select an item from the store's stock, and return the stock index
   */
 -static int store_get_stock(struct menu *m, int oid)
 +#ifdef __EMSCRIPTEN__
-+static int web_store_label(struct store *store, struct object *obj, unsigned mode,
++static int web_store_label(const struct store_context *ctx, struct object *obj,
 +	char *name, size_t name_size, char *price, size_t price_size)
 +{
-+	bool home = store->feat == FEAT_HOME;
++	bool home = ctx->store->feat == FEAT_HOME;
++	unsigned mode = ctx->inspect_only ? ODESC_NO_SEEN : 0;
 +	object_desc(name, name_size, obj,
 +		ODESC_PREFIX | ODESC_FULL | mode | (home ? 0 : ODESC_STORE), player);
 +	if (home) return 0;
 +
-+	int cost = web_store_price_one(store, obj);
++	int cost = web_store_price_one(ctx->store, obj);
 +	const char *unit = tval_can_have_charges(obj) ? " for 1" : " each";
 +	strnfmt(price, price_size, "%d au%s", cost, obj->number > 1 ? unit : "");
 +	return MAX(0, cost - player->au);
@@ -2430,7 +2451,7 @@ diff --git a/src/ui-store.c b/src/ui-store.c
 +	if (item_actions) m->cmd_keys = stack ? "pgolx" : "pglx";
 +	m->web_no_keyboard = item_actions || ctx->inspect_only || (m->flags & MN_NO_ACTION) != 0;
 +	web_set_menu(m, m->cursor, NULL);
-+	web_set_store(home ? "Your Home" : f_info[store->feat].name, home, ctx->inspect_only, item_actions);
++	web_set_store(store, ctx->inspect_only, item_actions);
 +	for (int i = 0; i < m->count; i++) {
 +		struct object *obj = ctx->list[i];
 +		char name[160];
@@ -2438,27 +2459,58 @@ diff --git a/src/ui-store.c b/src/ui-store.c
 +		char price[32] = "";
 +		int weight = object_weight_one(obj);
 +
-+		int shortfall = web_store_label(store, obj, 0, name, sizeof(name), price, sizeof(price));
++		int shortfall = web_store_label(ctx, obj, name, sizeof(name), price, sizeof(price));
 +		strnfmt(detail, sizeof(detail), "%d.%d lb each", weight / 10, weight % 10);
 +		if (shortfall) my_strcat(detail, format(" · Need %d more au", shortfall), sizeof(detail));
 +		char key = m->selections[i];
 +		web_add_menu_row(i, name, detail, price, stack && key == 'o' ? 0 : key, true);
 +		web_set_menu_row_color(obj->kind->base->attr, shortfall > 0);
 +	}
-+	if (item_actions) {
++	if (ctx->inspect_only) {
++		if (m->flags & MN_NO_ACTION) return;
++		web_menu_action('i', "Inventory");
++		web_menu_action('e', "Equipment");
++		web_menu_action('|', "Quiver");
++		web_menu_action('I', "Examine");
++		if (ctx->flags & STORE_SHOW_HELP) {
++			textblock *help = textblock_new();
++			textblock_append(help, "'%c' examines an item. 'I' inspects an item from your inventory. "
++				"ESC exits this screen.", OPT(player, rogue_like_commands) ? 'x' : 'l');
++			web_set_menu_description(help);
++			textblock_free(help);
++		}
++	} else if (item_actions) {
 +		web_menu_action('p', "Buy");
 +		if (stack) web_menu_action('o', "Buy one");
 +		web_menu_action(OPT(player, rogue_like_commands) ? 'x' : 'l', "Examine");
 +	} else if (!(m->flags & MN_NO_ACTION)) {
-+		if (!ctx->inspect_only) {
-+			if (m->count)
-+				web_menu_action('p', home ? "Take" : "Buy");
-+			web_menu_action('s', home ? "Stash" :
-+				OPT(player, birth_no_selling) ? "Give" : "Sell");
-+		}
-+		if (m->count && !ctx->inspect_only)
++		if (m->count)
++			web_menu_action('p', home ? "Take" : "Buy");
++		web_menu_action('s', home ? "Stash" :
++			OPT(player, birth_no_selling) ? "Give" : "Sell");
++		if (m->count)
 +			web_menu_action(OPT(player, rogue_like_commands) ? 'x' : 'l', "Examine");
 +	}
++}
++
++static void web_store_inspect_gear(int key)
++{
++	struct object *obj;
++	int previous = player->upkeep->command_wrk;
++	struct object *tracked = player->upkeep->object;
++	struct object_kind *kind = player->upkeep->object_kind;
++
++	if (key == 'I') {
++		textui_obj_examine();
++	} else {
++		player->upkeep->command_wrk = key == 'e' ? USE_EQUIP :
++			key == '|' ? USE_QUIVER : USE_INVEN;
++		get_item(&obj, NULL, NULL, CMD_NULL, NULL,
++			USE_INVEN | USE_EQUIP | USE_QUIVER | USE_FLOOR | IS_HARMLESS | WEB_EXAMINE);
++	}
++	player->upkeep->command_wrk = previous;
++	if (kind) track_object_kind(player->upkeep, kind);
++	else track_object(player->upkeep, tracked);
 +}
 +#endif
 +
@@ -2485,7 +2537,7 @@ diff --git a/src/ui-store.c b/src/ui-store.c
  	if (!no_act) {
  		m->flags &= ~MN_NO_ACTION;
  	}
-@@ -888,6 +1003,22 @@ static int store_get_stock(struct menu *m, int oid)
+@@ -888,6 +1038,22 @@ static int store_get_stock(struct menu *m, int oid)
  	return oid;
  }
  
@@ -2508,7 +2560,7 @@ diff --git a/src/ui-store.c b/src/ui-store.c
  /** Enum for context menu entries */
  enum {
  	ACT_INSPECT_INVEN,
-@@ -1007,6 +1138,10 @@ static bool context_menu_store_item(struct store_context *ctx, const int oid, in
+@@ -1007,6 +1173,10 @@ static bool context_menu_store_item(struct store_context *ctx, const int oid, in
  	region_erase_bordered(&m->boundary);
  
  	prt(format("(Enter to select, ESC) Command for %s:", header), 0, 0);
@@ -2519,26 +2571,42 @@ diff --git a/src/ui-store.c b/src/ui-store.c
  	selected = menu_dynamic_select(m);
  
  	menu_dynamic_free(m);
-@@ -1034,6 +1169,60 @@ static bool store_menu_handle(struct menu *m, const ui_event *event, int oid)
+@@ -1034,6 +1204,76 @@ static bool store_menu_handle(struct menu *m, const ui_event *event, int oid)
  	bool processed = true;
  	struct store_context *ctx = menu_priv(m);
  	struct store *store = ctx->store;
 +
 +#ifdef __EMSCRIPTEN__
++	if (ctx->inspect_only) {
++		if (event->type == EVT_SELECT && oid >= 0 && oid < m->count) {
++			store_examine(ctx, oid);
++		} else if (event->type == EVT_KBRD) {
++			switch (event->key.code) {
++				case 'I': case 'i': case 'e': case '|':
++					web_store_inspect_gear(event->key.code);
++					break;
++				case 'l': case 'x':
++					if (m->count) store_choose_examine(m, oid);
++					break;
++				case '?':
++					ctx->flags ^= STORE_SHOW_HELP;
++					break;
++				default:
++					return false;
++			}
++		}
++		return true;
++	}
++
 +	int key = 0;
 +	if (event->type == EVT_SELECT) {
 +		if (oid < 0 || oid >= m->count) return true;
-+		if (ctx->inspect_only) {
-+			store_examine(ctx, oid);
-+			return true;
-+		}
 +		if (store->feat != FEAT_HOME) {
 +			ctx->flags |= STORE_ITEM_ACTIONS;
 +			return true;
 +		}
 +		key = 'p';
 +	} else if (event->type == EVT_WEB_STORE_ACTION) {
-+		if (ctx->inspect_only) return true;
 +		key = event->store_action.key;
 +		oid = event->store_action.row;
 +	} else if (event->type == EVT_KBRD && (ctx->flags & STORE_ITEM_ACTIONS)) {
@@ -2580,7 +2648,7 @@ diff --git a/src/ui-store.c b/src/ui-store.c
  	
  	if (event->type == EVT_SELECT) {
  		/* HACK there's no mouse event coordinates to use for */
-@@ -1102,31 +1291,12 @@ static bool store_menu_handle(struct menu *m, const ui_event *event, int oid)
+@@ -1102,31 +1342,12 @@ static bool store_menu_handle(struct menu *m, const ui_event *event, int oid)
  			case 'p':
  			case 'g':
  				/* use the old way of purchasing items */
@@ -2614,7 +2682,7 @@ diff --git a/src/ui-store.c b/src/ui-store.c
  				break;
  
  			case '?': {
-@@ -1199,6 +1369,10 @@ static void store_menu_init(struct store_context *ctx, struct store *store, bool
+@@ -1199,6 +1420,10 @@ static void store_menu_init(struct store_context *ctx, struct store *store, bool
  
  	/* Init the menu structure */
  	menu_init(menu, MN_SKIN_SCROLL, &store_menu);
@@ -2625,7 +2693,7 @@ diff --git a/src/ui-store.c b/src/ui-store.c
  	menu_setpriv(menu, 0, ctx);
  
  	/* Calculate the positions of things and draw */
-@@ -1217,15 +1391,39 @@ static void store_menu_init(struct store_context *ctx, struct store *store, bool
+@@ -1217,15 +1442,39 @@ static void store_menu_init(struct store_context *ctx, struct store *store, bool
  void textui_store_knowledge(int n)
  {
  	struct store_context ctx;
@@ -2633,12 +2701,12 @@ diff --git a/src/ui-store.c b/src/ui-store.c
 +#ifdef __EMSCRIPTEN__
 +	if (web_search_entry != WEB_SEARCH_CLOSED) {
 +		ctx.store = &stores[n];
++		ctx.inspect_only = true;
 +		int i = 0;
 +		for (struct object *obj = ctx.store->stock; obj; obj = obj->next, ++i) {
 +			if (web_search_entry == WEB_SEARCH_COLLECT) {
 +				char name[160], price[32] = "";
-+				web_store_label(ctx.store, obj, ODESC_NO_SEEN, name, sizeof(name),
-+					price, sizeof(price));
++				web_store_label(&ctx, obj, name, sizeof(name), price, sizeof(price));
 +				web_add_search_entry(i, name, NULL, price);
 +			} else if (web_search_entry == i) {
 +				ctx.list = &obj;
@@ -2667,7 +2735,7 @@ diff --git a/src/ui-store.c b/src/ui-store.c
  
  	screen_load();
  
-@@ -1294,7 +1492,16 @@ void use_store(game_event_type type, game_event_data *data, void *user)
+@@ -1294,7 +1543,16 @@ void use_store(game_event_type type, game_event_data *data, void *user)
  		prt_welcome(store->owner);
  
  	/* Shopping */
@@ -2684,7 +2752,7 @@ diff --git a/src/ui-store.c b/src/ui-store.c
  
  	/* Shopping's done */
  	event_remove_handler(EVENT_STORECHANGED, refresh_stock, &ctx);
-@@ -1305,7 +1512,7 @@ void use_store(game_event_type type, game_event_data *data, void *user)
+@@ -1305,7 +1563,7 @@ void use_store(game_event_type type, game_event_data *data, void *user)
  	player->upkeep->energy_use = z_info->move_energy;
  
  	/* Flush messages */

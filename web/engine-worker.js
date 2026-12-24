@@ -158,7 +158,7 @@ self.addEventListener("message", ({ data }) => {
         if (!(data.type === "buy-stat" ? stat?.canIncrease : stat?.canDecrease)) return;
     } else if (["menu-row", "menu-preview", "menu-section", "store-action"].includes(data.type)) {
         if (!waiting?.menu || waiting.mode === "more" || data.request !== waiting.request) return;
-        const { rows, sections, actions } = waiting.menu;
+        const { rows, sections, actions, store } = waiting.menu;
         if (data.type === "menu-preview" && !waiting.menu.birth && !waiting.menu.burden) return;
         if ((data.type === "menu-row" || data.type === "menu-preview") &&
             !rows.some((row) => row.index === data.code && row.enabled)) return;
@@ -166,7 +166,7 @@ self.addEventListener("message", ({ data }) => {
             !sections?.some((section) => section.id === data.code &&
                 (!section.active || waiting.menu.useItems !== undefined) && section.enabled !== false)) return;
         if (data.type === "store-action" &&
-            (!actions.some((action) => action.key === data.code) ||
+            (!store || store.inspectOnly || !actions.some((action) => action.key === data.code) ||
                 (data.code !== "s".charCodeAt(0) && !rows.some((row) => row.index === data.row && row.enabled)))) return;
     } else {
         return;

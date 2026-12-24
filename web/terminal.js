@@ -1465,7 +1465,8 @@ function updateMenuSheet() {
 
 function menuPageId(state) {
     if (!state) return;
-    return JSON.stringify([state.id, state.title, state.options, state.selectionTitle, state.prompt, !!state.search]);
+    return JSON.stringify([state.id, state.title, state.options, state.selectionTitle, state.prompt, !!state.search,
+        state.store?.name]);
 }
 
 async function dismissMenu() {
@@ -3224,7 +3225,8 @@ function handleWorkerMessage({ data }) {
             } else if (changed && menu?.card && isChoosing()) {
                 pickerHeading.focus({ preventScroll: true });
             } else if ((changed || changedPicker) && mode === "menu" &&
-                (context.outcome || menu?.title || menu?.choice || (menuSection && menu?.options) || (wasChoosing && menu))) {
+                (context.outcome || menu?.title || menu?.choice || menu?.store?.inspectOnly ||
+                    (menuSection && menu?.options) || (wasChoosing && menu))) {
                 const selected = activeList.rows.querySelector('[aria-current="true"]') ??
                     outcomeActions.querySelector('[aria-current="true"]:not([disabled])');
                 const fallback = activeList.empty.hidden ? activeList.rows : activeList.empty;
@@ -3285,6 +3287,10 @@ function handleWorkerMessage({ data }) {
                 restoreActionFocus(actionsScreen.querySelector(`[data-key="${returningPanel.key}"]`), returningPanel.scroll);
             } else if (returningScroll !== undefined && !menu?.search) {
                 pageList.scrollArea.scrollTop = returningScroll;
+                if (menu?.store?.inspectOnly) {
+                    const selected = pageList.rows.querySelector('[aria-current="true"]');
+                    if (selected) scrollMenuRowIntoView(selected, pageList.scrollArea);
+                }
                 lastMenuScrollSize = menuScrollSize(pageList.scrollArea);
             }
             if (mode === "command" && world && !graphicsRestored) {
@@ -4513,7 +4519,18 @@ function animateMenuChoices(choices, previousTops) {
 
 function renderStoreSummary(summary, { store, rows }) {
     summary.textContent = store.home ? "" : `Gold Remaining: ${store.gold} au`;
-    if (rows.length) {
+    if (store.owner) {
+        const owner = document.createElement("strong");
+        owner.textContent = store.owner;
+        const limit = document.createElement("span");
+        limit.textContent = `Shopkeeper’s buying limit: ${store.maxCost} au per item`;
+        summary.prepend(owner, limit);
+        if (store.noSelling) {
+            const status = document.createElement("span");
+            status.textContent = "Selling disabled";
+            summary.append(status);
+        }
+    } else if (rows.length) {
         const hint = document.createElement("span");
         hint.textContent = store.itemActions ? "Choose an action or another item." : "Tap an item or press its key.";
         summary.append(hint);
@@ -4569,6 +4586,7 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
     const saveSlots = mode === "save-slots";
     menuActions.classList.toggle("birth-actions", Boolean(state?.birth));
     menuActions.classList.toggle("save-slot-actions", saveSlots);
+    menuActions.classList.toggle("store-inspection", !!state?.store?.inspectOnly);
     if (!state) {
         activeList.state = undefined;
         menuCursor = undefined;
@@ -4743,7 +4761,7 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
         document.activeElement.dataset.key ?? document.activeElement.dataset.input : undefined;
     menuActions.replaceChildren(...state.actions.map((action) => {
         if (saveSlots && action.key === 0) return makeInput("new-game", 0, action.label);
-        const button = state.store ? makeInput("store-action", action.key, action.label) :
+        const button = state.store && !state.store.inspectOnly ? makeInput("store-action", action.key, action.label) :
             makeKey(String.fromCharCode(action.key), action.label);
         const key = keyFromCode(action.key);
         setKeyHint(button, key);
