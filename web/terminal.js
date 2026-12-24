@@ -3019,7 +3019,14 @@ function handleWorkerMessage({ data }) {
                 (wasChoosing || isShopStockChoice(menu) || !!menu?.store?.itemActions);
             inspectingChoice = detailsFromChoice && !data.context.mapDetail;
             const closingKnowledgeSearch = menu?.search && data.menu?.title === "Knowledge" && !data.menu.search;
+            if (menu?.summary && data.mode === "details") {
+                data.context.knowledgeScroll = pageList.scrollArea.scrollTop;
+            }
+            if (data.menu?.uniqueFilter !== undefined || context.knowledgeScroll !== undefined) {
+                returningScroll = context.knowledgeScroll;
+            }
             const changed = !!menu?.search !== !!data.menu?.search || data.mode !== mode || data.menu?.choice !== menu?.choice ||
+                menu?.uniqueFilter !== data.menu?.uniqueFilter ||
                 (menuSection && menu?.options !== data.menu?.options) ||
                 data.menu?.birth?.title !== menu?.birth?.title ||
                 data.menu?.title !== menu?.title || !!data.context.outcome !== !!context.outcome;
@@ -4516,6 +4523,8 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
     if (optionSaveStatus.textContent !== saveMessage) optionSaveStatus.textContent = saveMessage;
     menuScreen.classList.toggle("birth-menu", Boolean(state?.birth));
     menuScreen.classList.toggle("use-items-menu", state?.useItems !== undefined);
+    menuScreen.classList.toggle("unique-menu", state?.uniqueFilter !== undefined);
+    menuScreen.classList.toggle("knowledge-stats", !!state?.summary);
     const outcome = !!context.outcome;
     const saveSlots = mode === "save-slots";
     menuActions.classList.toggle("birth-actions", Boolean(state?.birth));
@@ -4539,7 +4548,8 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
         (state.cursor !== previous.cursor || !!state.description !== !!previous.description);
     const previousTops = changingDescription ? Array.from(menuRows.children, row => row.getBoundingClientRect().top) : null;
     menuSections.hidden = (state.sections?.length ?? 0) <= 1;
-    const scrollItems = saveSlots || !!state.store || !menuSections.hidden;
+    menuSections.setAttribute("aria-label", state.uniqueFilter !== undefined ? "Filter uniques" : "Item lists");
+    const scrollItems = saveSlots || !!state.store || !!state.summary || !menuSections.hidden;
     menuScreen.classList.toggle("scroll-menu-items", scrollItems);
     const scrollArea = scrollItems ? menuItems : menuScreen;
     activeList.scrollArea = scrollArea;
@@ -4552,7 +4562,7 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
         renderStoreSummary(menuSummary, state);
     } else {
         menuSummary.textContent = results?.count ?
-            `${results.count} ${results.count === 1 ? "match" : "matches"}` : state.burden || raceSummary || "";
+            `${results.count} ${results.count === 1 ? "match" : "matches"}` : state.summary || state.burden || raceSummary || "";
         menuSummary.hidden = !menuSummary.textContent;
     }
     menuSections.replaceChildren(...(state.sections ?? []).map((section) => {
@@ -4563,6 +4573,7 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
     }));
     menuEmpty.hidden = rows.length > 0;
     menuEmpty.textContent = saveSlots ? "No saved games." : query ? "No matches." :
+        state.uniqueFilter !== undefined ? "No uniques match this filter." :
         state.useItems !== undefined ? "No items in this category." : "No items.";
     const focused = document.activeElement?.closest("button[data-input]");
     const focusedCode = focused && (menuRows.contains(focused) || outcomeActions.contains(focused)) ?

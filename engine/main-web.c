@@ -1013,6 +1013,22 @@ EM_JS(void, web_set_menu_title, (const char *title), {
     Module['inputMenu'].title = UTF8ToString(title);
 });
 
+EM_JS(void, web_set_menu_summary, (const char *summary, int count), {
+    const menu = Module['inputMenu'];
+    menu.summary = UTF8ToString(summary);
+    menu.entryCount = count;
+});
+
+EM_JS(void, web_set_row_count, (int count), {
+    Module['inputMenu'].rows.at(-1).entryCount = count;
+});
+
+EM_JS(void, web_set_unique_filter, (int current), {
+    const menu = Module['inputMenu'];
+    menu.uniqueFilter = current;
+    menu.sections = ["All", "Alive", "Dead"].map((label, id) => ({ id, label, active: id === current }));
+});
+
 EM_JS(void, web_set_menu_selection_title, (const char *title), {
     Module['inputMenu'].selectionTitle = UTF8ToString(title).trim();
 });
