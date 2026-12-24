@@ -663,19 +663,26 @@ static void publish_details(textblock *tb, const char *destination)
         &angband_color_table[0][0], MAX_COLORS, use_graphics, destination);
 }
 
-EM_JS(void, set_menu_symbol, (int graphics, int attr, wchar_t symbol, const char *color, const char *destination), {
+EM_JS(void, set_menu_symbol, (int graphics, int attr, wchar_t symbol, const char *color,
+        const char *destination, const char *label), {
     const target = UTF8ToString(destination);
     const menu = target === "search" ? Module['knowledgeSearch'] : Module['inputMenu'];
     const owner = target === "detail" ? Module['inputContext'].detail :
         target === "card" ? menu.card : menu.rows.at(-1);
-    owner.visual = { graphics, attr, symbol, color: UTF8ToString(color) };
+    const visual = { graphics, attr, symbol, color: UTF8ToString(color) };
+    if (label) {
+        if (!owner.lighting) owner.lighting = [];
+        owner.lighting.push({ ...visual, label: UTF8ToString(label) });
+    } else {
+        owner.visual = visual;
+    }
 });
 
-static void publish_menu_symbol(int attr, wchar_t symbol, const char *destination)
+static void publish_menu_symbol(int attr, wchar_t symbol, const char *destination, const char *label)
 {
     char color[8];
     web_text_color(color, sizeof(color), attr % MAX_COLORS);
-    set_menu_symbol(use_graphics, attr, symbol, color, destination);
+    set_menu_symbol(use_graphics, attr, symbol, color, destination, label);
 }
 
 void web_set_edit_value(const char *value, int cursor, bool initial)
@@ -720,7 +727,7 @@ static struct keypress show_details(textblock *tb, const char *header, int brows
     /* screen_save() redraws the map and erases the active targeting path. */
     if (previous != WEB_INPUT_TARGET) screen_save();
     publish_details(tb, "screen");
-    if (symbol) publish_menu_symbol(attr, symbol, "detail");
+    if (symbol) publish_menu_symbol(attr, symbol, "detail", NULL);
     if (browse_key) set_book_browse_key(browse_key);
     struct keypress choice = inkey();
     web_set_prompt(previous_prompt);
@@ -1368,15 +1375,33 @@ EM_JS(void, web_set_row_group, (const char *name, bool collapsible), {
 
 void web_set_row_symbol(int attr, wchar_t symbol)
 {
-    publish_menu_symbol(attr, symbol, web_search_entry == WEB_SEARCH_COLLECT ? "search" : "row");
+    publish_menu_symbol(attr, symbol, web_search_entry == WEB_SEARCH_COLLECT ? "search" : "row", NULL);
+}
+
+void web_set_lighting(int oid, bool trap, bool card)
+{
+    static const struct {
+        enum grid_light_level level;
+        const char *label;
+    } lights[] = {
+        { LIGHTING_DARK, "dark" }, { LIGHTING_LIT, "lit" },
+        { LIGHTING_TORCH, "torch" }, { LIGHTING_LOS, "LOS" }
+    };
+    const char *destination = card ? "card" : web_search_entry == WEB_SEARCH_COLLECT ? "search" : "row";
+    int index = trap ? trap_info[oid].tidx : f_info[oid].fidx;
+    for (size_t i = 0; i < N_ELEMENTS(lights); ++i) {
+        enum grid_light_level level = lights[i].level;
+        int attr = trap ? trap_x_attr[level][index] : feat_x_attr[level][index];
+        wchar_t symbol = trap ? trap_x_char[level][index] : feat_x_char[level][index];
+        publish_menu_symbol(attr, symbol, destination, lights[i].label);
+    }
 }
 
 void web_set_menu_card(const struct menu *menu)
 {
     const struct object_kind *kind = menu->web_card_kind;
     publish_details(menu->web_card, "card");
-    if (menu->web_inscription_card) EM_ASM({ Module['inputMenu'].card.inscription = true; });
-    if (kind) publish_menu_symbol(object_kind_attr(kind), object_kind_char(kind), "card");
+    if (kind) publish_menu_symbol(object_kind_attr(kind), object_kind_char(kind), "card", NULL);
 }
 
 EM_JS(void, set_menu_row_color, (const char *color, bool unaffordable), {

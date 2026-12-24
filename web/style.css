@@ -2244,8 +2244,8 @@ main.inscribing #text-title { font-size: 1rem; }
 }
 .use-items-menu .menu-sections { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .menu-rows { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.25rem; }
-.inscription-card :is(.menu-items, .menu-rows) { height: 100%; }
-.inscription-card #knowledge-card-text {
+.knowledge-card :is(.menu-items, .menu-rows) { height: 100%; }
+.knowledge-card #knowledge-card-text {
     flex: 1 1 auto;
     min-height: 4.5rem;
     overflow: auto;
@@ -2326,6 +2326,39 @@ main.inscribing #text-title { font-size: 1rem; }
 h2 > .visible-list-symbol,
 .knowledge-stats .menu-rows .visible-list-symbol,
 .menu-rows:has(> h3) .visible-list-symbol { font-size: 1.25rem; }
+.menu-rows button:has(> .lighting-variants) {
+    grid-template-columns: minmax(0, 1fr) clamp(10rem, 46%, 13rem);
+    padding-block: 0.25rem;
+}
+.lighting-variants {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.25rem;
+    color: var(--muted);
+    font: 500 0.75rem/1.3 system-ui, sans-serif;
+}
+.lighting-variants > span {
+    display: grid;
+    justify-items: center;
+    gap: 0.125rem;
+    padding-block: 0.125rem;
+}
+.menu-rows .lighting-variants .visible-list-symbol {
+    font: 1.25rem/1.25 var(--mono);
+    white-space: pre;
+}
+.knowledge-card .lighting-variants {
+    margin-block-end: 0.75rem;
+    font-size: 0.875rem;
+}
+.knowledge-card .lighting-variants .visible-list-symbol { font-size: 1.75rem; }
+@media (max-width: 22rem) {
+    .menu-rows button:has(> .lighting-variants) {
+        grid-template-columns: minmax(0, 1fr);
+        grid-auto-flow: row;
+        gap: 0.25rem;
+    }
+}
 .unique-menu .menu-items { flex: 1; }
 .unique-menu .menu-sections { order: 1; border-top: 1px solid var(--border); }
 .unique-menu .menu-sections button[aria-pressed="true"] { box-shadow: inset 0 -3px var(--accent); }
@@ -2533,7 +2566,7 @@ main.choosing .view { min-height: 0; }
     overscroll-behavior: contain;
 }
 .choosing .controls > :not(#picker) { flex: none; }
-.choosing:not(.picker-expanded) .controls:has(#picker-list.inscription-card:not([hidden])) {
+.choosing:not(.picker-expanded) .controls:has(#picker-list.knowledge-card:not([hidden])) {
     max-height: clamp(50%, 24rem, 90%);
 }
 main.choosing:not(.menu-open) .controls:has(> .key-panel:not([hidden]), #text-screen:not([hidden])) {

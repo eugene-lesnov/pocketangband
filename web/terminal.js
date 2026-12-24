@@ -2775,6 +2775,23 @@ function menuSymbol({ graphics, attr, symbol, color }) {
     return glyph;
 }
 
+function lightingVariants(variants) {
+    const strip = document.createElement("span");
+    strip.className = "lighting-variants";
+    strip.setAttribute("role", "img");
+    const labels = [];
+    for (const variant of variants) {
+        const sample = document.createElement("span");
+        const glyph = menuSymbol(variant);
+        sample.append(glyph, variant.label);
+        strip.append(sample);
+        const symbol = glyph.textContent === " " ? "space" : glyph.textContent;
+        labels.push(symbol ? `${variant.label} ${symbol}` : variant.label);
+    }
+    strip.setAttribute("aria-label", `Lighting: ${labels.join(", ")}`);
+    return strip;
+}
+
 function renderHeading(heading, title, visual) {
     heading.textContent = title;
     if (visual) heading.prepend(menuSymbol(visual));
@@ -3202,6 +3219,8 @@ function handleWorkerMessage({ data }) {
                 pageList.scrollArea.scrollTop = knowledgeScroll;
             } else if (closingKnowledgeSearch) {
                 knowledgeSearchToggle.focus({ preventScroll: true });
+            } else if (changed && menu?.card?.lighting) {
+                activeList.rows.firstElementChild.focus({ preventScroll: true });
             } else if (changed && menu?.card && isChoosing()) {
                 pickerHeading.focus({ preventScroll: true });
             } else if ((changed || changedPicker) && mode === "menu" &&
@@ -4545,7 +4564,7 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
     menuScreen.classList.toggle("use-items-menu", state?.useItems !== undefined);
     menuScreen.classList.toggle("unique-menu", state?.uniqueFilter !== undefined);
     menuScreen.classList.toggle("knowledge-stats", !!state?.summary);
-    menuScreen.classList.toggle("inscription-card", !!state?.card?.inscription);
+    menuScreen.classList.toggle("knowledge-card", !!state?.card);
     const outcome = !!context.outcome;
     const saveSlots = mode === "save-slots";
     menuActions.classList.toggle("birth-actions", Boolean(state?.birth));
@@ -4592,7 +4611,7 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
         button.setAttribute("aria-pressed", String(section.active));
         return button;
     }));
-    menuEmpty.hidden = rows.length > 0;
+    menuEmpty.hidden = rows.length > 0 || !!state.card;
     menuEmpty.textContent = saveSlots ? "No saved games." : query ? "No matches." :
         state.uniqueFilter !== undefined ? "No uniques match this filter." :
         state.useItems !== undefined ? "No items in this category." : "No items.";
@@ -4607,6 +4626,10 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
         body.className = "detail-text";
         body.id = "knowledge-card-text";
         renderDescription(body, state.card);
+        if (state.card.lighting) {
+            body.tabIndex = 0;
+            body.prepend(lightingVariants(state.card.lighting));
+        }
         choices.push(body);
     }
     let group, groupRows;
@@ -4650,8 +4673,11 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
             price.textContent = row.price;
             button.append(price);
         }
+        const lighting = row.lighting && lightingVariants(row.lighting);
+        if (lighting) button.append(lighting);
         button.setAttribute("aria-label",
             [label, row.entryCount, query && row.group !== label ? row.group : "", state.birth ? "" : row.detail, row.spellInfo,
+                lighting?.getAttribute("aria-label"),
                 row.checked === undefined ? row.price : "",
                 row.unaffordable ? "You do not have enough gold for this item." : ""]
                 .filter(Boolean).join(", "));
@@ -4943,7 +4969,7 @@ function updatePickerOverflow() {
     const description = pickerList.description;
     const listOverflow = list.scrollHeight - list.clientHeight;
     const descriptionOverflow = description.scrollHeight - description.clientHeight;
-    const card = menu?.card?.inscription && pickerList.rows.firstElementChild;
+    const card = menu?.card && pickerList.rows.firstElementChild;
     const cardOverflows = card && card.scrollHeight - card.clientHeight > 1;
     const moreRows = listOverflow - Math.max(0, list.scrollTop) > 1;
     const moreText = descriptionOverflow - Math.max(0, description.scrollTop) > 1;
@@ -5675,7 +5701,7 @@ document.addEventListener("keydown", (event) => {
     if (mode === "character" && characterScreen.contains(event.target) &&
         [" ", "ArrowUp", "ArrowDown"].includes(event.key)) return;
 
-    if (event.key === "Tab") return;
+    if (event.key === "Tab" || (menu?.card?.lighting && event.key !== "Escape")) return;
     if (menu?.card && event.target === pickerHeading && event.key === "Enter") {
         event.preventDefault();
         return;
