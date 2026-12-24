@@ -734,9 +734,9 @@ struct keypress web_show_details(textblock *tb, const char *header, int browse_k
     return show_details(tb, header, browse_key, 0, 0);
 }
 
-void web_show_monster_lore(textblock *tb, uint8_t attr, wchar_t symbol)
+void web_show_monster_lore(textblock *tb, const char *name, uint8_t attr, wchar_t symbol)
 {
-    show_details(tb, NULL, 0, attr, symbol);
+    show_details(tb, name, 0, attr, symbol);
 }
 
 EM_JS(void, web_set_overview, (int width, int height), {

@@ -1467,12 +1467,14 @@ main.inspection-expanded .controls,
     white-space: pre-line;
 }
 h2:has(> .visible-list-symbol) {
-    display: flex;
-    align-items: center;
+    grid-template-columns: auto minmax(0, max-content);
+    align-items: baseline;
     justify-content: center;
     gap: 0.5rem;
+    text-wrap: balance;
 }
-h2 > .visible-list-symbol { flex: none; font-weight: normal; }
+h2 > .visible-list-symbol { font-weight: normal; }
+h2 > .visible-list-symbol.term-tile { align-self: center; }
 .scroll-shadow {
     position: relative;
     flex: none;
@@ -2156,6 +2158,11 @@ main.inscribing #text-title { font-size: 1rem; }
     font: 0.875rem/1.45 system-ui, sans-serif;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+}
+.view:has(#view-title > .visible-list-symbol) #details-screen {
+    white-space: pre-line;
+    line-height: 1.55;
+    text-wrap: pretty;
 }
 .detail-text .term-tile, .menu-description .term-tile {
     width: 1em;
