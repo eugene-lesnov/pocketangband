@@ -159,7 +159,7 @@ self.addEventListener("message", ({ data }) => {
     } else if (["menu-row", "menu-preview", "menu-section", "store-action"].includes(data.type)) {
         if (!waiting?.menu || waiting.mode === "more" || data.request !== waiting.request) return;
         const { rows, sections, actions, store } = waiting.menu;
-        if (data.type === "menu-preview" && !waiting.menu.birth && !waiting.menu.burden) return;
+        if (data.type === "menu-preview" && !waiting.menu.birth && !waiting.menu.burden && !waiting.menu.equipment) return;
         if ((data.type === "menu-row" || data.type === "menu-preview") &&
             !rows.some((row) => row.index === data.code && row.enabled)) return;
         if (data.type === "menu-section" && !waiting.menu.equipment?.columns.some(column => column.index === data.code) &&

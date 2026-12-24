@@ -652,7 +652,7 @@ EM_JS(void, set_detail_text, (const wchar_t *text, const uint8_t *attrs, size_t 
     else if (target === "menu") Module['inputMenu'].description = detail;
     else if (target === "list") Module['listDetail'] = detail;
     else if (target === "trade") context.trade.description = detail;
-    else if (target === "results") context.resultsList.description = detail;
+    else if (target === "results") context.resultsList.sections.at(-1).entries.at(-1).description = detail;
     else if (context?.mapDetail) context.detail = detail;
     else Module['inputContext'] = { detail };
 });
@@ -668,6 +668,7 @@ EM_JS(void, set_menu_symbol, (int graphics, int attr, wchar_t symbol, const char
     const target = UTF8ToString(destination);
     const menu = target === "search" ? Module['knowledgeSearch'] : Module['inputMenu'];
     const owner = target === "detail" ? Module['inputContext'].detail :
+        target === "results" ? Module['inputContext'].resultsList.sections.at(-1).entries.at(-1) :
         target === "card" ? menu.card : menu.rows.at(-1);
     const visual = { graphics, attr, symbol, color: UTF8ToString(color) };
     if (label) {
@@ -863,9 +864,14 @@ EM_JS(void, set_results_action, (int key, const char *label), {
     Module['inputContext'].resultsList.action = { key: String.fromCharCode(key), label: UTF8ToString(label) };
 });
 
-bool web_show_results(textblock *description, int key, const char *label)
+void web_set_results_item(textblock *description, int attr, wchar_t symbol)
 {
-    if (description) publish_details(description, "results");
+    publish_details(description, "results");
+    publish_menu_symbol(attr, symbol, "results", NULL);
+}
+
+bool web_show_results(int key, const char *label)
+{
     if (!key) {
         web_wait_for_back(WEB_INPUT_RESULTS_LIST);
         return false;
@@ -1389,9 +1395,10 @@ EM_JS(void, web_set_row_group, (const char *name, bool collapsible), {
 });
 
 EM_JS(void, web_set_equipment_overview, (const char *source, const char *group, const char *filter,
-        bool reverse, bool restore), {
+        bool reverse, bool restore, const char *filename), {
     Module['inputMenu'].equipment = { source: UTF8ToString(source), group: UTF8ToString(group),
-        filter: UTF8ToString(filter), reverse: !!reverse, restore: !!restore, columns: [], cells: [] };
+        filter: UTF8ToString(filter), reverse: !!reverse, restore: !!restore, filename: UTF8ToString(filename),
+        columns: [], cells: [] };
 });
 
 EM_JS_DEPS(web_add_equipment_column, "$UTF32ToString");

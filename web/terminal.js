@@ -244,7 +244,10 @@ let activeList = pageList;
 let lastMenuScrollSize;
 const menuActions = document.querySelector("#menu-actions");
 const equipmentActions = document.querySelector("#equipment-actions");
+const equipmentDialog = document.querySelector("#equipment-dialog");
+const equipmentDownload = document.querySelector("#equipment-download");
 let equipmentPosition;
+let comparisonPosition;
 const optionSaveStatus = document.querySelector("#option-save-status");
 const picker = document.querySelector("#picker");
 const pickerHeading = document.querySelector("#picker-heading");
@@ -1045,8 +1048,9 @@ function renderOutcome({ kind, name, race, className, level, depth, exp, gold, c
     }
 }
 
-function renderResultsList({ title, sections, description }) {
+function renderResultsList({ title, sections }) {
     const nodes = [];
+    const items = sections.flatMap(section => section.entries.filter(entry => entry.description));
     for (const { title: section, entries } of sections) {
         if (!section && !entries.length && sections.length > 1) continue;
         if (section) {
@@ -1064,9 +1068,11 @@ function renderResultsList({ title, sections, description }) {
             continue;
         }
         const list = document.createElement("ul");
-        for (const { text, detail, highlighted } of entries) {
+        for (const { text, detail, highlighted, visual, description } of entries) {
+            if (description && !section && items.length === 1 && entries.length === 1) continue;
             const item = document.createElement("li");
             item.textContent = text;
+            if (visual) item.prepend(menuSymbol(visual));
             if (highlighted) item.setAttribute("aria-current", "true");
             if (detail) {
                 const caption = document.createElement("small");
@@ -1075,26 +1081,44 @@ function renderResultsList({ title, sections, description }) {
             }
             list.append(item);
         }
-        nodes.push(list);
+        if (list.childElementCount) nodes.push(list);
     }
-    if (description) {
+    for (const { text, detail, description, visual } of items) {
+        const card = document.createElement("details");
+        card.className = "character-detail equipment-description";
+        const summary = document.createElement("summary");
+        const name = document.createElement("span");
+        const location = document.createElement("small");
+        location.textContent = detail;
+        name.append(menuSymbol(visual), text, location);
+        summary.append(name);
         const body = document.createElement("div");
         body.className = "detail-text";
         renderDescription(body, description);
-        nodes.push(body);
+        card.append(summary, body);
+        card.open = items.length === 1;
+        nodes.push(card);
     }
     resultsList.replaceChildren(...nodes);
-    resultsList.scrollTop = 0;
+    if (comparisonPosition && context.resultsList.action && items.length) {
+        resultsList.querySelectorAll("details").forEach((card, index) => {
+            card.open = comparisonPosition.open[index];
+        });
+        resultsList.scrollTop = comparisonPosition.top;
+        comparisonPosition = undefined;
+    } else {
+        resultsList.scrollTop = 0;
+    }
 }
 
-function clearResultFile() {
+function clearResultFile(link = downloadResult) {
     if (resultURL) {
         const url = resultURL;
         setTimeout(() => URL.revokeObjectURL(url), 60_000);
         resultURL = undefined;
     }
-    downloadResult.removeAttribute("href");
-    downloadResult.hidden = true;
+    link.removeAttribute("href");
+    link.hidden = true;
 }
 
 function createDownloadURL(filename, data) {
@@ -1102,14 +1126,14 @@ function createDownloadURL(filename, data) {
     return URL.createObjectURL(new Blob([data], { type: type + ";charset=utf-8" }));
 }
 
-function renderResultFile({ filename, data }) {
-    clearResultFile();
-    resultsFileStatus.textContent = data?.length ? filename : "Could not prepare the file.";
+function renderResultFile({ filename, data }, link = downloadResult, status = resultsFileStatus) {
+    clearResultFile(link);
+    status.textContent = data?.length ? filename : "Could not prepare the file.";
     if (!data?.length) return;
     resultURL = createDownloadURL(filename, data);
-    downloadResult.href = resultURL;
-    downloadResult.download = filename;
-    downloadResult.hidden = false;
+    link.href = resultURL;
+    link.download = filename;
+    link.hidden = false;
 }
 
 function downloadFile({ filename, data }) {
@@ -2900,6 +2924,7 @@ function getViewTitle({ character, outcome }) {
 
 function stop(message, failed) {
     stopped = true;
+    if (equipmentDialog.open) equipmentDialog.close();
     setImportPending(false);
     if (importSaveDialog.open) importSaveDialog.close();
     if (exportSaveDialog.open) exportSaveDialog.close();
@@ -3528,9 +3553,14 @@ function sendInput(input) {
     const back = input.type === "key" && input.code === keyCode("Escape");
     const cancelled = back || (mode === "confirm" && input.type === "key" && input.code === keyCode("n"));
     if (menuSection) menuSection.back = back;
+    if (input.type === "key" && context.resultsList?.action && input.code === keyCode(context.resultsList.action.key)) {
+        comparisonPosition = { top: resultsList.scrollTop,
+            open: [...resultsList.querySelectorAll(".equipment-description")].map(card => card.open) };
+    }
     if (menu?.equipment) {
         equipmentPosition = { top: pageList.items.scrollTop, left: pageList.items.scrollLeft,
-            cursor: input.type === "menu-row" ? input.code : menuCursor };
+            cursor: input.type === "menu-row" || input.type === "menu-preview" ? input.code : menuCursor,
+            examine: input.type === "menu-preview" };
     }
     if (commandOrigin) commandOrigin.back = cancelled || mode === "overview" ||
         (mode === "details" && input.type === "key" && input.code === keyCode("Enter"));
@@ -4576,6 +4606,58 @@ function makeMenuButton(row, label = row.name, birth = false, ending = false) {
     return button;
 }
 
+function equipmentText({ title, equipment, rows }) {
+    const { source, group, filter, reverse, columns, cells } = equipment;
+    const values = [cells, ...rows.map(row => row.cells)];
+    const widths = columns.map(({ label }, index) =>
+        Math.max(label.length, ...values.map(row => row[index].symbol.length)));
+    const line = fields => fields.map((field, index) => field.padStart(widths[index])).join(" ");
+    const properties = row => line(row.map(cell => cell.symbol));
+    const text = [title, [source, group, filter, reverse && "Reverse order"].filter(Boolean).join(" · "), "",
+        line(columns.map(column => column.label)) + "  Item · Source", properties(cells) + "  @ Player"];
+    for (const { name, detail, visual, cells } of rows) {
+        const symbol = visual.graphics ? "" : String.fromCodePoint(visual.symbol) + " ";
+        text.push(`${properties(cells)}  ${symbol}${name} · ${detail}`);
+    }
+    text.push("", "Columns · @ Player");
+    columns.forEach(({ label, name }, index) => text.push(`${label}  ${name} · ${cells[index].detail}`));
+    text.push("", document.querySelector("#equipment-legend").textContent, "");
+    return text.join("\n");
+}
+
+function showEquipmentDialog(page) {
+    if (!menu?.equipment || request === undefined) return;
+    const options = document.querySelector("#equipment-options");
+    const guide = document.querySelector("#equipment-guide");
+    const link = equipmentDownload.querySelector("a");
+    document.querySelector("#equipment-title").textContent =
+        page === "?" ? "Help" : page === "d" ? "Dump as file" : "Equippable comparison";
+    options.hidden = !!page;
+    guide.hidden = page !== "?";
+    equipmentDownload.hidden = page !== "d";
+    if (page === "d") {
+        const status = equipmentDownload.querySelector("p");
+        try {
+            renderResultFile({ filename: menu.equipment.filename, data: equipmentText(menu) }, link, status);
+        } catch {
+            clearResultFile(link);
+            status.textContent = "Could not prepare the file. Try again.";
+        }
+    }
+    if (!equipmentDialog.open) equipmentDialog.showModal();
+    if (!guide.hidden) {
+        guide.scrollTop = 0;
+        guide.focus();
+    } else if (!equipmentDownload.hidden) {
+        (link.hidden ? equipmentDialog.querySelector("form button") : link).focus();
+    }
+}
+
+document.querySelector("#equipment-more").addEventListener("click", () => showEquipmentDialog());
+document.querySelector("#equipment-help").addEventListener("click", () => showEquipmentDialog("?"));
+document.querySelector("#equipment-export").addEventListener("click", () => showEquipmentDialog("d"));
+equipmentDialog.addEventListener("close", () => clearResultFile(equipmentDownload.querySelector("a")));
+
 function renderEquipmentTable(state) {
     const { source, filter, group, reverse, columns, cells } = state.equipment;
     const { rows, summary, empty } = pageList;
@@ -4633,7 +4715,9 @@ function renderEquipmentTable(state) {
         button.prepend(menuSymbol(item.visual));
         button.append(location);
         if (item.index === menuCursor) button.setAttribute("aria-current", "true");
-        name.append(button);
+        const examine = makeInput("menu-preview", item.index, "");
+        examine.setAttribute("aria-label", `Examine ${item.name}, ${item.detail}`);
+        name.append(button, examine);
         name.parentElement.addEventListener("click", event => {
             if (event.target.closest("td")) button.click();
         });
@@ -4647,7 +4731,8 @@ function positionEquipmentTable(state) {
     if (saved) menuCursor = saved.cursor;
     highlightMenuRow(rows, menuCursor);
     const selected = rows.querySelector('[aria-current="true"]');
-    (selected ?? equipmentActions.querySelector('[data-key="R"]')).focus({ preventScroll: true });
+    const focus = saved?.examine ? selected?.nextElementSibling : selected;
+    (focus ?? equipmentActions.querySelector('[data-key="R"]')).focus({ preventScroll: true });
     items.scrollTop = saved ? saved.top : 0;
     items.scrollLeft = saved ? saved.left : 0;
     const active = rows.querySelector('thead [aria-pressed="true"]');
@@ -4660,6 +4745,16 @@ function positionEquipmentTable(state) {
 
 function navigateEquipment(event) {
     const { items, rows } = pageList;
+    if (event.key === "?" || event.key === "d") {
+        event.preventDefault();
+        if (!event.repeat) showEquipmentDialog(event.key);
+        return;
+    }
+    if (event.key === "I" || event.key === "x") {
+        event.preventDefault();
+        if (!event.repeat && menuCursor >= 0) sendInput({ type: "menu-preview", code: menuCursor });
+        return;
+    }
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();
         const width = rows.querySelector("thead button").offsetWidth;
@@ -5688,7 +5783,7 @@ document.addEventListener("keydown", (event) => {
         return;
     }
     cancelMapSwipe();
-    if (deleteSaveDialog.open || importSaveDialog.open || exportSaveDialog.open || messageDialog.open) return;
+    if (deleteSaveDialog.open || importSaveDialog.open || exportSaveDialog.open || messageDialog.open || equipmentDialog.open) return;
     if (menu?.search || event.target === knowledgeSearch) {
         if (event.isComposing) return;
         if (event.key === "Escape") {
