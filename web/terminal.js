@@ -2458,7 +2458,8 @@ function updateMainView(region, returningToTarget, inventory = false) {
     mainView.classList.toggle("shop-view", !!menu?.store && !menu.store.home && !menu.store.inspectOnly);
     hud.hidden = !showWorld || !world;
     if (hud.hidden) monsterHealth.hidden = true;
-    renderHeading(viewTitle, getViewTitle({ character, outcome }), openPanel ? undefined : menu?.card?.visual);
+    const visual = menu?.card?.visual ?? context.detail?.visual;
+    renderHeading(viewTitle, getViewTitle({ character, outcome }), openPanel ? undefined : visual);
     zoom.hidden = activeView.viewport.hidden || !!overview || inspectingMap;
     openMenu.hidden = zoom.hidden;
     if (previous !== activeView) {
