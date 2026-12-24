@@ -1375,6 +1375,7 @@ void web_set_menu_card(const struct menu *menu)
 {
     const struct object_kind *kind = menu->web_card_kind;
     publish_details(menu->web_card, "card");
+    if (menu->web_inscription_card) EM_ASM({ Module['inputMenu'].card.inscription = true; });
     if (kind) publish_menu_symbol(object_kind_attr(kind), object_kind_char(kind), "card");
 }
 

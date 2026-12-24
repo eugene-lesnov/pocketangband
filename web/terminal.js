@@ -4545,6 +4545,7 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
     menuScreen.classList.toggle("use-items-menu", state?.useItems !== undefined);
     menuScreen.classList.toggle("unique-menu", state?.uniqueFilter !== undefined);
     menuScreen.classList.toggle("knowledge-stats", !!state?.summary);
+    menuScreen.classList.toggle("inscription-card", !!state?.card?.inscription);
     const outcome = !!context.outcome;
     const saveSlots = mode === "save-slots";
     menuActions.classList.toggle("birth-actions", Boolean(state?.birth));
@@ -4942,10 +4943,12 @@ function updatePickerOverflow() {
     const description = pickerList.description;
     const listOverflow = list.scrollHeight - list.clientHeight;
     const descriptionOverflow = description.scrollHeight - description.clientHeight;
+    const card = menu?.card?.inscription && pickerList.rows.firstElementChild;
+    const cardOverflows = card && card.scrollHeight - card.clientHeight > 1;
     const moreRows = listOverflow - Math.max(0, list.scrollTop) > 1;
     const moreText = descriptionOverflow - Math.max(0, description.scrollTop) > 1;
     const showToggle = statMethodCharacter.hidden && picker.classList.contains("resizable") &&
-        (pickerExpanded || listOverflow > 1 || descriptionOverflow > 1 ||
+        (pickerExpanded || listOverflow > 1 || descriptionOverflow > 1 || cardOverflows ||
             picker.scrollHeight - picker.clientHeight > 1 || tradeDetails.scrollHeight - tradeDetails.clientHeight > 1);
     if (!showToggle && document.activeElement === pickerToggle) pickerHeading.focus({ preventScroll: true });
     pickerToggle.hidden = !showToggle;

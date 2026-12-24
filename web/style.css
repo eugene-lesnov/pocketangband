@@ -2244,6 +2244,13 @@ main.inscribing #text-title { font-size: 1rem; }
 }
 .use-items-menu .menu-sections { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .menu-rows { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.25rem; }
+.inscription-card :is(.menu-items, .menu-rows) { height: 100%; }
+.inscription-card #knowledge-card-text {
+    flex: 1 1 auto;
+    min-height: 4.5rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
 .menu-items > .menu-rows:empty { display: none; }
 .menu-rows button {
     flex: none;
@@ -2526,6 +2533,9 @@ main.choosing .view { min-height: 0; }
     overscroll-behavior: contain;
 }
 .choosing .controls > :not(#picker) { flex: none; }
+.choosing:not(.picker-expanded) .controls:has(#picker-list.inscription-card:not([hidden])) {
+    max-height: clamp(50%, 24rem, 90%);
+}
 main.choosing:not(.menu-open) .controls:has(> .key-panel:not([hidden]), #text-screen:not([hidden])) {
     flex-shrink: 1;
     max-height: none;
