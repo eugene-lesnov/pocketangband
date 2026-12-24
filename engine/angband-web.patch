@@ -1826,7 +1826,7 @@ diff --git a/src/ui-input.h b/src/ui-input.h
 index 956ef26..e7e9d6c 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
-@@ -24,6 +24,179 @@
+@@ -24,6 +24,180 @@
  #include "ui-event.h"
  #include "ui-term.h"
  
@@ -1974,8 +1974,9 @@ index 956ef26..e7e9d6c 100644
 +void web_begin_search(void);
 +void web_search_section(int section, const char *name, bool store, bool enabled);
 +void web_add_search_entry(int entry, const char *name, const char *group, const char *price);
-+void web_set_search_detail(int entry, const char *detail);
-+void web_show_search_rows(void);
++void web_set_search_detail(const char *group, const char *detail);
++void web_add_search_property(const char *name, const char *value, const char *text);
++void web_show_search_rows(int section, int entry);
 +int web_search_target(int index, int *entry);
 +void web_end_search(void);
 +void web_set_menu_card(const struct menu *menu);
@@ -2006,7 +2007,7 @@ index 956ef26..e7e9d6c 100644
  /**
   * Holds a generic command.  If hook is not NULL, that function
   * will be called.  Otherwise, if cmd is not CMD_NULL, that command
-@@ -67,6 +240,10 @@ struct command_list
+@@ -67,6 +241,10 @@ struct command_list
  	int keymap;
  };
  
@@ -2017,7 +2018,7 @@ index 956ef26..e7e9d6c 100644
  #define SCAN_INSTANT ((uint32_t) -1)
  #define SCAN_OFF 0
  
-@@ -92,6 +269,7 @@ ui_event inkey_m(void);
+@@ -92,6 +270,7 @@ ui_event inkey_m(void);
  void display_message(game_event_type unused, game_event_data *data, void *user);
  void bell_message(game_event_type unused, game_event_data *data, void *user);
  void message_flush(game_event_type unused, game_event_data *data, void *user);
@@ -2025,7 +2026,7 @@ index 956ef26..e7e9d6c 100644
  void clear_from(int row);
  bool askfor_aux_keypress(char *buf, size_t buflen, size_t *curs, size_t *len,
  						 struct keypress keypress, bool firsttime);
-@@ -102,6 +280,7 @@ bool askfor_aux_ext(char *buf, size_t len,
+@@ -102,6 +281,7 @@ bool askfor_aux_ext(char *buf, size_t len,
  	bool (*keypress_h)(char *, size_t, size_t *, size_t *, struct keypress, bool),
  	int (*mouse_h)(char *, size_t, size_t *, size_t *, struct mouseclick, bool));
  bool get_character_name(char *buf, size_t buflen);
@@ -5036,7 +5037,7 @@ diff --git a/src/ui-knowledge.c b/src/ui-knowledge.c
 index 554533d..4e6c007 100644
 --- a/src/ui-knowledge.c
 +++ b/src/ui-knowledge.c
-@@ -721,6 +721,50 @@ static const char *recall_prompt(int oid)
+@@ -721,6 +721,48 @@ static const char *recall_prompt(int oid)
  	return ", 'r' to recall";
  }
  
@@ -5077,8 +5078,6 @@ index 554533d..4e6c007 100644
 +		web_knowledge_name(name, sizeof(name), members, entries[i]);
 +		const char *detail = web_knowledge_detail(members, entries[i]);
 +		web_add_menu_row(indices ? indices[i] : i, name, detail, NULL, 0, true);
-+		if (members->xtra_act && web_item_knowledge(members))
-+			web_set_search_detail(entries[i], detail);
 +		web_knowledge_row_info(members, entries[i]);
 +	}
 +}
@@ -5087,7 +5086,7 @@ index 554533d..4e6c007 100644
  #define swap(a, b) (swapspace = (void*)(a)), ((a) = (b)), ((b) = swapspace)
  
  /* Flag value for missing array entry */
-@@ -787,6 +831,34 @@ static void display_knowledge(const char *title, int *obj_list, int o_count,
+@@ -787,6 +829,29 @@ static void display_knowledge(const char *title, int *obj_list, int o_count,
  	int prev_g = -1;
  	ui_event ke;
  
@@ -5105,14 +5104,9 @@ index 554533d..4e6c007 100644
 +				char label[256];
 +				web_knowledge_name(label, sizeof(label), &o_funcs, id);
 +				web_add_search_entry(entry, label, g_funcs.name(group), NULL);
-+				if (web_item_knowledge(&o_funcs))
-+					web_set_search_detail(entry, web_knowledge_detail(&o_funcs, id));
-+				if (web_item_knowledge(&o_funcs) || web_terrain_knowledge(&o_funcs))
-+					web_knowledge_row_info(&o_funcs, id);
++				web_knowledge_row_info(&o_funcs, id);
 +			} else if (entry == web_search_entry) {
 +				o_funcs.lore(id);
-+				if (web_item_knowledge(&o_funcs))
-+					web_set_search_detail(entry, web_knowledge_detail(&o_funcs, id));
 +				break;
 +			}
 +		}
@@ -5122,7 +5116,7 @@ index 554533d..4e6c007 100644
  	/* Get size */
  	Term_get_size(&wid, &hgt);
  	browser_rows = hgt - 8;
-@@ -794,9 +866,6 @@ static void display_knowledge(const char *title, int *obj_list, int o_count,
+@@ -794,9 +859,6 @@ static void display_knowledge(const char *title, int *obj_list, int o_count,
  	/* Determine if using tiles or not */
  	if (tiles) tiles = (current_graphics_mode->grafID != 0);
  
@@ -5132,7 +5126,7 @@ index 554533d..4e6c007 100644
  	/* Sort everything into group order */
  	g_list = mem_zalloc((max_group + 1) * sizeof(int));
  	g_offset = mem_zalloc((max_group + 1) * sizeof(int));
-@@ -814,2 +883,16 @@ static void display_knowledge(const char *title, int *obj_list, int o_count,
+@@ -814,2 +876,16 @@ static void display_knowledge(const char *title, int *obj_list, int o_count,
 
 +#ifdef __EMSCRIPTEN__
 +	struct web_knowledge_group *groups = mem_zalloc(grp_cnt * sizeof(*groups));
@@ -5149,7 +5143,7 @@ index 554533d..4e6c007 100644
 +	g_funcs.summary = NULL;
 +#endif
 
-@@ -907,3 +990,13 @@ static void display_knowledge(const char *title, int *obj_list, int o_count,
+@@ -907,3 +983,13 @@ static void display_knowledge(const char *title, int *obj_list, int o_count,
 
 -		oid = obj_list[g_offset[g_cur]+o_cur];
 +		const int *entries = obj_list + g_offset[g_cur];
@@ -5164,7 +5158,7 @@ index 554533d..4e6c007 100644
 +#endif
 +		oid = shown ? entries[o_cur] : -1;
 
-@@ -970,7 +1063,72 @@ static void display_knowledge(const char *title, int *obj_list, int o_count,
+@@ -970,7 +1056,72 @@ static void display_knowledge(const char *title, int *obj_list, int o_count,
  			delay = 0;
  		}
  
@@ -5237,7 +5231,7 @@ index 554533d..4e6c007 100644
  		if (!tile_picker && !glyph_picker) {
  			ui_event ke0 = EVENT_EMPTY;
  
-@@ -983,6 +1141,7 @@ static void display_knowledge(const char *title, int *obj_list, int o_count,
+@@ -983,6 +1134,7 @@ static void display_knowledge(const char *title, int *obj_list, int o_count,
  				ke = ke0;
  		}
  
@@ -5245,7 +5239,7 @@ index 554533d..4e6c007 100644
  		/* XXX Do visual mode command if needed */
  		if (o_funcs.xattr && o_funcs.xchar) {
  			if (tiles) {
-@@ -1003,6 +1162,7 @@ static void display_knowledge(const char *title, int *obj_list, int o_count,
+@@ -1003,6 +1155,7 @@ static void display_knowledge(const char *title, int *obj_list, int o_count,
  					continue;
  			}
  		}
@@ -5253,7 +5247,7 @@ index 554533d..4e6c007 100644
  
  		switch (ke.type)
  		{
-@@ -1069,8 +1229,21 @@ static void display_knowledge(const char *title, int *obj_list, int o_count,
+@@ -1069,8 +1222,21 @@ static void display_knowledge(const char *title, int *obj_list, int o_count,
  	}
  
  	/* Prompt */
@@ -5276,7 +5270,7 @@ index 554533d..4e6c007 100644
 +#endif
  	mem_free(g_names);
  	mem_free(g_offset);
-@@ -1100,2 +1273,16 @@ static struct ui_monster_category *monster_group = NULL;
+@@ -1100,2 +1266,16 @@ static struct ui_monster_category *monster_group = NULL;
 
 +static void monster_symbol(const struct monster_race *race, uint8_t *attr, wchar_t *symbol)
 +{
@@ -5293,7 +5287,7 @@ index 554533d..4e6c007 100644
 +}
 +
  /**
-@@ -1112,18 +1299,6 @@ static void display_monster(int col, int row, bool cursor, int oid)
+@@ -1112,18 +1292,6 @@ static void display_monster(int col, int row, bool cursor, int oid)
 
 -	/* Choose colors */
 -	uint8_t attr = curs_attrs[CURS_KNOWN][(int)cursor];
@@ -5316,7 +5310,7 @@ index 554533d..4e6c007 100644
 +	wchar_t c;
 +	monster_symbol(race, &a, &c);
 
-@@ -1227,35 +1402,84 @@ static void mon_lore(int oid)
+@@ -1227,35 +1395,84 @@ static void mon_lore(int oid)
 
 -	tb = textblock_new();
 -	lore_description(tb, race, lore, false);
@@ -5433,7 +5427,7 @@ index 554533d..4e6c007 100644
 +#endif
 +
  static int count_known_monsters(void)
-@@ -1427,3 +1651,21 @@ static int *obj_group_order = NULL;
+@@ -1427,3 +1644,21 @@ static int *obj_group_order = NULL;
  static int *obj_group_order = NULL;
 
 +struct knowledge_rng {
@@ -5455,7 +5449,7 @@ index 554533d..4e6c007 100644
 +}
 +
  static void get_artifact_display_name(char *o_name, size_t namelen, int a_idx)
-@@ -1433,11 +1675,13 @@ static void get_artifact_display_name(char *o_name, size_t namelen, int a_idx)
+@@ -1433,11 +1668,13 @@ static void get_artifact_display_name(char *o_name, size_t namelen, int a_idx)
 
 -	make_fake_artifact(obj, &a_info[a_idx]);
 -	object_wipe(known_obj);
@@ -5478,7 +5472,7 @@ index 554533d..4e6c007 100644
 +	object_wipe(obj);
 +}
 
-@@ -1551,6 +1795,8 @@ static void desc_art_fake(int a_idx)
+@@ -1551,6 +1788,8 @@ static void desc_art_fake(int a_idx)
 
 -		make_fake_artifact(obj, &a_info[a_idx]);
 -		obj->known = known_obj;
@@ -5491,7 +5485,7 @@ index 554533d..4e6c007 100644
 +		known_obj->artifact = obj->artifact;
 +		known_obj->kind = obj->kind;
 
-@@ -1566,9 +1812,9 @@ static void desc_art_fake(int a_idx)
+@@ -1566,9 +1805,9 @@ static void desc_art_fake(int a_idx)
 
 -	tb = object_info(obj, OINFO_NONE);
 -	object_desc(header, sizeof(header), obj,
@@ -5508,7 +5502,7 @@ index 554533d..4e6c007 100644
 +		object_wipe(obj);
 +	}
 
-@@ -1721,4 +1967,6 @@ static void desc_ego_fake(int oid)
+@@ -1721,4 +1960,6 @@ static void desc_ego_fake(int oid)
 
 -	/* List ego flags */
 -	tb = object_info_ego(ego);
@@ -5517,7 +5511,7 @@ index 554533d..4e6c007 100644
 +	tb = object_info_ego(ego);
 +	end_fake_object(saved);
 
-@@ -1877,4 +2125,6 @@ static void desc_obj_fake(int k_idx)
+@@ -1877,4 +2118,6 @@ static void desc_obj_fake(int k_idx)
 
 -	/* Create the artifact */
 -	object_prep(obj, kind, 0, EXTREMIFY);
@@ -5526,7 +5520,7 @@ index 554533d..4e6c007 100644
 +	object_prep(obj, kind, 0, EXTREMIFY);
 +	end_fake_object(saved);
 
-@@ -1890,7 +2140,13 @@ static void desc_obj_fake(int k_idx)
+@@ -1890,7 +2133,13 @@ static void desc_obj_fake(int k_idx)
  	object_desc(header, sizeof(header), obj,
 -		ODESC_PREFIX | ODESC_CAPITAL, player);
 +		ODESC_PREFIX | ODESC_CAPITAL | ODESC_NO_SEEN, player);
@@ -5541,7 +5535,7 @@ index 554533d..4e6c007 100644
  	object_delete(NULL, NULL, &known_obj);
  	object_delete(NULL, NULL, &obj);
  	textblock_free(tb);
-@@ -1993,6 +2249,18 @@ static const char *o_xtra_prompt(int oid)
+@@ -1993,6 +2242,18 @@ static const char *o_xtra_prompt(int oid)
  		return kind->note_unaware ? with_insc : no_insc;
  }
  
@@ -5560,7 +5554,7 @@ index 554533d..4e6c007 100644
  /**
   * Special key actions for object inscription.
   */
-@@ -2028,15 +2296,8 @@ static void o_xtra_act(struct keypress ch, int oid)
+@@ -2028,15 +2289,8 @@ static void o_xtra_act(struct keypress ch, int oid)
  		/* Avoid the prompt getting in the way */
  		screen_save();
  
@@ -5578,7 +5572,7 @@ index 554533d..4e6c007 100644
  			/* Remove old inscription if existent */
  			if (k->note_aware || k->note_unaware)
  				remove_autoinscription(oid);
-@@ -2142,11 +2403,16 @@ static void rune_lore(int oid)
+@@ -2142,11 +2396,16 @@ static void rune_lore(int oid)
  	char *title = string_make(rune_name(oid));
  
  	my_strcap(title);
@@ -5595,7 +5589,7 @@ index 554533d..4e6c007 100644
  	textblock_free(tb);
  
  	string_free(title);
-@@ -2179,16 +2445,8 @@ static void rune_xtra_act(struct keypress ch, int oid)
+@@ -2179,16 +2438,8 @@ static void rune_xtra_act(struct keypress ch, int oid)
  		/* Avoid the prompt getting in the way */
  		screen_save();
  
@@ -5614,7 +5608,7 @@ index 554533d..4e6c007 100644
  			/* Remove old inscription if existent */
  			if (rune_note(oid))
  				rune_set_note(oid, NULL);
-@@ -2325,6 +2583,9 @@ static wchar_t *f_xchar(int oid)
+@@ -2325,6 +2576,9 @@ static wchar_t *f_xchar(int oid)
  }
  static void feat_lore(int oid)
  {
@@ -5624,7 +5618,7 @@ index 554533d..4e6c007 100644
  	struct feature *feat = &f_info[oid];
  
  	if (feat->desc) {
-@@ -2340,6 +2601,7 @@ static void feat_lore(int oid)
+@@ -2340,6 +2594,7 @@ static void feat_lore(int oid)
  		textui_textblock_show(tb, SCREEN_REGION, NULL);
  		textblock_free(tb);
  	}
@@ -5632,7 +5626,7 @@ index 554533d..4e6c007 100644
  }
  static const char *feat_prompt(int oid)
  {
-@@ -2510,6 +2772,9 @@ static wchar_t *t_xchar(int oid)
+@@ -2510,6 +2765,9 @@ static wchar_t *t_xchar(int oid)
  }
  static void trap_lore(int oid)
  {
@@ -5642,7 +5636,7 @@ index 554533d..4e6c007 100644
  	struct trap_kind *trap = &trap_info[oid];
  
  	if (trap->text) {
-@@ -2525,6 +2790,7 @@ static void trap_lore(int oid)
+@@ -2525,6 +2783,7 @@ static void trap_lore(int oid)
  		textui_textblock_show(tb, SCREEN_REGION, NULL);
  		textblock_free(tb);
  	}
@@ -5650,7 +5644,7 @@ index 554533d..4e6c007 100644
  }
  
  static const char *trap_prompt(int oid)
-@@ -2587,6 +2853,146 @@ static void do_cmd_knowledge_traps(const char *name, int row)
+@@ -2587,6 +2846,150 @@ static void do_cmd_knowledge_traps(const char *name, int row)
  }
  
  
@@ -5718,6 +5712,7 @@ index 554533d..4e6c007 100644
 +
 +static void web_knowledge_row_info(const member_funcs *members, int oid)
 +{
++	const char *group = NULL;
 +	if (members->display_member == display_monster) {
 +		uint8_t attr;
 +		wchar_t symbol;
@@ -5727,9 +5722,12 @@ index 554533d..4e6c007 100644
 +	if (members->display_member == display_object) {
 +		const struct object_kind *kind = &k_info[oid];
 +		web_set_row_symbol(object_kind_attr(kind), object_kind_char(kind));
-+		if (web_search_entry != WEB_SEARCH_COLLECT)
-+			web_set_row_group(kind->aware || !kind->flavor ? "Known" : "Unknown", false);
++		group = kind->aware || !kind->flavor ? "Known" : "Unknown";
 +	}
++	if (web_search_entry == WEB_SEARCH_COLLECT)
++		web_set_search_detail(group, web_knowledge_detail(members, oid));
++	else if (group)
++		web_set_row_group(group, false);
 +	if (web_terrain_knowledge(members))
 +		web_set_lighting(oid, members->display_member == display_trap, false);
 +}
@@ -5797,7 +5795,7 @@ index 554533d..4e6c007 100644
  /**
   * ------------------------------------------------------------------------
   * SHAPECHANGE
-@@ -2609,7 +3015,6 @@ static int count_interesting_shapes(void)
+@@ -2609,7 +3012,6 @@ static int count_interesting_shapes(void)
  	return count;
  }
  
@@ -5805,7 +5803,7 @@ index 554533d..4e6c007 100644
  /**
   * Is a comparison function for an array of struct player_shape* which is
   * compatible with sort() and puts the elements in ascending alphabetical
-@@ -3062,14 +3467,18 @@ static void shape_lore(const struct player_shape *s)
+@@ -3062,14 +3464,18 @@ static void shape_lore(const struct player_shape *s)
  
  static void do_cmd_knowledge_shapechange(const char *name, int row)
  {
@@ -5824,7 +5822,7 @@ index 554533d..4e6c007 100644
  	struct player_shape *s;
  	int i;
  
-@@ -3077,6 +3486,17 @@ static void do_cmd_knowledge_shapechange(const char *name, int row)
+@@ -3077,6 +3483,17 @@ static void do_cmd_knowledge_shapechange(const char *name, int row)
  		return;
  	}
  
@@ -5842,7 +5840,7 @@ index 554533d..4e6c007 100644
  	m = menu_new(MN_SKIN_SCROLL, menu_find_iter(MN_ITER_STRINGS));
  
  	/* Set up an easily indexable list of the interesting shapes. */
-@@ -3100,6 +3520,14 @@ static void do_cmd_knowledge_shapechange(const char *name, int row)
+@@ -3100,6 +3517,14 @@ static void do_cmd_knowledge_shapechange(const char *name, int row)
  	}
  
  	menu_setpriv(m, count, narray);
@@ -5857,7 +5855,7 @@ index 554533d..4e6c007 100644
  	menu_layout(m, &list_region);
  	m->flags |= MN_DBL_TAP;
  
-@@ -3184,6 +3612,7 @@ static void do_cmd_knowledge_shapechange(const char *name, int row)
+@@ -3184,6 +3609,7 @@ static void do_cmd_knowledge_shapechange(const char *name, int row)
  		}
  	}
  
@@ -5865,7 +5863,7 @@ index 554533d..4e6c007 100644
  	screen_load();
  
  	mem_free(narray);
-@@ -3429,11 +3858,85 @@ static void do_cmd_knowledge_equip_cmp(const char* name, int row)
+@@ -3429,11 +3855,95 @@ static void do_cmd_knowledge_equip_cmp(const char* name, int row)
  	equip_cmp_display();
  }
  
@@ -5900,7 +5898,7 @@ index 554533d..4e6c007 100644
 +
 +int web_search_entry = WEB_SEARCH_CLOSED;
 +
-+static void web_search_knowledge(struct menu *m)
++static void web_collect_knowledge(struct menu *m)
 +{
 +	web_begin_search();
 +	web_search_entry = WEB_SEARCH_COLLECT;
@@ -5910,28 +5908,38 @@ index 554533d..4e6c007 100644
 +		char label[160];
 +		web_knowledge_label(label, sizeof(label), i);
 +		web_search_section(i, label, action->action == do_cmd_knowledge_store, enabled);
-+		if (enabled) action->action(action->name, i);
++		if (!enabled) continue;
++		if (action->action == do_cmd_knowledge_scores) {
++			if (character_generated) predict_score(true);
++		} else {
++			action->action(action->name, i);
++		}
 +	}
 +	web_search_entry = WEB_SEARCH_CLOSED;
-+	int cursor = -1;
++}
++
++static void web_search_knowledge(struct menu *m)
++{
++	int section = -1, entry = WEB_SEARCH_CLOSED;
++	web_collect_knowledge(m);
 +	for (;;) {
-+		web_set_menu(m, cursor, NULL);
++		web_set_menu(m, -1, NULL);
 +		web_set_menu_title("Knowledge");
-+		web_show_search_rows();
++		web_show_search_rows(section, entry);
 +		enum web_input_mode previous = web_set_input_mode(WEB_INPUT_MENU);
 +		ui_event event = inkey_ex();
 +		web_set_input_mode(previous);
 +		if (event.type == EVT_ESCAPE || (event.type == EVT_KBRD && event.key.code == ESCAPE)) break;
 +		if (event.type != EVT_WEB_MENU_ROW) continue;
-+		int entry;
-+		int section = web_search_target(event.key.code, &entry);
++		section = web_search_target(event.key.code, &entry);
 +		if (section < 0 || section >= m->count) continue;
 +		const menu_action *action = &main_knowledge_menu.actions[section];
 +		if (action->flags & (MN_ACT_GRAYED | MN_ACT_HIDDEN)) continue;
-+		cursor = event.key.code;
 +		web_search_entry = entry;
 +		action->action(action->name, section);
 +		web_search_entry = WEB_SEARCH_CLOSED;
++		if (action->action == textui_browse_object_knowledge || action->action == do_cmd_knowledge_runes)
++			web_collect_knowledge(m);
 +	}
 +	web_end_search();
 +}
@@ -5951,7 +5959,7 @@ index 554533d..4e6c007 100644
  	while (1) {
  		if (! m->cmd_keys[i]) {
  			return false;
-@@ -3590,8 +4093,11 @@ static void reset_main_knowledge_menu(void)
+@@ -3590,8 +4100,11 @@ static void reset_main_knowledge_menu(void)
  		int kcount = 1 + ((scount > 9) ? 9 : scount);
  
  		main_knowledge_menu.storekeys = mem_alloc(kcount
@@ -5964,7 +5972,7 @@ index 554533d..4e6c007 100644
  		main_knowledge_menu.m.cmd_keys = main_knowledge_menu.storekeys;
  		main_knowledge_menu.m.keys_hook = handle_store_shortcuts;
  	}
-@@ -3690,6 +4196,14 @@ void textui_browse_knowledge(void)
+@@ -3690,6 +4203,14 @@ void textui_browse_knowledge(void)
  
  	screen_save();
  	menu_layout(&main_knowledge_menu.m, &knowledge_region);
@@ -5979,7 +5987,7 @@ index 554533d..4e6c007 100644
  
  	clear_from(0);
  	menu_select(&main_knowledge_menu.m, 0, false);
-@@ -3708,8 +4222,13 @@ void textui_browse_knowledge(void)
+@@ -3708,8 +4229,13 @@ void textui_browse_knowledge(void)
   */
  void do_cmd_message_one(void)
  {
@@ -5994,7 +6002,7 @@ index 554533d..4e6c007 100644
  }
  
  
-@@ -3730,6 +4249,9 @@ void do_cmd_message_one(void)
+@@ -3730,6 +4256,9 @@ void do_cmd_message_one(void)
   */
  void do_cmd_messages(void)
  {
@@ -6004,7 +6012,7 @@ index 554533d..4e6c007 100644
  	ui_event ke;
  
  	bool more = true;
-@@ -3900,6 +4422,7 @@ void do_cmd_messages(void)
+@@ -3900,6 +4429,7 @@ void do_cmd_messages(void)
  
  	/* Load screen */
  	screen_load();
@@ -6012,7 +6020,7 @@ index 554533d..4e6c007 100644
  }
  
  
-@@ -3915,6 +4438,13 @@ void do_cmd_inven(void)
+@@ -3915,6 +4445,13 @@ void do_cmd_inven(void)
  	struct object *obj = NULL;
  	int ret = 3;
  
@@ -6026,7 +6034,7 @@ index 554533d..4e6c007 100644
  	if (player->upkeep->inven[0] == NULL) {
  		msg("You have nothing in your inventory.");
  		return;
-@@ -3922,6 +4452,7 @@ void do_cmd_inven(void)
+@@ -3922,6 +4459,7 @@ void do_cmd_inven(void)
  
  	/* Start in "inventory" mode */
  	player->upkeep->command_wrk = (USE_INVEN);
@@ -6034,7 +6042,7 @@ index 554533d..4e6c007 100644
  
  	/* Loop this menu until an object context menu says differently */
  	while (ret == 3) {
-@@ -3929,8 +4460,7 @@ void do_cmd_inven(void)
+@@ -3929,8 +4467,7 @@ void do_cmd_inven(void)
  		screen_save();
  
  		/* Get an item to use a context command on (Display the inventory) */
@@ -6044,7 +6052,7 @@ index 554533d..4e6c007 100644
  				CMD_NULL, NULL, GET_ITEM_PARAMS)) {
  			/* Load screen */
  			screen_load();
-@@ -4123,6 +4653,10 @@ void do_cmd_locate(void)
+@@ -4123,6 +4660,10 @@ void do_cmd_locate(void)
  		}
  
  		/* Get a direction */
@@ -6055,7 +6063,7 @@ index 554533d..4e6c007 100644
  		while (!dir) {
  			struct keypress command = KEYPRESS_NULL;
  
-@@ -4135,6 +4669,10 @@ void do_cmd_locate(void)
+@@ -4135,6 +4676,10 @@ void do_cmd_locate(void)
  			/* Error */
  			if (!dir) bell();
  		}
@@ -6066,7 +6074,7 @@ index 554533d..4e6c007 100644
  
  		/* No direction */
  		if (!dir) break;
-@@ -4292,7 +4830,9 @@ void do_cmd_query_symbol(void)
+@@ -4292,7 +4837,9 @@ void do_cmd_query_symbol(void)
  	bool uniq = false;
  	bool norm = false;
  
@@ -6076,7 +6084,7 @@ index 554533d..4e6c007 100644
  
  	uint16_t *who;
  
-@@ -4316,8 +4856,10 @@ void do_cmd_query_symbol(void)
+@@ -4316,8 +4863,10 @@ void do_cmd_query_symbol(void)
  		lookup_symbol(sym.key.code, buf, sizeof(buf));
  	}
  
@@ -6087,7 +6095,7 @@ index 554533d..4e6c007 100644
  
  	/* Allocate the "who" array */
  	who = mem_zalloc(z_info->r_max * sizeof(uint16_t));
-@@ -4345,12 +4887,24 @@ void do_cmd_query_symbol(void)
+@@ -4345,12 +4894,24 @@ void do_cmd_query_symbol(void)
  
  	/* No monsters to recall */
  	if (!num) {
@@ -6112,7 +6120,7 @@ index 554533d..4e6c007 100644
  	put_str("Recall details? (y/k/n): ", 0, 40);
  
  	/* Query */
-@@ -4358,6 +4912,7 @@ void do_cmd_query_symbol(void)
+@@ -4358,6 +4919,7 @@ void do_cmd_query_symbol(void)
  
  	/* Restore */
  	prt(buf, 0, 0);
@@ -6120,7 +6128,7 @@ index 554533d..4e6c007 100644
  
  	/* Interpret the response */
  	if (query.code == 'k') {
-@@ -4368,10 +4923,32 @@ void do_cmd_query_symbol(void)
+@@ -4368,10 +4930,32 @@ void do_cmd_query_symbol(void)
  		sort(who, num, sizeof(*who), cmp_level);
  	} else {
  		/* Any unsupported response is "nope, no history please" */
@@ -6153,7 +6161,7 @@ index 554533d..4e6c007 100644
  	/* Start at the end, as the array is sorted lowest to highest */
  	idx = num - 1;
  
-@@ -4436,6 +5013,7 @@ void do_cmd_query_symbol(void)
+@@ -4436,6 +5020,7 @@ void do_cmd_query_symbol(void)
  
  	/* Re-display the identity */
  	prt(buf, 0, 0);
@@ -8143,7 +8151,7 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
  	enum equippable_quality qual;
  	int slot;
  	int nmlen;
-@@ -302,8 +311,572 @@ static struct indirect_sort_data sort_dat;
+@@ -302,8 +311,596 @@ static struct indirect_sort_data sort_dat;
  
  
  
@@ -8157,6 +8165,7 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +struct web_comparison_property {
 +	int column, category;
 +	bool known, sustain;
++	char name[320];
 +	char label[352];
 +};
 +
@@ -8179,25 +8188,25 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +	for (int i = 0; i < (int)N_ELEMENTS(the_summary->propcats); i++) {
 +		const struct prop_category *cat = &the_summary->propcats[i];
 +		for (int j = 0; j < cat->n; j++) {
-+			char label[320];
 +			wchar_t wide[80];
 +			get_ui_entry_label(cat->entries[j], N_ELEMENTS(wide), false, wide);
 +			size_t end = wcslen(wide);
 +			while (end && wide[end - 1] == L' ') wide[--end] = 0;
-+			if (wcstombs(label, wide, sizeof(label)) == (size_t)-1) continue;
-+			struct web_comparison_property *prop = &properties[count++];
++			struct web_comparison_property *prop = &properties[count];
++			if (wcstombs(prop->name, wide, sizeof(prop->name)) == (size_t)-1) continue;
++			++count;
 +			prop->column = cat->off + j;
 +			prop->category = i;
 +			prop->known = i == 4 ? player->obj_k->modifiers[j] != 0 :
 +				is_ui_entry_for_known_rune(cat->entries[j], player);
 +			prop->sustain = false;
-+			strnfmt(prop->label, sizeof(prop->label), "%s%s", label, i == 0 ? " resistance" : "");
++			strnfmt(prop->label, sizeof(prop->label), "%s%s", prop->name, i == 0 ? " resistance" : "");
 +			if (i == 4) {
 +				struct web_comparison_property *sustain = &properties[count++];
 +				*sustain = *prop;
 +				sustain->sustain = true;
 +				sustain->known = of_has(player->obj_k->flags, sustain_flag(j));
-+				strnfmt(sustain->label, sizeof(sustain->label), "Sustain %s", label);
++				strnfmt(sustain->label, sizeof(sustain->label), "Sustain %s", prop->name);
 +			}
 +		}
 +	}
@@ -8499,13 +8508,18 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +	}
 +}
 +
++static bool web_grants_resistance(int value)
++{
++	return value > 0 && value != UI_ENTRY_RESIST0_RES_VUL;
++}
++
 +static bool web_equipment_match(const struct equippable *item, int slot,
 +		const struct web_comparison_property *prop)
 +{
 +	if (prop) {
 +		int v = web_item_property(item, prop);
 +		if (!web_known_value(v) || !v) return false;
-+		return prop->category != 0 || (v > 0 && v != UI_ENTRY_RESIST0_RES_VUL);
++		return prop->category != 0 || web_grants_resistance(v);
 +	}
 +	return item->src != EQUIP_SOURCE_WORN && item->slot >= 0 && item->slot < player->body.count &&
 +		player->body.slots[item->slot].type == player->body.slots[slot].type;
@@ -8549,6 +8563,7 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +static void web_item_effects(const struct web_comparison_menu *view, const struct equippable *item)
 +{
 +	bool unknown = false;
++	bool collecting = web_search_entry == WEB_SEARCH_COLLECT;
 +	for (int i = 0; i < view->nproperties; ++i) {
 +		const struct web_comparison_property *prop = &view->properties[i];
 +		if (prop == view->property) continue;
@@ -8556,15 +8571,26 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +		if (!web_known_value(v)) {
 +			unknown = true;
 +		} else if (v) {
-+			if (prop->category >= 3 && !prop->sustain)
-+				web_add_equipment_effect(format("%+d %s", v, prop->label));
-+			else if (prop->category == 0 && v != 1)
-+				web_add_equipment_effect(format("%s (%s)", prop->label, web_property_value(v, true, true)));
-+			else
-+				web_add_equipment_effect(prop->label);
++			const char *text = prop->label;
++			char value[80] = "";
++			if (prop->sustain) {
++				my_strcpy(value, "Sustain", sizeof(value));
++			} else if (prop->category >= 3) {
++				web_comparison_value(value, sizeof(value), v, prop->category);
++				text = format("%s %s", value, prop->label);
++			} else if (prop->category == 0) {
++				const char *status = web_property_value(v, true, true);
++				if (v != 1 || collecting) text = format("%s (%s)", prop->label, status);
++				if (web_grants_resistance(v))
++					strnfmt(value, sizeof(value), "resistance %s", status);
++				else
++					my_strcpy(value, v == UI_ENTRY_RESIST0_RES_VUL ? "vulnerability" : status, sizeof(value));
++			}
++			if (collecting) web_add_search_property(prop->name, value, text);
++			else web_add_equipment_effect(text);
 +		}
 +	}
-+	if (unknown) web_add_equipment_effect("Some properties are unknown.");
++	if (unknown && !collecting) web_add_equipment_effect("Some properties are unknown.");
 +}
 +
 +static void web_player_property(char *text, size_t len, const struct web_comparison_property *prop)
@@ -8667,6 +8693,12 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +	int count = the_summary->nitems;
 +	if (web_search_entry >= count) return;
 +	bool collecting = web_search_entry == WEB_SEARCH_COLLECT;
++	struct web_comparison_property *properties = mem_alloc(
++		(the_summary->nprop + the_summary->propcats[4].n) * sizeof(*properties));
++	struct web_comparison_menu view = {
++		.properties = properties,
++		.nproperties = web_comparison_properties(properties)
++	};
 +	char **names = collecting ? NULL : mem_alloc(count * sizeof(*names));
 +	for (int i = 0; i < count; i++) {
 +		const struct equippable *item = &the_summary->items[i];
@@ -8676,17 +8708,17 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +		if (collecting) {
 +			web_add_search_entry(i, name, item->store_name ? item->store_name :
 +				web_item_sources[item->src], NULL);
++			if (item->store_name) web_set_search_detail(NULL, web_item_sources[item->src]);
++			if (item->src == EQUIP_SOURCE_WORN) web_set_search_detail(NULL, web_item_location(item));
 +			web_set_row_symbol(item->at, item->ch);
++			web_item_effects(&view, item);
 +		} else names[i] = string_make(name);
 +	}
-+	if (collecting) return;
-+	struct web_comparison_property *properties = mem_alloc(
-+		(the_summary->nprop + the_summary->propcats[4].n) * sizeof(*properties));
-+	struct web_comparison_menu view = {
-+		.properties = properties,
-+		.nproperties = web_comparison_properties(properties),
-+		.indices = mem_alloc(count * sizeof(*view.indices))
-+	};
++	if (collecting) {
++		mem_free(properties);
++		return;
++	}
++	view.indices = mem_alloc(count * sizeof(*view.indices));
 +	struct menu *m = &view.menu;
 +	menu_init(m, MN_SKIN_SCROLL, menu_find_iter(MN_ITER_STRINGS));
 +	menu_setpriv(m, count, names);
@@ -8708,15 +8740,15 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
  void equip_cmp_display(void)
  {
 +#ifdef __EMSCRIPTEN__
-+	screen_save();
++	if (web_search_entry != WEB_SEARCH_COLLECT) screen_save();
 +	web_equip_comparison();
-+	screen_load();
++	if (web_search_entry != WEB_SEARCH_COLLECT) screen_load();
 +	return;
 +#endif
  	const struct menu_display_state states[] = {
  		/* EQUIP_CMP_MENU_DONE */
  		{ "", 0, false, false },
-@@ -1628,8 +2201,11 @@ static char *set_short_name(const struct object *obj, size_t length,
+@@ -1628,8 +2225,11 @@ static char *set_short_name(const struct object *obj, size_t length,
  		nmsrc = obj->known->ego->name;
  		tail = true;
  	} else {
@@ -8730,7 +8762,7 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
  		nmsrc = buf;
  		tail = false;
  	}
-@@ -2037,6 +2613,9 @@ struct add_obj_to_summary_closure {
+@@ -2037,6 +2637,9 @@ struct add_obj_to_summary_closure {
  	const struct player *p;
  	struct equippable_summary *summary;
  	enum equippable_source src;
@@ -8740,7 +8772,7 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
  };
  
  
-@@ -2090,6 +2669,9 @@ static void add_obj_to_summary(const struct object *obj, void *closure)
+@@ -2090,6 +2693,9 @@ static void add_obj_to_summary(const struct object *obj, void *closure)
  
  	e->obj = obj;
  	e->src = c->src;
@@ -8750,7 +8782,7 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
  
  	switch (ignore_level_of(obj)) {
  	case IGNORE_GOOD:
-@@ -2606,3 +3188,6 @@ static int initialize_summary(struct player *p,
+@@ -2606,3 +3212,6 @@ static int initialize_summary(struct player *p,
 -		apply_visitor_to_pile(stores[i].stock, &visitor);
 -	}
 +		apply_visitor_to_pile(stores[i].stock, &visitor);
@@ -8759,7 +8791,7 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +	if (!count) count = 1;
 +#endif
 
-@@ -2645,6 +3230,9 @@ static int initialize_summary(struct player *p,
+@@ -2645,6 +3254,9 @@ static int initialize_summary(struct player *p,
  		if (stores[i].feat == FEAT_HOME) {
  			continue;
  		}

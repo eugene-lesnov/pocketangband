@@ -3239,8 +3239,9 @@ function handleWorkerMessage({ data }) {
                 positionEquipment(menu);
             } else if (menu?.search) {
                 const selected = pageList.rows.querySelector('[aria-current="true"]');
-                (menu.cursor < 0 ? knowledgeSearch : selected)?.focus({ preventScroll: true });
+                (selected ?? knowledgeSearch).focus({ preventScroll: true });
                 pageList.scrollArea.scrollTop = knowledgeScroll;
+                if (selected) scrollMenuRowIntoView(selected, pageList.scrollArea);
             } else if (closingKnowledgeSearch) {
                 knowledgeSearchToggle.focus({ preventScroll: true });
             } else if (changed && menu?.card?.lighting) {
@@ -4464,8 +4465,39 @@ function focusSelectedSave() {
     (selected ?? activeList.rows).focus({ preventScroll: true });
 }
 
+function knowledgeTerm(word) {
+    if (/^(known|unknown|seen|unseen|alive|dead|shape|ignored|tried|kills)$/.test(word)) {
+        const status = new RegExp("\\b" + word + "\\b");
+        return text => status.test(text);
+    }
+    if (/^\d|\d$/.test(word)) {
+        const literal = word.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&");
+        const start = /^\d/.test(word) ? "(?:^|\\D)" : "";
+        const end = /\d$/.test(word) ? "(?!\\d)" : "";
+        const number = new RegExp(start + literal + end);
+        return text => number.test(text);
+    }
+    return text => text.includes(word);
+}
+
+function knowledgeProperties(properties, terms, numbers, path) {
+    const values = terms.filter(match => numbers.includes(match) || properties.some(property => match(property.value)));
+    const names = terms.filter(match => !values.includes(match) && properties.some(property => match(property.name)));
+    const required = terms.filter(match => !match(path) || (names.length && values.includes(match)));
+    if (!required.length) return [];
+
+    const matches = properties.filter(({ name, value }) =>
+        (!names.length || names.some(match => match(name))) &&
+        required.some(match => match(name) || match(value)));
+    if (!required.every(match => matches.some(({ name, value }) => match(name) || match(value)))) return;
+    return matches.map(property => property.text);
+}
+
 function knowledgeResults(rows, query) {
     const words = query.split(/\s+/);
+    const terms = words.map(knowledgeTerm);
+    const numbers = terms.filter((_, i) => /^[+-]?\d+$/.test(words[i]));
+    const kills = numbers.length && words.some(word => /^kills:?$/.test(word));
     const groups = new Map();
     const sections = [];
     let count = 0;
@@ -4476,16 +4508,21 @@ function knowledgeResults(rows, query) {
         const group = section.group ?? section.name;
         const name = row.name.toLowerCase();
         const detail = row.detail?.toLowerCase() ?? "";
-        const path = `${name} ${section.name.toLowerCase()} › ${detail}`;
+        if (kills && row.itemDetail && !numbers.every(match => match(row.itemDetail))) continue;
+        const path = [name, section.name, detail, row.itemDetail, row.price].join(" ").toLowerCase();
+        let properties;
+        if (row.properties && !name.includes(query)) {
+            properties = knowledgeProperties(row.properties, terms, numbers, path);
+            if (!properties) continue;
+        } else if (!terms.every(match => match(path))) continue;
         let rank;
         if (name === query) rank = 0;
         else if (detail === query) rank = 1;
         else if (name.startsWith(query)) rank = 2;
         else if (name.includes(query)) rank = 3;
-        else if (words.every(word => path.includes(word))) rank = 4;
-        else continue;
+        else rank = 4;
         if (!groups.has(group)) groups.set(group, [[], [], [], [], []]);
-        groups.get(group)[rank].push(row);
+        groups.get(group)[rank].push({ row, properties });
         count++;
     }
 
@@ -4496,13 +4533,14 @@ function knowledgeResults(rows, query) {
         for (const matches of ranked) {
             const shown = Math.min(remaining, matches.length);
             for (let i = 0; i < shown; i++) {
-                const row = matches[i];
+                const { row, properties } = matches[i];
                 const section = sections[row.section];
                 const detail = section.group && !row.sectionOnly ? section.name : row.detail;
-                visible.push({ ...row, group, detail: row.itemDetail ? `${detail} · ${row.itemDetail}` : detail });
+                const context = [detail, row.itemDetail, properties?.join(" · ")].filter(Boolean).join(" · ");
+                visible.push({ ...row, group, detail: context });
             }
             if (shown < matches.length) {
-                visible.push({ group, moreFrom: limit, nextIndex: matches[shown].index });
+                visible.push({ group, moreFrom: limit, nextIndex: matches[shown].row.index });
                 break;
             }
             remaining -= shown;
@@ -4849,6 +4887,7 @@ function renderMenu(state, description = state?.listChoice || state?.equipment ?
     const query = state.search ? knowledgeSearch.value.trim().toLowerCase() : "";
     const results = query ? knowledgeResults(state.rows, query) : undefined;
     const rows = results?.visible ?? (state.search ? state.rows.filter(row => row.sectionOnly) : state.rows);
+    if (state.search && !rows.some(row => row.index === menuCursor && row.enabled)) menuCursor = -1;
     const raceSummary = !state.choice && state.birth?.className && state.birth.race;
     if (state.store) {
         renderStoreSummary(menuSummary, state);
@@ -5355,6 +5394,7 @@ knowledgeSearch.addEventListener("input", () => {
     if (!menu?.search) return;
     knowledgeLimits.clear();
     knowledgeScroll = 0;
+    menu.cursor = -1;
     pageList.state = undefined;
     renderMenu(menu);
 });

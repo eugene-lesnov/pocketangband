@@ -1027,33 +1027,28 @@ EM_JS(void, web_add_search_entry, (int entry, const char *name, const char *grou
         name: UTF8ToString(name), detail: group ? UTF8ToString(group) : "", price: price ? UTF8ToString(price) : "" });
 });
 
-EM_JS(void, web_set_search_detail, (int entry, const char *detail), {
-    const search = Module['knowledgeSearch'];
-    if (!search) return;
-    const row = search.selected ? search.selected.get(entry) : search.rows.at(-1);
-    if (row) row.itemDetail = detail ? UTF8ToString(detail) : "";
+EM_JS(void, web_set_search_detail, (const char *group, const char *detail), {
+    const row = Module['knowledgeSearch'].rows.at(-1);
+    if (group || detail) row.itemDetail = [group, detail].filter(Boolean).map(ptr => UTF8ToString(ptr)).join(" · ");
 });
 
-EM_JS(void, web_show_search_rows, (void), {
+EM_JS(void, web_add_search_property, (const char *name, const char *value, const char *text), {
+    const row = Module['knowledgeSearch'].rows.at(-1);
+    if (!row.properties) row.properties = [];
+    row.properties.push({ name: UTF8ToString(name).toLowerCase(), value: UTF8ToString(value).toLowerCase(),
+        text: UTF8ToString(text) });
+});
+
+EM_JS(void, web_show_search_rows, (int section, int entry), {
     const menu = Module['inputMenu'];
     menu.search = true;
     menu.rows = Module['knowledgeSearch'].rows;
+    menu.cursor = menu.rows.findIndex(row => row.section === section && row.entry === entry && row.enabled);
 });
 
 EM_JS(int, web_search_target, (int index, int *entry), {
-    const search = Module['knowledgeSearch'];
-    const row = search.rows[index];
+    const row = Module['knowledgeSearch'].rows[index];
     if (!row?.enabled) return -1;
-    search.selected = new Map();
-    if (row.sectionOnly) {
-        for (let i = index + 1; i < search.rows.length; ++i) {
-            const item = search.rows[i];
-            if (item.section !== row.section || item.itemDetail === undefined) break;
-            search.selected.set(item.entry, item);
-        }
-    } else {
-        search.selected.set(row.entry, row);
-    }
     HEAP32[entry >>> 2] = row.entry;
     return row.section;
 });
