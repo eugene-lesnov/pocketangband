@@ -2090,9 +2090,12 @@ main:has(#option-digits:not([hidden])) #keyboard-toggle { display: none !importa
 #results-list small { display: block; color: var(--muted); white-space: pre-line; }
 #results-list .visible-list-symbol { display: inline-block; vertical-align: middle; margin-right: 0.375rem; }
 #results-list .term-tile { width: 1.25em; height: 1.25em; }
-#results-list .equipment-description { margin-top: 0.5rem; }
-#results-list .equipment-description:first-child { margin-top: 0; }
-.equipment-description summary { background: var(--button); border-radius: 0.375rem; }
+#results-list .character-detail { padding: 0; }
+#results-list .equipment-description summary {
+    padding-block: 0.5rem;
+    background: var(--button);
+    border-radius: 0.375rem;
+}
 .equipment-description .detail-text { white-space: pre-line; }
 #results-list [aria-current="true"] { border-color: var(--accent); background: var(--pressed); }
 .results-empty { color: var(--muted); }

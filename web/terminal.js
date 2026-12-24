@@ -1047,7 +1047,7 @@ function renderOutcome({ kind, name, race, className, level, depth, exp, gold, c
 
 function renderResultsList({ title, sections }) {
     const nodes = [];
-    const items = sections.flatMap(section => section.entries.filter(entry => entry.description));
+    const cards = [];
     for (const { title: section, entries } of sections) {
         if (!section && !entries.length && sections.length > 1) continue;
         if (section) {
@@ -1066,39 +1066,37 @@ function renderResultsList({ title, sections }) {
         }
         const list = document.createElement("ul");
         for (const { text, detail, highlighted, visual, description } of entries) {
-            if (description && !section && items.length === 1 && entries.length === 1) continue;
             const item = document.createElement("li");
-            item.textContent = text;
-            if (visual) item.prepend(menuSymbol(visual));
+            const label = description ? document.createElement("span") : item;
+            label.textContent = text;
+            if (visual) label.prepend(menuSymbol(visual));
             if (highlighted) item.setAttribute("aria-current", "true");
             if (detail) {
                 const caption = document.createElement("small");
                 caption.textContent = highlighted ? `This run\n${detail}` : detail;
-                item.append(caption);
+                label.append(caption);
+            }
+            if (description) {
+                item.className = "character-detail";
+                const card = document.createElement("details");
+                card.className = "equipment-description";
+                const summary = document.createElement("summary");
+                summary.append(label);
+                const body = document.createElement("div");
+                body.className = "detail-text";
+                renderDescription(body, description);
+                card.append(summary, body);
+                item.append(card);
+                cards.push(card);
             }
             list.append(item);
         }
-        if (list.childElementCount) nodes.push(list);
+        nodes.push(list);
     }
-    for (const { text, detail, description, visual } of items) {
-        const card = document.createElement("details");
-        card.className = "character-detail equipment-description";
-        const summary = document.createElement("summary");
-        const name = document.createElement("span");
-        const location = document.createElement("small");
-        location.textContent = detail;
-        name.append(menuSymbol(visual), text, location);
-        summary.append(name);
-        const body = document.createElement("div");
-        body.className = "detail-text";
-        renderDescription(body, description);
-        card.append(summary, body);
-        card.open = items.length === 1;
-        nodes.push(card);
-    }
+    if (cards.length === 1) cards[0].open = true;
     resultsList.replaceChildren(...nodes);
-    if (comparisonPosition && context.resultsList.action && items.length) {
-        resultsList.querySelectorAll("details").forEach((card, index) => {
+    if (comparisonPosition && context.resultsList.action && cards.length) {
+        cards.forEach((card, index) => {
             card.open = comparisonPosition.open[index];
         });
         resultsList.scrollTop = comparisonPosition.top;

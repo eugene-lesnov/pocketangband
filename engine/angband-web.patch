@@ -8422,7 +8422,7 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +	web_set_results_list("Equippable comparison");
 +	web_add_results_section(replacement ? "Currently equipped" : "First item");
 +	web_comparison_item(view, first);
-+	web_add_results_section(replacement ? "→ Replacement" : "→ Second item");
++	web_add_results_section(replacement ? "Compared with" : "→ Second item");
 +	web_comparison_item(view, second);
 +	web_selected_property(view, left, right);
 +	web_add_results_section("Known differences");
