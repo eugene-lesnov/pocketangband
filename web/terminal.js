@@ -4425,8 +4425,8 @@ function knowledgeResults(rows, query) {
             for (let i = 0; i < shown; i++) {
                 const row = matches[i];
                 const section = sections[row.section];
-                visible.push({ ...row, group,
-                    detail: section.group && !row.sectionOnly ? section.name : row.detail });
+                const detail = section.group && !row.sectionOnly ? section.name : row.detail;
+                visible.push({ ...row, group, detail: row.itemDetail ? `${detail} · ${row.itemDetail}` : detail });
             }
             if (shown < matches.length) {
                 visible.push({ group, moreFrom: limit, nextIndex: matches[shown].index });
@@ -4616,6 +4616,12 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
             button.setAttribute("aria-current", "true");
             if (state.birth && !state.choice) button.setAttribute("aria-describedby", "birth-description");
         }
+        if (row.entryCount !== undefined) {
+            const count = document.createElement("span");
+            count.className = "knowledge-count";
+            count.textContent = row.entryCount;
+            button.append(count);
+        }
         if (row.price) {
             const price = document.createElement("span");
             price.className = "price";
@@ -4624,7 +4630,7 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
             button.append(price);
         }
         button.setAttribute("aria-label",
-            [label, query && row.group !== label ? row.group : "", state.birth ? "" : row.detail, row.spellInfo,
+            [label, row.entryCount, query && row.group !== label ? row.group : "", state.birth ? "" : row.detail, row.spellInfo,
                 row.checked === undefined ? row.price : "",
                 row.unaffordable ? "You do not have enough gold for this item." : ""]
                 .filter(Boolean).join(", "));

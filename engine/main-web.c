@@ -187,7 +187,7 @@ bool web_edit_autoinscription(struct object_kind *kind, const char *rune, const 
             obj.effect = kind->effect;
             obj.time = kind->time;
         }
-        object_desc(title, sizeof(title), &obj, ODESC_BASE | ODESC_CAPITAL, player);
+        object_desc(title, sizeof(title), &obj, ODESC_BASE | ODESC_CAPITAL | ODESC_NO_SEEN, player);
     } else {
         my_strcpy(title, rune, sizeof(title));
         my_strcap(title);
@@ -992,6 +992,13 @@ EM_JS(void, web_add_search_entry, (int entry, const char *name, const char *grou
         name: UTF8ToString(name), detail: group ? UTF8ToString(group) : "", price: price ? UTF8ToString(price) : "" });
 });
 
+EM_JS(void, web_set_search_detail, (int entry, const char *detail), {
+    const search = Module['knowledgeSearch'];
+    if (!search) return;
+    const row = search.selected ? search.selected.get(entry) : search.rows.at(-1);
+    if (row) row.itemDetail = detail ? UTF8ToString(detail) : "";
+});
+
 EM_JS(void, web_show_search_rows, (void), {
     const menu = Module['inputMenu'];
     menu.search = true;
@@ -999,8 +1006,19 @@ EM_JS(void, web_show_search_rows, (void), {
 });
 
 EM_JS(int, web_search_target, (int index, int *entry), {
-    const row = Module['knowledgeSearch'].rows[index];
+    const search = Module['knowledgeSearch'];
+    const row = search.rows[index];
     if (!row?.enabled) return -1;
+    search.selected = new Map();
+    if (row.sectionOnly) {
+        for (let i = index + 1; i < search.rows.length; ++i) {
+            const item = search.rows[i];
+            if (item.section !== row.section || item.itemDetail === undefined) break;
+            search.selected.set(item.entry, item);
+        }
+    } else {
+        search.selected.set(row.entry, row);
+    }
     HEAP32[entry >>> 2] = row.entry;
     return row.section;
 });
@@ -1326,15 +1344,16 @@ EM_JS(void, web_set_row_group, (const char *name, bool collapsible), {
     row.collapsible = !!collapsible;
 });
 
-EM_JS(void, set_row_symbol, (int graphics, int attr, wchar_t symbol, const char *color), {
-    Module['inputMenu'].rows.at(-1).visual = { graphics, attr, symbol, color: UTF8ToString(color) };
+EM_JS(void, set_row_symbol, (int graphics, int attr, wchar_t symbol, const char *color, bool search), {
+    const menu = search ? Module['knowledgeSearch'] : Module['inputMenu'];
+    menu.rows.at(-1).visual = { graphics, attr, symbol, color: UTF8ToString(color) };
 });
 
 void web_set_row_symbol(int attr, wchar_t symbol)
 {
     char color[8];
     web_text_color(color, sizeof(color), attr % MAX_COLORS);
-    set_row_symbol(use_graphics, attr, symbol, color);
+    set_row_symbol(use_graphics, attr, symbol, color, web_search_entry == WEB_SEARCH_COLLECT);
 }
 
 EM_JS(void, set_menu_row_color, (const char *color, bool unaffordable), {
