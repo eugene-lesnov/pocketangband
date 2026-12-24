@@ -1388,6 +1388,25 @@ EM_JS(void, web_set_row_group, (const char *name, bool collapsible), {
     row.collapsible = !!collapsible;
 });
 
+EM_JS(void, web_set_equipment_overview, (const char *source, const char *group, const char *filter,
+        bool reverse, bool restore), {
+    Module['inputMenu'].equipment = { source: UTF8ToString(source), group: UTF8ToString(group),
+        filter: UTF8ToString(filter), reverse: !!reverse, restore: !!restore, columns: [], cells: [] };
+});
+
+EM_JS_DEPS(web_add_equipment_column, "$UTF32ToString");
+EM_JS(void, web_add_equipment_column, (int index, const wchar_t *label, const char *name, bool active), {
+    Module['inputMenu'].equipment.columns.push({ index, label: UTF32ToString(label).trim(),
+        name: UTF8ToString(name), active: !!active });
+});
+
+EM_JS(void, web_add_equipment_cell, (const char *symbol, const char *detail), {
+    const menu = Module['inputMenu'];
+    const owner = menu.rows.at(-1) ?? menu.equipment;
+    if (!owner.cells) owner.cells = [];
+    owner.cells.push({ symbol: UTF8ToString(symbol), detail: UTF8ToString(detail) });
+});
+
 void web_set_row_symbol(int attr, wchar_t symbol)
 {
     publish_menu_symbol(attr, symbol, web_search_entry == WEB_SEARCH_COLLECT ? "search" : "row", NULL);

@@ -2322,6 +2322,70 @@ main.inscribing #text-title { font-size: 1rem; }
 :is(h2, .menu-rows) .visible-list-symbol.term-tile { width: 1.25em; height: 1.25em; }
 .knowledge-count { color: var(--accent); font-variant-numeric: tabular-nums; }
 .knowledge-stats .menu-summary { color: var(--text); font-variant-numeric: tabular-nums; }
+.equipment-overview {
+    --item-width: clamp(9rem, 38vw, 14rem);
+    --property-width: max(42px, 2.5rem);
+}
+.equipment-overview .menu-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem;
+    padding: 0.375rem 0.25rem;
+}
+.equipment-overview .menu-summary button { color: var(--accent); overflow-wrap: anywhere; }
+.equipment-overview .menu-items { flex: 1; }
+.equipment-overview .menu-empty { position: sticky; left: 0; width: 100%; }
+.equipment-overview .menu-rows { display: block; width: max-content; min-width: 100%; padding: 0; }
+.equipment-overview table {
+    width: 100%;
+    border-spacing: 0;
+    font: 500 0.875rem var(--mono);
+    text-align: center;
+}
+.equipment-overview :is(th, td) {
+    min-width: var(--property-width);
+    padding: 0;
+    border-bottom: 1px solid var(--border);
+}
+.equipment-overview thead { position: sticky; top: 0; z-index: 2; background: var(--panel); }
+.equipment-overview thead tr:last-child { height: 2.25rem; color: var(--accent); }
+.equipment-overview th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    width: var(--item-width);
+    min-width: var(--item-width);
+    max-width: var(--item-width);
+    border-right: 1px solid var(--border);
+    background: var(--panel);
+    font: 600 0.8125rem system-ui, sans-serif;
+}
+.equipment-overview .menu-rows button {
+    display: block;
+    width: 100%;
+    padding: 0.25rem;
+    border-color: transparent;
+    background: transparent;
+    text-align: center;
+    font-size: 0.8125rem;
+}
+.equipment-overview .menu-rows button:is([aria-pressed="true"], [aria-current="true"]) {
+    border-color: var(--accent);
+    background: var(--pressed);
+}
+.equipment-overview .menu-rows button[data-input="menu-row"] {
+    text-align: start;
+    min-height: 3.25rem;
+}
+.equipment-overview .visible-list-symbol { display: inline-block; vertical-align: middle; margin-right: 0.25rem; }
+.equipment-overview small { margin-top: 0.125rem; font-size: 0.75rem; }
+.equipment-overview tbody td { cursor: pointer; }
+.equipment-overview tbody tr:has([aria-current]) td { background: var(--pressed); }
+.equipment-overview tbody tr:nth-child(even):not(:has([aria-current])) td { background: var(--button); }
+#equipment-actions { display: grid; grid-template-columns: 1fr 1.65fr 1fr; gap: 0.25rem; }
+#equipment-actions button { min-width: 0; overflow-wrap: anywhere; }
 .knowledge-stats .menu-rows button > span:last-child {
     display: flex;
     align-items: center;

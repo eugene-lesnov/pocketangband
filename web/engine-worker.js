@@ -162,7 +162,7 @@ self.addEventListener("message", ({ data }) => {
         if (data.type === "menu-preview" && !waiting.menu.birth && !waiting.menu.burden) return;
         if ((data.type === "menu-row" || data.type === "menu-preview") &&
             !rows.some((row) => row.index === data.code && row.enabled)) return;
-        if (data.type === "menu-section" &&
+        if (data.type === "menu-section" && !waiting.menu.equipment?.columns.some(column => column.index === data.code) &&
             !sections?.some((section) => section.id === data.code &&
                 (!section.active || waiting.menu.useItems !== undefined) && section.enabled !== false)) return;
         if (data.type === "store-action" &&

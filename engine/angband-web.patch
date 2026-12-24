@@ -1826,7 +1826,7 @@ diff --git a/src/ui-input.h b/src/ui-input.h
 index 956ef26..e7e9d6c 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
-@@ -24,6 +24,175 @@
+@@ -24,6 +24,179 @@
  #include "ui-event.h"
  #include "ui-term.h"
  
@@ -1979,6 +1979,10 @@ index 956ef26..e7e9d6c 100644
 +void web_end_search(void);
 +void web_set_menu_card(const struct menu *menu);
 +void web_set_menu_summary(const char *summary, int count);
++void web_set_equipment_overview(const char *source, const char *group, const char *filter,
++	bool reverse, bool restore);
++void web_add_equipment_column(int index, const wchar_t *label, const char *name, bool active);
++void web_add_equipment_cell(const char *symbol, const char *detail);
 +void web_set_row_count(int count);
 +void web_set_unique_filter(int current);
 +void web_set_row_group(const char *name, bool collapsible);
@@ -2002,7 +2006,7 @@ index 956ef26..e7e9d6c 100644
  /**
   * Holds a generic command.  If hook is not NULL, that function
   * will be called.  Otherwise, if cmd is not CMD_NULL, that command
-@@ -67,6 +236,10 @@ struct command_list
+@@ -67,6 +240,10 @@ struct command_list
  	int keymap;
  };
  
@@ -2013,7 +2017,7 @@ index 956ef26..e7e9d6c 100644
  #define SCAN_INSTANT ((uint32_t) -1)
  #define SCAN_OFF 0
  
-@@ -92,6 +265,7 @@ ui_event inkey_m(void);
+@@ -92,6 +269,7 @@ ui_event inkey_m(void);
  void display_message(game_event_type unused, game_event_data *data, void *user);
  void bell_message(game_event_type unused, game_event_data *data, void *user);
  void message_flush(game_event_type unused, game_event_data *data, void *user);
@@ -2021,7 +2025,7 @@ index 956ef26..e7e9d6c 100644
  void clear_from(int row);
  bool askfor_aux_keypress(char *buf, size_t buflen, size_t *curs, size_t *len,
  						 struct keypress keypress, bool firsttime);
-@@ -102,6 +276,7 @@ bool askfor_aux_ext(char *buf, size_t len,
+@@ -102,6 +280,7 @@ bool askfor_aux_ext(char *buf, size_t len,
  	bool (*keypress_h)(char *, size_t, size_t *, size_t *, struct keypress, bool),
  	int (*mouse_h)(char *, size_t, size_t *, size_t *, struct mouseclick, bool));
  bool get_character_name(char *buf, size_t buflen);
@@ -8116,18 +8120,20 @@ diff --git a/src/z-textblock.h b/src/z-textblock.h
 diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 --- a/src/ui-equip-cmp.c
 +++ b/src/ui-equip-cmp.c
-@@ -35,6 +35,10 @@
+@@ -35,6 +35,12 @@
  #include "ui-object.h"
  #include "ui-menu.h"
  #include "ui-output.h"
 +#ifdef __EMSCRIPTEN__
++#include "obj-knowledge.h"
++#include "obj-properties.h"
 +#include "obj-util.h"
 +#include "ui-player.h"
 +#endif
  #include "ui-term.h"
  #include "z-color.h"
  #include "z-file.h"
-@@ -64,6 +68,9 @@ struct equippable {
+@@ -64,6 +70,9 @@ struct equippable {
  	int *auxvals;
  	const struct object *obj;
  	enum equippable_source src;
@@ -8137,7 +8143,7 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
  	enum equippable_quality qual;
  	int slot;
  	int nmlen;
-@@ -302,8 +309,399 @@ static struct indirect_sort_data sort_dat;
+@@ -302,8 +311,611 @@ static struct indirect_sort_data sort_dat;
  
  
  
@@ -8149,12 +8155,13 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +};
 +
 +struct web_comparison_property {
++	const struct ui_entry *entry;
 +	int column, category;
 +	bool known, sustain;
 +	char label[352];
 +};
 +
-+enum web_comparison_list { ALL_ITEMS, REPLACEMENTS, WORN_RINGS, MANUAL_PAIR };
++enum web_comparison_list { REPLACEMENTS, WORN_RINGS, MANUAL_PAIR };
 +enum { COMPARE_BACK = -1, COMPARE_MANUALLY = -2 };
 +static const char *const web_manual_label = "Compare with…";
 +
@@ -8165,6 +8172,9 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +	const struct web_comparison_property *properties;
 +	int nproperties;
 +	const struct web_comparison_property *filter;
++	enum store_inclusion source;
++	int group;
++	bool opposite, reverse;
 +};
 +
 +static int web_comparison_properties(struct web_comparison_property *properties)
@@ -8180,15 +8190,18 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +			while (end && wide[end - 1] == L' ') wide[--end] = 0;
 +			if (wcstombs(label, wide, sizeof(label)) == (size_t)-1) continue;
 +			struct web_comparison_property *prop = &properties[count++];
++			prop->entry = cat->entries[j];
 +			prop->column = cat->off + j;
 +			prop->category = i;
-+			prop->known = is_ui_entry_for_known_rune(cat->entries[j], player);
++			prop->known = i == 4 ? player->obj_k->modifiers[j] != 0 :
++				is_ui_entry_for_known_rune(prop->entry, player);
 +			prop->sustain = false;
 +			my_strcpy(prop->label, label, sizeof(prop->label));
 +			if (i == 4) {
 +				struct web_comparison_property *sustain = &properties[count++];
 +				*sustain = *prop;
 +				sustain->sustain = true;
++				sustain->known = of_has(player->obj_k->flags, sustain_flag(j));
 +				strnfmt(sustain->label, sizeof(sustain->label), "Sustain %s", label);
 +			}
 +		}
@@ -8199,45 +8212,98 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +static int web_item_property(const struct equippable *item,
 +		const struct web_comparison_property *property)
 +{
-+	return property->sustain ? item->auxvals[property->column] : item->vals[property->column];
++	int v = property->sustain ? item->auxvals[property->column] : item->vals[property->column];
++	if (!v && property->category >= 3 && !property->sustain &&
++			!property->known && !object_fully_known(item->obj)) return UI_ENTRY_UNKNOWN_VALUE;
++	return v;
 +}
 +
-+static bool web_matches_property(const struct equippable *item,
-+		const struct web_comparison_property *property)
-+{
-+	int value = web_item_property(item, property);
-+	return value > 0 && value != UI_ENTRY_UNKNOWN_VALUE &&
-+		value != UI_ENTRY_VALUE_NOT_PRESENT && value != UI_ENTRY_RESIST0_RES_VUL;
-+}
++static const char *const web_sources[] = {
++	[EQUIPPABLE_NO_STORE] = "Possessions", [EQUIPPABLE_ONLY_STORE] = "Stores",
++	[EQUIPPABLE_YES_STORE] = "All items", [EQUIPPABLE_ONLY_CARRIED] = "Carried items"
++};
++static const char *const web_groups[] = {
++	"Resistances", "Abilities", "Hindrances", "Modifiers", "Stat modifiers"
++};
 +
 +static const char *web_filter_label(const struct web_comparison_property *property)
 +{
 +	return property->category == 0 ? format("%s resistance", property->label) : property->label;
 +}
 +
-+static const struct web_comparison_property *web_choose_property(
-+		const struct web_comparison_property *properties, int count,
-+		const struct web_comparison_property *current)
++static const char *web_filter_condition(const struct web_comparison_property *prop, bool opposite)
++{
++	if (!prop->sustain && prop->category >= 3)
++		return opposite ? "Zero or negative" : "Positive";
++	return (prop->category == 2) != opposite ? "Without" : "With";
++}
++
++static bool web_matches_property(const struct equippable *item,
++		const struct web_comparison_property *prop, bool opposite)
++{
++	int value = web_item_property(item, prop);
++	if (value == UI_ENTRY_UNKNOWN_VALUE || value == UI_ENTRY_VALUE_NOT_PRESENT) return false;
++	bool match;
++	if (prop->category == 0) match = value >= 1 && value != UI_ENTRY_RESIST0_RES_VUL;
++	else if (prop->category == 2) match = value == 0;
++	else if (prop->category == 1 || prop->sustain) match = value != 0;
++	else match = value > 0;
++	return match != opposite;
++}
++
++static int web_comparison_choice(const char *title, const char *const *labels, int count, int cursor)
 +{
 +	struct menu *m = menu_dynamic_new();
-+	m->title = "Filter by property";
++	m->title = title;
 +	m->web_no_keyboard = true;
-+	menu_dynamic_add(m, "All items", count);
-+	for (int i = 0; i < count; i++) {
-+		for (int j = 0; j < the_summary->nitems; j++) {
-+			if (!web_matches_property(&the_summary->items[j], &properties[i])) continue;
-+			if (&properties[i] == current) m->cursor = m->count;
-+			menu_dynamic_add(m, web_filter_label(&properties[i]), i);
-+			break;
-+		}
-+	}
-+	if (m->count == 1)
-+		menu_dynamic_add_valid(m, "No known properties to filter by.", count, MN_ROW_INVALID);
++	m->web_layout = WEB_MENU_PAGE;
++	for (int i = 0; i < count; ++i) menu_dynamic_add(m, labels[i], i);
++	m->cursor = cursor;
 +	menu_layout(m, &SCREEN_REGION);
 +	int choice = menu_dynamic_select(m);
 +	menu_dynamic_free(m);
-+	if (choice < 0) return current;
-+	return choice == count ? NULL : &properties[choice];
++	return choice;
++}
++
++static bool web_choose_filter(struct web_comparison_menu *view, int index, bool opposite)
++{
++	bool from_list = index < 0;
++	for (;;) {
++		if (from_list) {
++			struct menu *m = menu_dynamic_new();
++			m->title = "Filter by property";
++			m->web_no_keyboard = true;
++			m->web_layout = WEB_MENU_PAGE;
++			menu_dynamic_add(m, "Clear filter", view->nproperties);
++			for (int i = 0; i < view->nproperties; ++i) {
++				const struct web_comparison_property *prop = &view->properties[i];
++				if (prop == view->filter) m->cursor = m->count;
++				menu_dynamic_add(m, web_filter_label(prop), i);
++			}
++			menu_layout(m, &SCREEN_REGION);
++			index = menu_dynamic_select(m);
++			menu_dynamic_free(m);
++			if (index < 0) return false;
++			if (index == view->nproperties) {
++				view->filter = NULL;
++				return true;
++			}
++		}
++		const struct web_comparison_property *prop = &view->properties[index];
++		char title[400];
++		my_strcpy(title, web_filter_label(prop), sizeof(title));
++		const char *choices[] = { web_filter_condition(prop, false),
++			web_filter_condition(prop, true), "Clear filter" };
++		int choice = web_comparison_choice(title, choices, N_ELEMENTS(choices), opposite);
++		if (choice < 0) {
++			if (from_list) continue;
++			return false;
++		}
++		view->filter = choice == 2 ? NULL : prop;
++		view->opposite = choice == 1;
++		if (view->filter) view->group = prop->category;
++		return true;
++	}
 +}
 +
 +static const char *web_item_location(const struct equippable *item)
@@ -8255,14 +8321,14 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +	const char **names = menu_priv(m);
 +	web_set_menu(m, m->cursor, NULL);
 +	web_set_menu_title(m->title);
-+	if (view->list == ALL_ITEMS) web_menu_action('q', "Filter by property");
-+	else if (view->list != MANUAL_PAIR) web_menu_action('c', web_manual_label);
++	if (view->list != MANUAL_PAIR) web_menu_action('c', web_manual_label);
 +	for (int i = 0; i < m->filter_count; i++) {
 +		int index = m->filter_list[i];
 +		const struct equippable *item = &the_summary->items[index];
 +		const char *detail = item->src == EQUIP_SOURCE_WORN ? web_item_location(item) : item->store_name;
 +		web_add_menu_row(i, names[index], detail, NULL, 0, true);
-+		bool collapse_stores = (view->list == ALL_ITEMS && !view->filter) || view->list == MANUAL_PAIR;
++		web_set_row_symbol(item->at, item->ch);
++		bool collapse_stores = view->list == MANUAL_PAIR;
 +		web_set_row_group(web_item_sources[item->src], item->src == EQUIP_SOURCE_STORE && collapse_stores);
 +	}
 +}
@@ -8273,50 +8339,38 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +	struct menu *m = &view->menu;
 +	char **names = menu_priv(m);
 +	view->list = list;
-+	for (;;) {
-+		char title[400];
-+		int n = 0;
-+		for (int i = 0; i < the_summary->nitems; i++) {
-+			const struct equippable *item = &the_summary->items[i];
-+			if (i == anchor) continue;
-+			if (list == ALL_ITEMS && view->filter && !web_matches_property(item, view->filter)) continue;
-+			if (list == WORN_RINGS || list == REPLACEMENTS) {
-+				if (item->slot != the_summary->items[anchor].slot ||
-+						(item->src == EQUIP_SOURCE_WORN) != (list == WORN_RINGS)) continue;
-+			}
-+			view->indices[n++] = i;
++	char title[400];
++	int n = 0;
++	for (int i = 0; i < the_summary->nitems; i++) {
++		const struct equippable *item = &the_summary->items[i];
++		if (i == anchor) continue;
++		if (list == WORN_RINGS || list == REPLACEMENTS) {
++			if (item->slot != the_summary->items[anchor].slot ||
++					(item->src == EQUIP_SOURCE_WORN) != (list == WORN_RINGS)) continue;
 +		}
-+		if (!n) {
-+			web_set_results_list("Equippable comparison");
-+			web_add_results_entry(names[anchor], web_item_location(&the_summary->items[anchor]), false);
-+			web_add_results_entry("No replacements for this slot.", NULL, false);
-+			bool manual = web_show_results(NULL, the_summary->nitems > 1 ? 'c' : 0, web_manual_label);
-+			return manual ? COMPARE_MANUALLY : COMPARE_BACK;
-+		}
-+		switch (list) {
-+		case ALL_ITEMS:
-+			if (view->filter)
-+				strnfmt(title, sizeof(title), "Compare an item · %s", web_filter_label(view->filter));
-+			else my_strcpy(title, "Compare an item", sizeof(title));
-+			break;
-+		case REPLACEMENTS: strnfmt(title, sizeof(title), "Replacements for %s", names[anchor]); break;
-+		case WORN_RINGS: strnfmt(title, sizeof(title), "Replace which ring with %s?", names[anchor]); break;
-+		case MANUAL_PAIR: strnfmt(title, sizeof(title), "Compare %s with…", names[anchor]); break;
-+		}
-+		m->title = title;
-+		m->switch_keys = list == ALL_ITEMS ? "q" : list == MANUAL_PAIR ? NULL : "c";
-+		m->cursor = *cursor;
-+		menu_set_filter(m, view->indices, n);
-+		ui_event event = menu_select(m, 0, false);
-+		*cursor = m->cursor;
-+		if (event.type == EVT_SELECT) return view->indices[*cursor];
-+		if (event.type != EVT_KBRD) return COMPARE_BACK;
-+		if (event.key.code == 'c') return COMPARE_MANUALLY;
-+		const struct web_comparison_property *next =
-+			web_choose_property(view->properties, view->nproperties, view->filter);
-+		if (next != view->filter) *cursor = 0;
-+		view->filter = next;
++		view->indices[n++] = i;
 +	}
++	if (!n) {
++		web_set_results_list("Equippable comparison");
++		web_add_results_entry(names[anchor], web_item_location(&the_summary->items[anchor]), false);
++		web_add_results_entry("No replacements for this slot.", NULL, false);
++		bool manual = web_show_results(NULL, the_summary->nitems > 1 ? 'c' : 0, web_manual_label);
++		return manual ? COMPARE_MANUALLY : COMPARE_BACK;
++	}
++	switch (list) {
++	case REPLACEMENTS: strnfmt(title, sizeof(title), "Replacements for %s", names[anchor]); break;
++	case WORN_RINGS: strnfmt(title, sizeof(title), "Replace which ring with %s?", names[anchor]); break;
++	case MANUAL_PAIR: strnfmt(title, sizeof(title), "Compare %s with…", names[anchor]); break;
++	}
++	m->title = title;
++	m->switch_keys = list == MANUAL_PAIR ? NULL : "c";
++	m->cursor = *cursor;
++	menu_set_filter(m, view->indices, n);
++	ui_event event = menu_select(m, 0, false);
++	m->title = NULL;
++	*cursor = m->cursor;
++	if (event.type == EVT_SELECT) return view->indices[*cursor];
++	return event.type == EVT_KBRD && event.key.code == 'c' ? COMPARE_MANUALLY : COMPARE_BACK;
 +}
 +
 +static void web_compare_values(const char *label, const char *left, const char *right, int *count)
@@ -8334,11 +8388,11 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +	web_compare_values(label, a, b, count);
 +}
 +
-+static void web_comparison_value(char *buf, size_t len, int value, bool known, int category)
++static void web_comparison_value(char *buf, size_t len, int value, int category)
 +{
 +	if (category < 3 || value == UI_ENTRY_UNKNOWN_VALUE ||
-+			value == UI_ENTRY_VALUE_NOT_PRESENT || (!known && !value))
-+		my_strcpy(buf, web_property_value(value, known, category == 0), len);
++			value == UI_ENTRY_VALUE_NOT_PRESENT || !value)
++		my_strcpy(buf, web_property_value(value, true, category == 0), len);
 +	else
 +		strnfmt(buf, len, "%+d", value);
 +}
@@ -8358,8 +8412,8 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +	web_add_results_entry(names[second], web_item_location(right), false);
 +	if (filter) {
 +		int category = filter->sustain ? 1 : filter->category;
-+		web_comparison_value(av, sizeof(av), web_item_property(left, filter), filter->known, category);
-+		web_comparison_value(bv, sizeof(bv), web_item_property(right, filter), filter->known, category);
++		web_comparison_value(av, sizeof(av), web_item_property(left, filter), category);
++		web_comparison_value(bv, sizeof(bv), web_item_property(right, filter), category);
 +		web_add_results_section("Selected property");
 +		web_add_results_entry(filter->label, format("%s → %s", av, bv), false);
 +	}
@@ -8387,8 +8441,8 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +		int lv = web_item_property(left, prop), rv = web_item_property(right, prop);
 +		if (prop == filter || (prop->sustain && lv != 1 && rv != 1)) continue;
 +		int category = prop->sustain ? 1 : prop->category;
-+		web_comparison_value(av, sizeof(av), lv, prop->known, category);
-+		web_comparison_value(bv, sizeof(bv), rv, prop->known, category);
++		web_comparison_value(av, sizeof(av), lv, category);
++		web_comparison_value(bv, sizeof(bv), rv, category);
 +		web_compare_values(prop->label, av, bv, &count);
 +	}
 +	if (!count) web_add_results_entry(filter ? "No other known differences." :
@@ -8431,7 +8485,7 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +				char value[80];
 +				const struct web_comparison_property *prop = view->filter;
 +				web_comparison_value(value, sizeof(value), web_item_property(item, prop),
-+					prop->known, prop->sustain ? 1 : prop->category);
++					prop->sustain ? 1 : prop->category);
 +				web_add_results_section("Selected property");
 +				web_add_results_entry(prop->label, value, false);
 +			}
@@ -8474,6 +8528,172 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +	}
 +}
 +
++static void web_overview_cell(const struct web_comparison_property *prop,
++		const struct equippable *item)
++{
++	int col = prop->column;
++	int v = item ? web_item_property(item, prop) : the_summary->p_and_eq_vals[col];
++	int aux = item ? item->auxvals[col] : the_summary->p_and_eq_auxvals[col];
++	char symbol[32], detail[192], value[80];
++	web_comparison_value(value, sizeof(value), v, prop->category);
++	my_strcpy(detail, value, sizeof(detail));
++	if (prop->category < 3) {
++		struct ui_entry_details settings = { .known_rune = prop->known };
++		int attr;
++		wchar_t ch;
++		ui_entry_renderer_apply(get_ui_entry_renderer_index(prop->entry),
++			NULL, 0, &v, &aux, 1, &settings);
++		Term_what(0, 0, &attr, &ch);
++		strnfmt(symbol, sizeof(symbol), "%c", (char)ch);
++	} else if (v == UI_ENTRY_UNKNOWN_VALUE) {
++		my_strcpy(symbol, "?", sizeof(symbol));
++	} else if (!v || v == UI_ENTRY_VALUE_NOT_PRESENT) {
++		my_strcpy(symbol, ".", sizeof(symbol));
++	} else {
++		strnfmt(symbol, sizeof(symbol), "%+d", v);
++	}
++	if (prop->category == 4) {
++		if (aux == UI_ENTRY_UNKNOWN_VALUE) {
++			my_strcat(symbol, "?", sizeof(symbol));
++			my_strcat(detail, ", sustain unknown", sizeof(detail));
++		} else if (aux && aux != UI_ENTRY_VALUE_NOT_PRESENT) {
++			if (!v) symbol[0] = 0;
++			my_strcat(symbol, "s", sizeof(symbol));
++			my_strcat(detail, ", sustained", sizeof(detail));
++		}
++	} else if (aux && aux != UI_ENTRY_UNKNOWN_VALUE && aux != UI_ENTRY_VALUE_NOT_PRESENT) {
++		char temporary[80];
++		web_comparison_value(temporary, sizeof(temporary), aux, prop->category);
++		strnfmt(detail, sizeof(detail), "%s, temporary %s", value, temporary);
++		if (prop->category == 3 && v != UI_ENTRY_UNKNOWN_VALUE && v != UI_ENTRY_VALUE_NOT_PRESENT)
++			strnfmt(symbol, sizeof(symbol), "%+d!", v + aux);
++	}
++	web_add_equipment_cell(symbol, detail);
++}
++
++static void web_overview_rows(struct web_comparison_menu *view, bool restore)
++{
++	struct equippable_summary *s = the_summary;
++	char **names = menu_priv(&view->menu);
++	s->nfilt = 0;
++	for (int i = 0; i < s->nitems; ++i) {
++		const struct equippable *item = &s->items[i];
++		if ((view->source == EQUIPPABLE_NO_STORE && item->src == EQUIP_SOURCE_STORE) ||
++				(view->source == EQUIPPABLE_ONLY_STORE && item->src != EQUIP_SOURCE_STORE) ||
++				(view->source == EQUIPPABLE_ONLY_CARRIED &&
++				item->src != EQUIP_SOURCE_WORN && item->src != EQUIP_SOURCE_PACK)) continue;
++		if (view->filter && !web_matches_property(item, view->filter, view->opposite)) continue;
++		s->sorted_indices[s->nfilt++] = i;
++	}
++	s->sorted_indices[s->nfilt] = -1;
++	sort_items(s);
++	if (view->reverse) {
++		for (int i = 0; i < s->nfilt / 2; ++i) {
++			int *other = &s->sorted_indices[s->nfilt - 1 - i];
++			int tmp = *other;
++			*other = s->sorted_indices[i];
++			s->sorted_indices[i] = tmp;
++		}
++	}
++	web_set_menu(&view->menu, s->sorted_indices[0], NULL);
++	web_set_menu_title("Equippable comparison");
++	char filter[420] = "";
++	if (view->filter)
++		strnfmt(filter, sizeof(filter), "%s · %s", web_filter_label(view->filter),
++			web_filter_condition(view->filter, view->opposite));
++	web_set_equipment_overview(web_sources[view->source], web_groups[view->group],
++		filter, view->reverse, restore);
++	term icons, *previous = Term;
++	term_init(&icons, 3, 1, 1);
++	Term_activate(&icons);
++	for (int i = 0; i < view->nproperties; ++i) {
++		const struct web_comparison_property *prop = &view->properties[i];
++		if (prop->category != view->group || prop->sustain) continue;
++		wchar_t label[4];
++		get_ui_entry_label(prop->entry, prop->category == 4 ? 4 : 3, false, label);
++		web_add_equipment_column(i, label, web_filter_label(prop),
++			view->filter && view->filter->column == prop->column);
++		web_overview_cell(prop, NULL);
++	}
++	for (int i = 0; i < s->nfilt; ++i) {
++		int index = s->sorted_indices[i];
++		const struct equippable *item = &s->items[index];
++		web_add_menu_row(index, names[index], web_item_location(item), NULL, 0, true);
++		web_set_row_symbol(item->at, item->ch);
++		for (int j = 0; j < view->nproperties; ++j) {
++			const struct web_comparison_property *prop = &view->properties[j];
++			if (prop->category == view->group && !prop->sustain) web_overview_cell(prop, item);
++		}
++	}
++	Term_activate(previous);
++	term_nuke(&icons);
++}
++
++static void web_equipment_overview(struct web_comparison_menu *view)
++{
++	bool restore = false;
++	for (;;) {
++		web_overview_rows(view, restore);
++		enum web_input_mode previous = web_set_input_mode(WEB_INPUT_MENU);
++		ui_event event = inkey_ex();
++		web_set_input_mode(previous);
++		restore = true;
++		int code = event.key.code;
++		if (event.type == EVT_ESCAPE || (event.type == EVT_KBRD && code == ESCAPE)) return;
++		if (event.type == EVT_WEB_MENU_ROW) {
++			if (code < 0 || code >= the_summary->nitems) continue;
++			web_compare_selection(view, code);
++		} else if (event.type == EVT_WEB_MENU_SECTION) {
++			if (code >= 0 && code < view->nproperties)
++				restore = !web_choose_filter(view, code, false);
++		} else if (event.type == EVT_KBRD) {
++			int choice;
++			switch (code) {
++			case 'C':
++				choice = web_comparison_choice("Sources", web_sources, N_ELEMENTS(web_sources), view->source);
++				if (choice >= 0 && choice != view->source) {
++					view->source = choice;
++					restore = false;
++				}
++				break;
++			case 'V':
++				choice = web_comparison_choice("Properties", web_groups, N_ELEMENTS(web_groups), view->group);
++				if (choice >= 0 && choice != view->group) {
++					view->group = choice;
++					restore = false;
++				}
++				break;
++			case 'c':
++				view->source = (view->source + 1) % N_ELEMENTS(web_sources);
++				restore = false;
++				break;
++			case 'v':
++				view->group = (view->group + 1) % N_ELEMENTS(web_groups);
++				restore = false;
++				break;
++			case 'q': case '!':
++				restore = !web_choose_filter(view, -1, code == '!');
++				break;
++			case 'r':
++				view->reverse = !view->reverse;
++				restore = false;
++				break;
++			case 'R':
++				view->source = EQUIPPABLE_NO_STORE;
++				view->reverse = false;
++				view->group = 0;
++				view->filter = NULL;
++				restore = false;
++				break;
++			case 'f':
++				view->filter = NULL;
++				restore = false;
++				break;
++			}
++		}
++	}
++}
++
 +static void web_equip_comparison(void)
 +{
 +	if (initialize_summary(player, &the_summary) || the_summary->nitems == 0) {
@@ -8490,11 +8710,12 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +	for (int i = 0; i < count; i++) {
 +		const struct equippable *item = &the_summary->items[i];
 +		char name[256];
-+		object_desc(name, sizeof(name), item->obj, ODESC_FULL | (collecting ? ODESC_NO_SEEN : 0) |
++		object_desc(name, sizeof(name), item->obj, ODESC_FULL | ODESC_NO_SEEN |
 +			(item->src == EQUIP_SOURCE_STORE ? ODESC_STORE : 0), player);
 +		if (collecting) {
 +			web_add_search_entry(i, name, item->store_name ? item->store_name :
 +				web_item_sources[item->src], NULL);
++			web_set_row_symbol(item->at, item->ch);
 +		} else names[i] = string_make(name);
 +	}
 +	if (collecting) return;
@@ -8514,10 +8735,7 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +	if (web_search_entry >= 0) {
 +		web_compare_selection(&view, web_search_entry);
 +	} else {
-+		int cursor = 0;
-+		int selected;
-+		while ((selected = web_pick_comparison_item(&view, ALL_ITEMS, -1, &cursor)) >= 0)
-+			web_compare_selection(&view, selected);
++		web_equipment_overview(&view);
 +	}
 +	mem_free(view.indices);
 +	mem_free(properties);
@@ -8537,7 +8755,7 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
  	const struct menu_display_state states[] = {
  		/* EQUIP_CMP_MENU_DONE */
  		{ "", 0, false, false },
-@@ -1628,8 +2026,11 @@ static char *set_short_name(const struct object *obj, size_t length,
+@@ -1628,8 +2240,11 @@ static char *set_short_name(const struct object *obj, size_t length,
  		nmsrc = obj->known->ego->name;
  		tail = true;
  	} else {
@@ -8545,13 +8763,13 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 -			ODESC_SINGULAR | ODESC_TERSE, p);
 +		int flags = ODESC_COMBAT | ODESC_SINGULAR | ODESC_TERSE;
 +#ifdef __EMSCRIPTEN__
-+		if (web_search_entry == WEB_SEARCH_COLLECT) flags |= ODESC_NO_SEEN;
++		flags |= ODESC_NO_SEEN;
 +#endif
 +		object_desc(buf, N_ELEMENTS(buf), obj, flags, p);
  		nmsrc = buf;
  		tail = false;
  	}
-@@ -2037,6 +2438,9 @@ struct add_obj_to_summary_closure {
+@@ -2037,6 +2652,9 @@ struct add_obj_to_summary_closure {
  	const struct player *p;
  	struct equippable_summary *summary;
  	enum equippable_source src;
@@ -8561,7 +8779,7 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
  };
  
  
-@@ -2090,6 +2494,9 @@ static void add_obj_to_summary(const struct object *obj, void *closure)
+@@ -2090,6 +2708,9 @@ static void add_obj_to_summary(const struct object *obj, void *closure)
  
  	e->obj = obj;
  	e->src = c->src;
@@ -8571,7 +8789,16 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
  
  	switch (ignore_level_of(obj)) {
  	case IGNORE_GOOD:
-@@ -2645,6 +3052,9 @@ static int initialize_summary(struct player *p,
+@@ -2606,3 +3227,6 @@ static int initialize_summary(struct player *p,
+-		apply_visitor_to_pile(stores[i].stock, &visitor);
+-	}
++		apply_visitor_to_pile(stores[i].stock, &visitor);
++	}
++#ifdef __EMSCRIPTEN__
++	if (!count) count = 1;
++#endif
+
+@@ -2645,6 +3269,9 @@ static int initialize_summary(struct player *p,
  		if (stores[i].feat == FEAT_HOME) {
  			continue;
  		}
