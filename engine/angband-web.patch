@@ -1823,7 +1823,7 @@ index ec19a5b..41c21e1 100644
  			bool keymap_ok = true;
  			switch (ke.key.code) {
 diff --git a/src/ui-input.h b/src/ui-input.h
-index 956ef26..87f57ea 100644
+index 956ef26..d2e091c 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
 @@ -24,6 +24,173 @@
@@ -1976,7 +1976,7 @@ index 956ef26..87f57ea 100644
 +void web_show_search_rows(void);
 +int web_search_target(int index, int *entry);
 +void web_end_search(void);
-+void web_set_menu_card(struct textblock *tb);
++void web_set_menu_card(const struct menu *menu);
 +void web_set_menu_summary(const char *summary, int count);
 +void web_set_row_count(int count);
 +void web_set_unique_filter(int current);
@@ -2028,7 +2028,7 @@ index 956ef26..87f57ea 100644
  			  char fallback);
  extern bool (*get_file)(const char *suggested_name, char *path, size_t len);
 diff --git a/src/ui-menu.c b/src/ui-menu.c
-index a934411..0ff7fc2 100644
+index a934411..0846c21 100644
 --- a/src/ui-menu.c
 +++ b/src/ui-menu.c
 @@ -769,6 +769,12 @@ ui_event menu_select(struct menu *menu, int notify, bool popup)
@@ -2137,7 +2137,7 @@ index a934411..0ff7fc2 100644
 +
 +	web_set_menu(m, m->cursor, NULL);
 +	if (m->title) web_set_menu_title(m->title);
-+	if (m->web_card) web_set_menu_card(m->web_card);
++	if (m->web_card) web_set_menu_card(m);
 +	for (entry = menu_priv(m); entry; entry = entry->next, i++) {
 +		if (entry->valid != MN_ROW_HIDDEN)
 +			web_add_menu_row(i, entry->text, NULL, NULL,
@@ -4182,7 +4182,7 @@ index 18393d5..22be574 100644
 diff --git a/src/ui-menu.h b/src/ui-menu.h
 --- a/src/ui-menu.h
 +++ b/src/ui-menu.h
-@@ -274,6 +274,14 @@ struct menu
+@@ -274,6 +274,15 @@ struct menu
  	int top;                /* Position in list for partial display */
  	region active;          /* Subregion actually active for selection */
  	int cursor_x_offset;    /* Adjustment to the default position of the cursor on a line. */
@@ -4190,6 +4190,7 @@ diff --git a/src/ui-menu.h b/src/ui-menu.h
 +	void (*web_render)(struct menu *menu);
 +	const char *web_title;
 +	struct textblock *web_card;
++	const struct object_kind *web_card_kind;
 +	bool web_select_once;
 +	enum { WEB_MENU_PAGE, WEB_MENU_CHOICE, WEB_MENU_LIST } web_layout;
 +	bool web_no_keyboard;
@@ -4958,7 +4959,7 @@ index b6235b1..e17d562 100644
  				}
  				
 diff --git a/src/ui-knowledge.c b/src/ui-knowledge.c
-index 554533d..8b97c3b 100644
+index 554533d..e76b83e 100644
 --- a/src/ui-knowledge.c
 +++ b/src/ui-knowledge.c
 @@ -721,6 +721,49 @@ static const char *recall_prompt(int oid)
@@ -5552,7 +5553,7 @@ index 554533d..8b97c3b 100644
  }
  
  static const char *trap_prompt(int oid)
-@@ -2587,6 +2839,149 @@ static void do_cmd_knowledge_traps(const char *name, int row)
+@@ -2587,6 +2839,150 @@ static void do_cmd_knowledge_traps(const char *name, int row)
  }
  
  
@@ -5651,6 +5652,7 @@ index 554533d..8b97c3b 100644
 +			note = quark_str(rune_note(oid));
 +		} else {
 +			struct object_kind *kind = &k_info[oid];
++			m->web_card_kind = kind;
 +			if (ignore_tval(kind->tval)) {
 +				bool ignored = kind->aware ? kind_is_ignored_aware(kind) :
 +					kind_is_ignored_unaware(kind);
@@ -5702,7 +5704,7 @@ index 554533d..8b97c3b 100644
  /**
   * ------------------------------------------------------------------------
   * SHAPECHANGE
-@@ -2609,7 +3004,6 @@ static int count_interesting_shapes(void)
+@@ -2609,7 +3005,6 @@ static int count_interesting_shapes(void)
  	return count;
  }
  
@@ -5710,7 +5712,7 @@ index 554533d..8b97c3b 100644
  /**
   * Is a comparison function for an array of struct player_shape* which is
   * compatible with sort() and puts the elements in ascending alphabetical
-@@ -3062,14 +3456,18 @@ static void shape_lore(const struct player_shape *s)
+@@ -3062,14 +3457,18 @@ static void shape_lore(const struct player_shape *s)
  
  static void do_cmd_knowledge_shapechange(const char *name, int row)
  {
@@ -5729,7 +5731,7 @@ index 554533d..8b97c3b 100644
  	struct player_shape *s;
  	int i;
  
-@@ -3077,6 +3475,17 @@ static void do_cmd_knowledge_shapechange(const char *name, int row)
+@@ -3077,6 +3476,17 @@ static void do_cmd_knowledge_shapechange(const char *name, int row)
  		return;
  	}
  
@@ -5747,7 +5749,7 @@ index 554533d..8b97c3b 100644
  	m = menu_new(MN_SKIN_SCROLL, menu_find_iter(MN_ITER_STRINGS));
  
  	/* Set up an easily indexable list of the interesting shapes. */
-@@ -3100,6 +3509,14 @@ static void do_cmd_knowledge_shapechange(const char *name, int row)
+@@ -3100,6 +3510,14 @@ static void do_cmd_knowledge_shapechange(const char *name, int row)
  	}
  
  	menu_setpriv(m, count, narray);
@@ -5762,7 +5764,7 @@ index 554533d..8b97c3b 100644
  	menu_layout(m, &list_region);
  	m->flags |= MN_DBL_TAP;
  
-@@ -3184,6 +3601,7 @@ static void do_cmd_knowledge_shapechange(const char *name, int row)
+@@ -3184,6 +3602,7 @@ static void do_cmd_knowledge_shapechange(const char *name, int row)
  		}
  	}
  
@@ -5770,7 +5772,7 @@ index 554533d..8b97c3b 100644
  	screen_load();
  
  	mem_free(narray);
-@@ -3429,11 +3847,85 @@ static void do_cmd_knowledge_equip_cmp(const char* name, int row)
+@@ -3429,11 +3848,85 @@ static void do_cmd_knowledge_equip_cmp(const char* name, int row)
  	equip_cmp_display();
  }
  
@@ -5856,7 +5858,7 @@ index 554533d..8b97c3b 100644
  	while (1) {
  		if (! m->cmd_keys[i]) {
  			return false;
-@@ -3590,8 +4082,11 @@ static void reset_main_knowledge_menu(void)
+@@ -3590,8 +4083,11 @@ static void reset_main_knowledge_menu(void)
  		int kcount = 1 + ((scount > 9) ? 9 : scount);
  
  		main_knowledge_menu.storekeys = mem_alloc(kcount
@@ -5869,7 +5871,7 @@ index 554533d..8b97c3b 100644
  		main_knowledge_menu.m.cmd_keys = main_knowledge_menu.storekeys;
  		main_knowledge_menu.m.keys_hook = handle_store_shortcuts;
  	}
-@@ -3690,6 +4185,14 @@ void textui_browse_knowledge(void)
+@@ -3690,6 +4186,14 @@ void textui_browse_knowledge(void)
  
  	screen_save();
  	menu_layout(&main_knowledge_menu.m, &knowledge_region);
@@ -5884,7 +5886,7 @@ index 554533d..8b97c3b 100644
  
  	clear_from(0);
  	menu_select(&main_knowledge_menu.m, 0, false);
-@@ -3708,8 +4211,13 @@ void textui_browse_knowledge(void)
+@@ -3708,8 +4212,13 @@ void textui_browse_knowledge(void)
   */
  void do_cmd_message_one(void)
  {
@@ -5899,7 +5901,7 @@ index 554533d..8b97c3b 100644
  }
  
  
-@@ -3730,6 +4238,9 @@ void do_cmd_message_one(void)
+@@ -3730,6 +4239,9 @@ void do_cmd_message_one(void)
   */
  void do_cmd_messages(void)
  {
@@ -5909,7 +5911,7 @@ index 554533d..8b97c3b 100644
  	ui_event ke;
  
  	bool more = true;
-@@ -3900,6 +4411,7 @@ void do_cmd_messages(void)
+@@ -3900,6 +4412,7 @@ void do_cmd_messages(void)
  
  	/* Load screen */
  	screen_load();
@@ -5917,7 +5919,7 @@ index 554533d..8b97c3b 100644
  }
  
  
-@@ -3915,6 +4427,13 @@ void do_cmd_inven(void)
+@@ -3915,6 +4428,13 @@ void do_cmd_inven(void)
  	struct object *obj = NULL;
  	int ret = 3;
  
@@ -5931,7 +5933,7 @@ index 554533d..8b97c3b 100644
  	if (player->upkeep->inven[0] == NULL) {
  		msg("You have nothing in your inventory.");
  		return;
-@@ -3922,6 +4441,7 @@ void do_cmd_inven(void)
+@@ -3922,6 +4442,7 @@ void do_cmd_inven(void)
  
  	/* Start in "inventory" mode */
  	player->upkeep->command_wrk = (USE_INVEN);
@@ -5939,7 +5941,7 @@ index 554533d..8b97c3b 100644
  
  	/* Loop this menu until an object context menu says differently */
  	while (ret == 3) {
-@@ -3929,8 +4449,7 @@ void do_cmd_inven(void)
+@@ -3929,8 +4450,7 @@ void do_cmd_inven(void)
  		screen_save();
  
  		/* Get an item to use a context command on (Display the inventory) */
@@ -5949,7 +5951,7 @@ index 554533d..8b97c3b 100644
  				CMD_NULL, NULL, GET_ITEM_PARAMS)) {
  			/* Load screen */
  			screen_load();
-@@ -4123,6 +4642,10 @@ void do_cmd_locate(void)
+@@ -4123,6 +4643,10 @@ void do_cmd_locate(void)
  		}
  
  		/* Get a direction */
@@ -5960,7 +5962,7 @@ index 554533d..8b97c3b 100644
  		while (!dir) {
  			struct keypress command = KEYPRESS_NULL;
  
-@@ -4135,6 +4658,10 @@ void do_cmd_locate(void)
+@@ -4135,6 +4659,10 @@ void do_cmd_locate(void)
  			/* Error */
  			if (!dir) bell();
  		}
@@ -5971,7 +5973,7 @@ index 554533d..8b97c3b 100644
  
  		/* No direction */
  		if (!dir) break;
-@@ -4292,7 +4819,9 @@ void do_cmd_query_symbol(void)
+@@ -4292,7 +4820,9 @@ void do_cmd_query_symbol(void)
  	bool uniq = false;
  	bool norm = false;
  
@@ -5981,7 +5983,7 @@ index 554533d..8b97c3b 100644
  
  	uint16_t *who;
  
-@@ -4316,8 +4845,10 @@ void do_cmd_query_symbol(void)
+@@ -4316,8 +4846,10 @@ void do_cmd_query_symbol(void)
  		lookup_symbol(sym.key.code, buf, sizeof(buf));
  	}
  
@@ -5992,7 +5994,7 @@ index 554533d..8b97c3b 100644
  
  	/* Allocate the "who" array */
  	who = mem_zalloc(z_info->r_max * sizeof(uint16_t));
-@@ -4345,12 +4876,24 @@ void do_cmd_query_symbol(void)
+@@ -4345,12 +4877,24 @@ void do_cmd_query_symbol(void)
  
  	/* No monsters to recall */
  	if (!num) {
@@ -6017,7 +6019,7 @@ index 554533d..8b97c3b 100644
  	put_str("Recall details? (y/k/n): ", 0, 40);
  
  	/* Query */
-@@ -4358,6 +4901,7 @@ void do_cmd_query_symbol(void)
+@@ -4358,6 +4902,7 @@ void do_cmd_query_symbol(void)
  
  	/* Restore */
  	prt(buf, 0, 0);
@@ -6025,7 +6027,7 @@ index 554533d..8b97c3b 100644
  
  	/* Interpret the response */
  	if (query.code == 'k') {
-@@ -4368,10 +4912,32 @@ void do_cmd_query_symbol(void)
+@@ -4368,10 +4913,32 @@ void do_cmd_query_symbol(void)
  		sort(who, num, sizeof(*who), cmp_level);
  	} else {
  		/* Any unsupported response is "nope, no history please" */
@@ -6058,7 +6060,7 @@ index 554533d..8b97c3b 100644
  	/* Start at the end, as the array is sorted lowest to highest */
  	idx = num - 1;
  
-@@ -4436,6 +5002,7 @@ void do_cmd_query_symbol(void)
+@@ -4436,6 +5003,7 @@ void do_cmd_query_symbol(void)
  
  	/* Re-display the identity */
  	prt(buf, 0, 0);

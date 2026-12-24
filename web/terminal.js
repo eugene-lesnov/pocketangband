@@ -2458,7 +2458,7 @@ function updateMainView(region, returningToTarget, inventory = false) {
     mainView.classList.toggle("shop-view", !!menu?.store && !menu.store.home && !menu.store.inspectOnly);
     hud.hidden = !showWorld || !world;
     if (hud.hidden) monsterHealth.hidden = true;
-    viewTitle.textContent = getViewTitle({ character, outcome });
+    renderHeading(viewTitle, getViewTitle({ character, outcome }), openPanel ? undefined : menu?.card?.visual);
     zoom.hidden = activeView.viewport.hidden || !!overview || inspectingMap;
     openMenu.hidden = zoom.hidden;
     if (previous !== activeView) {
@@ -2760,6 +2760,25 @@ inspectionToggle.addEventListener("click", () => {
     updateInspectionToggle();
 });
 
+function menuSymbol({ graphics, attr, symbol, color }) {
+    const glyph = document.createElement("span");
+    glyph.className = "visible-list-symbol";
+    glyph.setAttribute("aria-hidden", "true");
+    const tiles = graphicsModes.get(graphics);
+    const tile = tiles?.atlas && tileAt(tiles, attr, symbol);
+    if (tile) styleTerminalTile(glyph, tiles, tile);
+    else {
+        glyph.textContent = String.fromCodePoint(symbol);
+        styleGlyph(glyph, color);
+    }
+    return glyph;
+}
+
+function renderHeading(heading, title, visual) {
+    heading.textContent = title;
+    if (visual) heading.prepend(menuSymbol(visual));
+}
+
 function renderPicker() {
     const trade = context.trade;
     const tradeTitle = trade && `${trade.verb} ${trade.item}?${trade.usable ? "" : " (Can't use!)"}`;
@@ -2776,7 +2795,7 @@ function renderPicker() {
     if (menu?.card) pickerHeading.setAttribute("aria-describedby", "knowledge-card-text");
     else if (menu?.birth) pickerHeading.setAttribute("aria-describedby", "birth-choice");
     else pickerHeading.removeAttribute("aria-describedby");
-    pickerHeading.textContent = title;
+    renderHeading(pickerHeading, title, menu?.card?.visual);
     pickerPrompt.textContent = promptTitle && !context.castWarning && !isTextPrompt() ? context.prompt || "" : "";
     pickerPrompt.hidden = !pickerPrompt.textContent;
     pickerWarning.textContent = mode === "confirm" ? context.castWarning || "" : "";
@@ -4634,20 +4653,7 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
                 row.checked === undefined ? row.price : "",
                 row.unaffordable ? "You do not have enough gold for this item." : ""]
                 .filter(Boolean).join(", "));
-        if (row.visual) {
-            const { graphics, attr, symbol, color } = row.visual;
-            const glyph = document.createElement("span");
-            glyph.className = "visible-list-symbol";
-            glyph.setAttribute("aria-hidden", "true");
-            const tiles = graphicsModes.get(graphics);
-            const tile = tiles?.atlas && tileAt(tiles, attr, symbol);
-            if (tile) styleTerminalTile(glyph, tiles, tile);
-            else {
-                glyph.textContent = String.fromCodePoint(symbol);
-                styleGlyph(glyph, color);
-            }
-            button.prepend(glyph);
-        }
+        if (row.visual) button.prepend(menuSymbol(row.visual));
         if (group !== row.group) {
             group = row.group;
             groupRows = undefined;

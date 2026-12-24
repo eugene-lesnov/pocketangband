@@ -716,11 +716,6 @@ EM_JS(void, web_set_overview, (int width, int height), {
     Module['inputContext'] = { overview: { x: 1, y: 1, width, height } };
 });
 
-void web_set_menu_card(textblock *tb)
-{
-    publish_details(tb, "card");
-}
-
 EMSCRIPTEN_KEEPALIVE void web_list_details(int race, int object)
 {
     textblock *tb;
@@ -1344,16 +1339,29 @@ EM_JS(void, web_set_row_group, (const char *name, bool collapsible), {
     row.collapsible = !!collapsible;
 });
 
-EM_JS(void, set_row_symbol, (int graphics, int attr, wchar_t symbol, const char *color, bool search), {
+EM_JS(void, set_menu_symbol, (int graphics, int attr, wchar_t symbol, const char *color, bool search, bool card), {
     const menu = search ? Module['knowledgeSearch'] : Module['inputMenu'];
-    menu.rows.at(-1).visual = { graphics, attr, symbol, color: UTF8ToString(color) };
+    const target = card ? menu.card : menu.rows.at(-1);
+    target.visual = { graphics, attr, symbol, color: UTF8ToString(color) };
 });
 
-void web_set_row_symbol(int attr, wchar_t symbol)
+static void publish_menu_symbol(int attr, wchar_t symbol, bool card)
 {
     char color[8];
     web_text_color(color, sizeof(color), attr % MAX_COLORS);
-    set_row_symbol(use_graphics, attr, symbol, color, web_search_entry == WEB_SEARCH_COLLECT);
+    set_menu_symbol(use_graphics, attr, symbol, color, web_search_entry == WEB_SEARCH_COLLECT, card);
+}
+
+void web_set_row_symbol(int attr, wchar_t symbol)
+{
+    publish_menu_symbol(attr, symbol, false);
+}
+
+void web_set_menu_card(const struct menu *menu)
+{
+    const struct object_kind *kind = menu->web_card_kind;
+    publish_details(menu->web_card, "card");
+    if (kind) publish_menu_symbol(object_kind_attr(kind), object_kind_char(kind), true);
 }
 
 EM_JS(void, set_menu_row_color, (const char *color, bool unaffordable), {
