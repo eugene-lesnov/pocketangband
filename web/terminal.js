@@ -243,10 +243,7 @@ const pickerList = createMenuList("picker-list", "picker-description");
 let activeList = pageList;
 let lastMenuScrollSize;
 const menuActions = document.querySelector("#menu-actions");
-const equipmentActions = document.querySelector("#equipment-actions");
-const equipmentDialog = document.querySelector("#equipment-dialog");
-const equipmentDownload = document.querySelector("#equipment-download");
-let equipmentPosition;
+const equipmentPositions = new Map();
 let comparisonPosition;
 const optionSaveStatus = document.querySelector("#option-save-status");
 const picker = document.querySelector("#picker");
@@ -1111,14 +1108,14 @@ function renderResultsList({ title, sections }) {
     }
 }
 
-function clearResultFile(link = downloadResult) {
+function clearResultFile() {
     if (resultURL) {
         const url = resultURL;
         setTimeout(() => URL.revokeObjectURL(url), 60_000);
         resultURL = undefined;
     }
-    link.removeAttribute("href");
-    link.hidden = true;
+    downloadResult.removeAttribute("href");
+    downloadResult.hidden = true;
 }
 
 function createDownloadURL(filename, data) {
@@ -1126,14 +1123,14 @@ function createDownloadURL(filename, data) {
     return URL.createObjectURL(new Blob([data], { type: type + ";charset=utf-8" }));
 }
 
-function renderResultFile({ filename, data }, link = downloadResult, status = resultsFileStatus) {
-    clearResultFile(link);
-    status.textContent = data?.length ? filename : "Could not prepare the file.";
+function renderResultFile({ filename, data }) {
+    clearResultFile();
+    resultsFileStatus.textContent = data?.length ? filename : "Could not prepare the file.";
     if (!data?.length) return;
     resultURL = createDownloadURL(filename, data);
-    link.href = resultURL;
-    link.download = filename;
-    link.hidden = false;
+    downloadResult.href = resultURL;
+    downloadResult.download = filename;
+    downloadResult.hidden = false;
 }
 
 function downloadFile({ filename, data }) {
@@ -1624,7 +1621,6 @@ function updateMenuControls(disabled, choosing, showKeyboard) {
     setActions(actionsScreen, !!openPanel && openPanel !== "character",
         disabled || (openPanel === "tiles" && actionsScreen.contains(loadingTiles ?? null)));
     setActions(menuActions, (!!menu?.actions.length || mode === "save-slots") && !openPanel && !showKeyboard, disabled);
-    setActions(equipmentActions, !!menu?.equipment && !openPanel && !showKeyboard, disabled);
     activeList.rows.disabled = activeList.sections.disabled = disabled;
 }
 
@@ -1797,7 +1793,7 @@ function updateTerminalControls({ disabled, outcome, resultChild, stopVisible, s
     const saveSlots = mode === "save-slots";
     const showFooter = mode !== undefined && !isTextEntry(mode) && !stopVisible && !outcome &&
         (mode !== "command" || !!openPanel || unavailable);
-    setActions(terminalKeys, showFooter && !targeting && !menu?.equipment, disabled);
+    setActions(terminalKeys, showFooter && !targeting, disabled);
     setActions(outcomeActions, outcome && !stopVisible, disabled);
     terminalKeys.classList.toggle("single-row-controls", (playingGame || saveSlots) && !showPad);
     terminalKeys.classList.toggle("results-controls", context.postmortem || mode === "victory" || resultChild || mode === "retire");
@@ -2924,7 +2920,6 @@ function getViewTitle({ character, outcome }) {
 
 function stop(message, failed) {
     stopped = true;
-    if (equipmentDialog.open) equipmentDialog.close();
     setImportPending(false);
     if (importSaveDialog.open) importSaveDialog.close();
     if (exportSaveDialog.open) exportSaveDialog.close();
@@ -3243,7 +3238,7 @@ function handleWorkerMessage({ data }) {
                     selected?.scrollIntoView({ block: "nearest" });
                 }
             } else if (menu?.equipment) {
-                positionEquipmentTable(menu);
+                positionEquipment(menu);
             } else if (menu?.search) {
                 const selected = pageList.rows.querySelector('[aria-current="true"]');
                 (menu.cursor < 0 ? knowledgeSearch : selected)?.focus({ preventScroll: true });
@@ -3557,11 +3552,7 @@ function sendInput(input) {
         comparisonPosition = { top: resultsList.scrollTop,
             open: [...resultsList.querySelectorAll(".equipment-description")].map(card => card.open) };
     }
-    if (menu?.equipment) {
-        equipmentPosition = { top: pageList.items.scrollTop, left: pageList.items.scrollLeft,
-            cursor: input.type === "menu-row" || input.type === "menu-preview" ? input.code : menuCursor,
-            examine: input.type === "menu-preview" };
-    }
+    if (menu?.equipment) saveEquipmentPosition(input);
     if (commandOrigin) commandOrigin.back = cancelled || mode === "overview" ||
         (mode === "details" && input.type === "key" && input.code === keyCode("Enter"));
     if (inventoryView) inventoryView.cancelled = cancelled &&
@@ -4606,179 +4597,202 @@ function makeMenuButton(row, label = row.name, birth = false, ending = false) {
     return button;
 }
 
-function equipmentText({ title, equipment, rows }) {
-    const { source, group, filter, reverse, columns, cells } = equipment;
-    const values = [cells, ...rows.map(row => row.cells)];
-    const widths = columns.map(({ label }, index) =>
-        Math.max(label.length, ...values.map(row => row[index].symbol.length)));
-    const line = fields => fields.map((field, index) => field.padStart(widths[index])).join(" ");
-    const properties = row => line(row.map(cell => cell.symbol));
-    const text = [title, [source, group, filter, reverse && "Reverse order"].filter(Boolean).join(" · "), "",
-        line(columns.map(column => column.label)) + "  Item · Source", properties(cells) + "  @ Player"];
-    for (const { name, detail, visual, cells } of rows) {
-        const symbol = visual.graphics ? "" : String.fromCodePoint(visual.symbol) + " ";
-        text.push(`${properties(cells)}  ${symbol}${name} · ${detail}`);
-    }
-    text.push("", "Columns · @ Player");
-    columns.forEach(({ label, name }, index) => text.push(`${label}  ${name} · ${cells[index].detail}`));
-    text.push("", document.querySelector("#equipment-legend").textContent, "");
-    return text.join("\n");
+function equipmentPage({ properties, selection }) {
+    return selection >= 0 ? "items" : properties ? "properties" : "slots";
 }
 
-function showEquipmentDialog(page) {
-    if (!menu?.equipment || request === undefined) return;
-    const options = document.querySelector("#equipment-options");
-    const guide = document.querySelector("#equipment-guide");
-    const link = equipmentDownload.querySelector("a");
-    document.querySelector("#equipment-title").textContent =
-        page === "?" ? "Help" : page === "d" ? "Dump as file" : "Equippable comparison";
-    options.hidden = !!page;
-    guide.hidden = page !== "?";
-    equipmentDownload.hidden = page !== "d";
-    if (page === "d") {
-        const status = equipmentDownload.querySelector("p");
-        try {
-            renderResultFile({ filename: menu.equipment.filename, data: equipmentText(menu) }, link, status);
-        } catch {
-            clearResultFile(link);
-            status.textContent = "Could not prepare the file. Try again.";
-        }
-    }
-    if (!equipmentDialog.open) equipmentDialog.showModal();
-    if (!guide.hidden) {
-        guide.scrollTop = 0;
-        guide.focus();
-    } else if (!equipmentDownload.hidden) {
-        (link.hidden ? equipmentDialog.querySelector("form button") : link).focus();
-    }
+function saveEquipmentPosition(input) {
+    const { items, rows, summary } = pageList;
+    const search = summary.querySelector("input");
+    const page = equipmentPage(menu.equipment);
+    const previous = equipmentPositions.get(page);
+    const groups = new Map([...rows.querySelectorAll("details")].map(group =>
+        [group.dataset.group, group.dataset.wasOpen === undefined ? group.open : group.dataset.wasOpen === "true"]));
+    const selecting = input.type === "menu-row" || input.type === "menu-preview";
+    equipmentPositions.set(page, {
+        top: items.scrollTop, groups, search: search?.value,
+        cursor: selecting ? input.code : previous?.cursor,
+        action: selecting ? input.type : previous?.action
+    });
 }
 
-document.querySelector("#equipment-more").addEventListener("click", () => showEquipmentDialog());
-document.querySelector("#equipment-help").addEventListener("click", () => showEquipmentDialog("?"));
-document.querySelector("#equipment-export").addEventListener("click", () => showEquipmentDialog("d"));
-equipmentDialog.addEventListener("close", () => clearResultFile(equipmentDownload.querySelector("a")));
-
-function renderEquipmentTable(state) {
-    const { source, filter, group, reverse, columns, cells } = state.equipment;
-    const { rows, summary, empty } = pageList;
-    const count = state.rows.length;
-    summary.hidden = false;
-    summary.textContent = `Overview · ${count} ${count === 1 ? "item" : "items"} · ${source}`;
-    if (filter) {
-        const clear = makeKey("f", `${filter} ×`, `Clear filter: ${filter}`);
-        summary.append(clear);
-    }
-    equipmentActions.querySelector("#equipment-group").textContent = group + " ▾";
-    equipmentActions.querySelector("#equipment-reverse").setAttribute("aria-pressed", String(reverse));
-    empty.hidden = !!count;
-    if (!count) empty.textContent = "No matching items. Use Reset to show your possessions.";
-
-    const table = document.createElement("table");
-    table.setAttribute("aria-label", group);
-    const head = table.createTHead();
-    const header = head.insertRow();
-    const heading = document.createElement("th");
-    heading.textContent = "Item ↔";
-    heading.setAttribute("aria-label", "Item. Scroll horizontally for more properties.");
-    header.append(heading);
-    for (const column of columns) {
-        const cell = document.createElement("th");
-        cell.scope = "col";
-        const button = makeInput("menu-section", column.index, column.label);
-        button.title = column.name;
-        button.setAttribute("aria-label", `Filter by ${column.name}`);
-        button.setAttribute("aria-pressed", String(column.active));
-        cell.append(button);
-        header.append(cell);
-    }
-    function addRow(section, values) {
-        const row = section.insertRow();
-        const name = document.createElement("th");
-        name.scope = "row";
-        row.append(name);
-        for (const { symbol, detail } of values) {
-            const cell = row.insertCell();
-            cell.textContent = symbol;
-            cell.title = detail;
-            cell.setAttribute("aria-label", detail);
-        }
-        return name;
-    }
-    addRow(head, cells).textContent = "@ Player";
-    const body = table.createTBody();
-    for (const item of state.rows) {
-        const name = addRow(body, item.cells);
-        const button = makeInput("menu-row", item.index, item.name);
-        button.setAttribute("aria-label", `Compare ${item.name}, ${item.detail}`);
-        const location = document.createElement("small");
-        location.textContent = item.detail;
-        button.prepend(menuSymbol(item.visual));
-        button.append(location);
-        if (item.index === menuCursor) button.setAttribute("aria-current", "true");
-        const examine = makeInput("menu-preview", item.index, "");
-        examine.setAttribute("aria-label", `Examine ${item.name}, ${item.detail}`);
-        name.append(button, examine);
-        name.parentElement.addEventListener("click", event => {
-            if (event.target.closest("td")) button.click();
-        });
-    }
-    rows.replaceChildren(table);
-}
-
-function positionEquipmentTable(state) {
+function sizeEquipmentHeader() {
     const { items, rows } = pageList;
-    const saved = state.equipment.restore && equipmentPosition;
-    if (saved) menuCursor = saved.cursor;
-    highlightMenuRow(rows, menuCursor);
-    const selected = rows.querySelector('[aria-current="true"]');
-    const focus = saved?.examine ? selected?.nextElementSibling : selected;
-    (focus ?? equipmentActions.querySelector('[data-key="R"]')).focus({ preventScroll: true });
-    items.scrollTop = saved ? saved.top : 0;
-    items.scrollLeft = saved ? saved.left : 0;
-    const active = rows.querySelector('thead [aria-pressed="true"]');
-    if (!saved && active) {
-        const start = rows.querySelector("th").getBoundingClientRect().right;
-        items.scrollLeft = active.getBoundingClientRect().left - start;
+    const card = rows.querySelector(".equipment-current");
+    const pin = card && !card.querySelector('[aria-expanded="true"]') &&
+        card.offsetHeight < items.clientHeight / 2;
+    card?.classList.toggle("pinned", pin);
+    items.style.setProperty("--equipment-offset", pin ? card.offsetHeight + "px" : "");
+}
+
+function positionEquipment(state) {
+    const { items, rows } = pageList;
+    sizeEquipmentHeader();
+    const saved = equipmentPositions.get(equipmentPage(state.equipment));
+    const selected = saved && rows.querySelector(`[data-input="${saved.action}"][data-value="${saved.cursor}"]`);
+    const focus = selected?.getClientRects().length ? selected :
+        [...rows.querySelectorAll("button, details:not([open]) > summary")].find(el => el.getClientRects().length);
+    (focus ?? rows).focus({ preventScroll: true });
+    items.scrollTop = saved?.top ?? 0;
+    if (selected && saved.action === "menu-preview" && !selected.closest(".pinned")) {
+        selected.scrollIntoView({ block: state.equipment.expanded === saved.cursor ? "start" : "nearest" });
     }
     lastMenuScrollSize = menuScrollSize(items);
 }
 
-function navigateEquipment(event) {
-    const { items, rows } = pageList;
-    if (event.key === "?" || event.key === "d") {
-        event.preventDefault();
-        if (!event.repeat) showEquipmentDialog(event.key);
-        return;
+function equipmentCard(row, state) {
+    const { current, expanded, properties, canCompare } = state.equipment;
+    const card = document.createElement("div");
+    card.className = "equipment-card";
+    if (row.index === current) {
+        card.classList.add("equipment-current");
+        const heading = document.createElement("h3");
+        heading.textContent = "Currently equipped";
+        card.append(heading);
     }
-    if (event.key === "I" || event.key === "x") {
-        event.preventDefault();
-        if (!event.repeat && menuCursor >= 0) sendInput({ type: "menu-preview", code: menuCursor });
-        return;
+    const button = makeMenuButton(row);
+    button.dataset.input = "menu-preview";
+    button.setAttribute("aria-expanded", String(expanded === row.index));
+    const label = button.firstElementChild;
+    if (row.visual) button.prepend(menuSymbol(row.visual));
+    if (row.effects?.length) {
+        const effects = document.createElement("small");
+        effects.className = "equipment-effects";
+        if (properties) {
+            const value = document.createElement("strong");
+            value.textContent = row.effects[0];
+            effects.append(value);
+            if (row.effects.length > 1) effects.append(" · ", row.effects.slice(1).join(" · "));
+        } else {
+            effects.textContent = row.effects.join(" · ");
+        }
+        label.append(effects);
     }
-    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-        event.preventDefault();
-        const width = rows.querySelector("thead button").offsetWidth;
-        items.scrollLeft += event.key === "ArrowLeft" ? -width : width;
-        return;
+    card.append(button);
+    if (expanded === row.index) {
+        const body = document.createElement("div");
+        body.className = "detail-text";
+        renderDescription(body, state.description || "No further information.");
+        card.append(body);
+        if (canCompare) card.append(makeInput("menu-row", row.index, "Compare with…"));
     }
-    const step = { ArrowUp: -1, ArrowDown: 1, k: -1, j: 1 }[event.key];
-    if (!step) return;
-    event.preventDefault();
-    const buttons = [...rows.querySelectorAll('[data-input="menu-row"]')];
-    const current = buttons.findIndex(button => Number(button.dataset.value) === menuCursor);
-    const button = buttons[Math.max(0, current + step)];
-    if (!button) return;
-    menuCursor = Number(button.dataset.value);
-    highlightMenuRow(rows, menuCursor);
-    button.focus({ preventScroll: true });
-    const bounds = button.getBoundingClientRect();
-    const top = rows.querySelector("thead").getBoundingClientRect().bottom;
-    const bottom = items.getBoundingClientRect().bottom;
-    if (bounds.top < top) items.scrollTop += bounds.top - top;
-    else if (bounds.bottom > bottom) items.scrollTop += bounds.bottom - bottom;
+    return card;
 }
 
-function renderMenu(state, description = state?.listChoice ? "" : state?.description ?? "") {
+function filterProperties(search, groups) {
+    const query = search.value.trim().toLowerCase();
+    let matches = 0;
+    for (const section of groups) {
+        let any = false;
+        for (const button of section.querySelectorAll("button")) {
+            button.hidden = !button.dataset.name.includes(query);
+            if (!button.hidden) any = true;
+        }
+        section.hidden = !any;
+        if (any) ++matches;
+        if (query && section.dataset.wasOpen === undefined) section.dataset.wasOpen = String(section.open);
+        if (query) section.open = any;
+        else if (section.dataset.wasOpen !== undefined) {
+            section.open = section.dataset.wasOpen === "true";
+            delete section.dataset.wasOpen;
+        }
+    }
+    pageList.empty.hidden = matches > 0;
+    pageList.items.scrollTop = 0;
+}
+
+function renderEquipment(state) {
+    const { summary, sections, rows, empty } = pageList;
+    const { selection, current, properties, restore, status } = state.equipment;
+    const index = selection < 0;
+    const page = equipmentPage(state.equipment);
+    if (!restore) {
+        if (index) equipmentPositions.clear();
+        else equipmentPositions.delete(page);
+    }
+    const saved = equipmentPositions.get(page);
+    sections.setAttribute("aria-label", "Compare equipment");
+    summary.replaceChildren();
+    rows.replaceChildren();
+    const groups = new Map();
+    const entries = index && properties ?
+        [...state.rows].sort((a, b) => Number(!!b.entryCount) - Number(!!a.entryCount)) : state.rows;
+    for (const row of entries) {
+        let parent = rows;
+        if (row.group) {
+            if (!groups.has(row.group)) {
+                const group = document.createElement("details");
+                group.dataset.group = row.group;
+                const title = document.createElement("summary");
+                title.textContent = row.group;
+                group.append(title);
+                group.open = saved?.groups?.get(row.group) ?? (!index && (groups.size === 0 || !row.collapsible));
+                groups.set(row.group, group);
+                rows.append(group);
+            }
+            parent = groups.get(row.group);
+        }
+        if (index) {
+            const button = makeMenuButton(row);
+            if (properties) button.dataset.name = row.name.toLowerCase();
+            else button.classList.add("equipment-slot");
+            if (row.visual) button.prepend(menuSymbol(row.visual));
+            const count = document.createElement("span");
+            count.className = "knowledge-count";
+            count.textContent = row.entryCount;
+            button.append(count);
+            const noun = properties ? "item" : "replacement";
+            button.setAttribute("aria-label", [row.name, row.detail,
+                row.entryCount + " " + noun + (row.entryCount === 1 ? "" : "s")].filter(Boolean).join(", "));
+            parent.append(button);
+        } else {
+            parent.append(equipmentCard(row, state));
+        }
+    }
+    if (!index) {
+        for (const group of groups.values()) group.firstChild.append(` (${group.childElementCount - 1})`);
+    }
+    empty.hidden = index || groups.size > 0;
+    empty.textContent = index ? "No matches." : properties ? "No items with this known property." : "No replacements for this slot.";
+    if (index && properties) {
+        const search = document.createElement("input");
+        search.type = "search";
+        search.autocomplete = "off";
+        search.placeholder = "Search properties";
+        search.setAttribute("aria-label", search.placeholder);
+        search.value = saved?.search ?? "";
+        search.addEventListener("input", () => filterProperties(search, groups.values()));
+        summary.append(search);
+        if (search.value) filterProperties(search, groups.values());
+    } else if (!index && properties) {
+        const player = document.createElement("strong");
+        player.textContent = "@ Player";
+        summary.append(player, status);
+    } else if (!index && current < 0) {
+        summary.textContent = "Empty slot";
+    }
+    summary.hidden = !summary.childNodes.length;
+}
+
+function navigateEquipment(event) {
+    const { sections, rows, summary } = pageList;
+    const search = summary.querySelector("input");
+    const typing = event.target === search;
+    if (!typing && !sections.hidden && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+        event.preventDefault();
+        if (!event.repeat) sections.children[event.key === "ArrowLeft" ? 0 : 1].click();
+        return;
+    }
+    const step = event.key === "ArrowDown" || (typing && event.key === "Enter") ? 1 :
+        event.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const choices = [...rows.querySelectorAll("summary, button:enabled")].filter(el => el.getClientRects().length);
+    const next = choices.indexOf(document.activeElement) + step;
+    (next < 0 ? search ?? choices[0] : choices[next])?.focus();
+}
+
+function renderMenu(state, description = state?.listChoice || state?.equipment ? "" : state?.description ?? "") {
     const { screen: menuScreen, description: menuDescription, rows: menuRows,
         sections: menuSections, summary: menuSummary, items: menuItems, empty: menuEmpty } = activeList;
     menuScreen.hidden = !state;
@@ -4793,7 +4807,7 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
     menuScreen.classList.toggle("unique-menu", state?.uniqueFilter !== undefined);
     menuScreen.classList.toggle("knowledge-stats", !!state?.summary);
     menuScreen.classList.toggle("knowledge-card", !!state?.card);
-    menuScreen.classList.toggle("equipment-overview", !!state?.equipment);
+    menuScreen.classList.toggle("equipment-browser", !!state?.equipment);
     const outcome = !!context.outcome;
     const saveSlots = mode === "save-slots";
     menuActions.classList.toggle("birth-actions", Boolean(state?.birth));
@@ -4824,8 +4838,14 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
     const scrollArea = scrollItems ? menuItems : menuScreen;
     activeList.scrollArea = scrollArea;
     menuCursor = state.cursor;
+    menuSections.replaceChildren(...(state.sections ?? []).map((section) => {
+        const button = makeInput("menu-section", section.id, section.label);
+        button.disabled = (section.active && state.useItems === undefined) || section.enabled === false;
+        button.setAttribute("aria-pressed", String(section.active));
+        return button;
+    }));
     if (state.equipment) {
-        renderEquipmentTable(state);
+        renderEquipment(state);
         return;
     }
     const query = state.search ? knowledgeSearch.value.trim().toLowerCase() : "";
@@ -4839,12 +4859,6 @@ function renderMenu(state, description = state?.listChoice ? "" : state?.descrip
             `${results.count} ${results.count === 1 ? "match" : "matches"}` : state.summary || state.burden || raceSummary || "";
         menuSummary.hidden = !menuSummary.textContent;
     }
-    menuSections.replaceChildren(...(state.sections ?? []).map((section) => {
-        const button = makeInput("menu-section", section.id, section.label);
-        button.disabled = (section.active && state.useItems === undefined) || section.enabled === false;
-        button.setAttribute("aria-pressed", String(section.active));
-        return button;
-    }));
     menuEmpty.hidden = rows.length > 0 || !!state.card;
     menuEmpty.textContent = saveSlots ? "No saved games." : query ? "No matches." :
         state.uniqueFilter !== undefined ? "No uniques match this filter." :
@@ -5223,6 +5237,7 @@ const menuResize = new ResizeObserver((entries) => {
         if (selected) scrollMenuRowIntoView(selected, pageList.scrollArea);
     }
     if (entries.some(({ target }) => target === scrollArea)) {
+        if (menu?.equipment) sizeEquipmentHeader();
         const previous = lastMenuScrollSize;
         const size = menuScrollSize(scrollArea);
         lastMenuScrollSize = size;
@@ -5783,7 +5798,7 @@ document.addEventListener("keydown", (event) => {
         return;
     }
     cancelMapSwipe();
-    if (deleteSaveDialog.open || importSaveDialog.open || exportSaveDialog.open || messageDialog.open || equipmentDialog.open) return;
+    if (deleteSaveDialog.open || importSaveDialog.open || exportSaveDialog.open || messageDialog.open) return;
     if (menu?.search || event.target === knowledgeSearch) {
         if (event.isComposing) return;
         if (event.key === "Escape") {
@@ -5868,9 +5883,9 @@ document.addEventListener("keydown", (event) => {
         return;
     }
     if (openPanel || listSelection?.reading) return;
-    if (menu?.equipment && !event.ctrlKey && !event.metaKey) {
-        navigateEquipment(event);
-        if (event.defaultPrevented) return;
+    if (menu?.equipment && event.key !== "Escape") {
+        if (!event.ctrlKey && !event.metaKey) navigateEquipment(event);
+        return;
     }
     if (event.ctrlKey || event.metaKey) {
         const key = event.key.toLowerCase();

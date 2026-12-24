@@ -429,15 +429,6 @@
                 <p id="trade-summary" aria-live="polite" hidden></p>
             </section>
             <fieldset id="menu-actions" aria-label="Menu actions" disabled hidden></fieldset>
-            <fieldset id="equipment-actions" aria-label="Equippable comparison" disabled hidden>
-                <button type="button" data-key="C">Sources</button>
-                <button type="button" data-key="V" id="equipment-group"></button>
-                <button type="button" data-key="q">Filter</button>
-                <button type="button" data-key="Escape">Back</button>
-                <button type="button" data-key="r" id="equipment-reverse">Reverse</button>
-                <button type="button" data-key="R">Reset</button>
-                <button type="button" id="equipment-more" aria-label="More actions" aria-haspopup="dialog">•••</button>
-            </fieldset>
             <p id="option-save-status" role="status" hidden></p>
             <fieldset id="quantity" class="key-panel" aria-label="Quantity" disabled hidden></fieldset>
             <fieldset id="option-digits" class="key-panel" aria-label="Enter a number" disabled hidden></fieldset>
@@ -632,28 +623,6 @@
             <button>Back</button>
             <button id="confirm-export-save" class="confirm-action" type="button" disabled>Export</button>
         </form>
-    </dialog>
-    <dialog id="equipment-dialog" aria-labelledby="equipment-title">
-        <h2 id="equipment-title">Equippable comparison</h2>
-        <div id="equipment-options">
-            <button type="button" id="equipment-help">Help</button>
-            <button type="button" id="equipment-export">Dump as file</button>
-        </div>
-        <div id="equipment-guide" tabindex="0" hidden>
-            <p><strong>@ Player</strong> combines your current equipment and character properties, including timed effects.</p>
-            <p>Scroll sideways to see more columns. Tap a heading or use Filter to choose one property. Changing groups keeps the filter.</p>
-            <p>Choose With or Without for known effects. Hindrances start with Without. For modifiers, choose positive values or values at or below zero. Unknown values match neither choice.</p>
-            <p id="equipment-legend">? unknown · . no effect · + resistance or active · - vulnerable · * immune · ~ resistance and vulnerability · +2 or -2 modifier · s sustain · +2s both · +2? sustain unknown</p>
-            <p>! marks a timed effect, ^ adds timed resistance to permanent resistance, % marks timed immunity and = marks timed vulnerability. A dot can also mean opposite effects cancel out.</p>
-            <p>Possessions includes equipment, inventory, the floor here and Home. All items adds stores. Carried items includes only equipment and inventory.</p>
-            <p>Tap an item to compare it or the info button to examine it. Compare with… lets you choose any other item. Differences compare the items themselves. Your equipment stays unchanged.</p>
-            <p>↑ ↓ select · ← → scroll · Enter compare · I examine · q filter · ! opposite filter · c sources · v properties · r reverse · R reset · ? help · d dump as file · Esc back</p>
-        </div>
-        <div id="equipment-download" hidden>
-            <p role="status"></p>
-            <a download target="_blank" rel="noopener" hidden>Download file</a>
-        </div>
-        <form method="dialog"><button>Back</button></form>
     </dialog>
     <template id="menu-list-template">
         <div class="menu-summary" hidden></div>

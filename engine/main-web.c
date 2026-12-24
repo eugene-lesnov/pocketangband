@@ -1394,24 +1394,20 @@ EM_JS(void, web_set_row_group, (const char *name, bool collapsible), {
     row.collapsible = !!collapsible;
 });
 
-EM_JS(void, web_set_equipment_overview, (const char *source, const char *group, const char *filter,
-        bool reverse, bool restore, const char *filename), {
-    Module['inputMenu'].equipment = { source: UTF8ToString(source), group: UTF8ToString(group),
-        filter: UTF8ToString(filter), reverse: !!reverse, restore: !!restore, filename: UTF8ToString(filename),
-        columns: [], cells: [] };
-});
-
-EM_JS_DEPS(web_add_equipment_column, "$UTF32ToString");
-EM_JS(void, web_add_equipment_column, (int index, const wchar_t *label, const char *name, bool active), {
-    Module['inputMenu'].equipment.columns.push({ index, label: UTF32ToString(label).trim(),
-        name: UTF8ToString(name), active: !!active });
-});
-
-EM_JS(void, web_add_equipment_cell, (const char *symbol, const char *detail), {
+EM_JS(void, web_set_equipment_page, (bool properties, int selection, int current, int expanded,
+        const char *status, bool restore, bool can_compare), {
     const menu = Module['inputMenu'];
-    const owner = menu.rows.at(-1) ?? menu.equipment;
-    if (!owner.cells) owner.cells = [];
-    owner.cells.push({ symbol: UTF8ToString(symbol), detail: UTF8ToString(detail) });
+    menu.equipment = { properties: !!properties, selection, current, expanded,
+        status: status ? UTF8ToString(status) : "", restore: !!restore, canCompare: !!can_compare };
+    if (selection < 0) {
+        menu.sections = ["By slot", "By property"].map((label, id) => ({ id, label, active: id === properties }));
+    }
+});
+
+EM_JS(void, web_add_equipment_effect, (const char *text), {
+    const row = Module['inputMenu'].rows.at(-1);
+    if (!row.effects) row.effects = [];
+    row.effects.push(UTF8ToString(text));
 });
 
 void web_set_row_symbol(int attr, wchar_t symbol)
