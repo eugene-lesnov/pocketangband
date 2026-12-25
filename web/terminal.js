@@ -583,7 +583,9 @@ for (const saved of Object.values(preferences.shortcuts)) {
 }
 
 function loadPreferences() {
-    const defaults = { mapButtonSide: "left", tiles: 0, lastSave: "", useCategories: {}, shortcuts: {} };
+    const defaults = {
+        mapButtonSide: "left", tiles: 0, lastSave: "", useCategories: {}, shortcuts: {}, expandedMenus: {},
+    };
     try {
         const saved = JSON.parse(localStorage.getItem(preferencesKey));
         if (!saved || typeof saved !== "object" || Array.isArray(saved)) return defaults;
@@ -599,6 +601,7 @@ function loadPreferences() {
         if (!graphicsModes.has(saved.tiles)) saved.tiles = defaults.tiles;
         if (!saved.useCategories || Array.isArray(saved.useCategories)) saved.useCategories = {};
         if (!saved.shortcuts || Array.isArray(saved.shortcuts)) saved.shortcuts = {};
+        if (!saved.expandedMenus || Array.isArray(saved.expandedMenus)) saved.expandedMenus = {};
         return saved;
     } catch {
         return defaults;
@@ -1437,6 +1440,39 @@ function isChoosing() {
 function isExpandableList(state) {
     return !!state?.burden || !!state?.listChoice ||
         !!(state?.choice && state.store && !isShopStockChoice(state));
+}
+
+const pickerKeysByField = [
+    ["burden", "inventory"],
+    ["useItems", "use"],
+    ["pickup", "pickup"],
+    ["card", "knowledge-card"],
+];
+
+function pickerKey() {
+    if (inspectingChoice) return "choice-details";
+    if (context.trade) return `trade:${context.trade.verb}`;
+    if (!menu || menu.birth || !(menu.burden || menu.choice)) return;
+
+    for (const [field, key] of pickerKeysByField) {
+        if (menu[field] !== undefined) return key;
+    }
+    if (menu.store) return menu.store.home ? "home" : "store";
+    if (!menu.listChoice && menu.selectionTitle) return "item-actions";
+
+    const type = menu.listChoice ? "list" : "choice";
+    return `${type}:${menu.selectionTitle || menu.title || menu.prompt}`;
+}
+
+function menuExpanded(key, fallback) {
+    const saved = key && preferences.expandedMenus[key];
+    return typeof saved === "boolean" ? saved : fallback;
+}
+
+function saveMenuExpansion(key, expanded) {
+    if (!key) return;
+    preferences.expandedMenus[key] = expanded;
+    savePreferences();
 }
 
 function isTargeting() {
@@ -2411,6 +2447,7 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     if (!stableHeight || (describedList && pickerList.state?.id !== menu.id)) {
         controls.style.removeProperty("--picker-height");
     }
+    if (choosing) pickerExpanded = menuExpanded(pickerKey(), pickerExpanded);
     main.classList.toggle("picker-expanded", choosing && pickerExpanded);
     mainView.inert = choosing;
     hud.inert = choosing || !menuBackdrop.hidden;
@@ -2657,6 +2694,12 @@ function closeInspectionPanel() {
     main.classList.remove("inspection-expanded");
 }
 
+function inspectionKey() {
+    if (context.mapDetail) return "map-details";
+    const list = context.sortByExp === undefined ? "visible-items" : "visible-monsters";
+    return context.listSelection?.reading ? list + "-details" : list;
+}
+
 function updateDetailsScreen() {
     const { detail, list, listSelection, mapDetail, prompt, sortByExp } = context;
     const readingEntry = listSelection?.reading ? listSelection : undefined;
@@ -2671,6 +2714,7 @@ function updateDetailsScreen() {
         if (!inspectionPanel.hidden) closeInspectionPanel();
         return;
     }
+    if (inspectionPanel.hidden || opening) inspectionExpanded = menuExpanded(inspectionKey(), inspectionExpanded);
     inspectionPanel.hidden = false;
     if (!inspectionExpanded) inspectionToggle.hidden = true;
     if (mapDetail) inspectionTitle.textContent = `${mapDetail.monsterName ?? prompt} · ${mapDetail.location}`;
@@ -2784,6 +2828,7 @@ inspectionResize.observe(listDetailsScreen);
 inspectionToggle.addEventListener("click", () => {
     if (inspectionToggle.hidden || inspectionToggle.disabled) return;
     inspectionExpanded = !inspectionExpanded;
+    saveMenuExpansion(inspectionKey(), inspectionExpanded);
     updateInspectionToggle();
 });
 
@@ -5756,6 +5801,7 @@ window.addEventListener("resize", () => {
 pickerToggle.addEventListener("click", () => {
     if (pickerToggle.hidden || pickerToggle.disabled) return;
     pickerExpanded = !pickerExpanded;
+    saveMenuExpansion(pickerKey(), pickerExpanded);
     updateView();
     updateControls();
     const selected = pickerList.rows.querySelector('[aria-current="true"]');
