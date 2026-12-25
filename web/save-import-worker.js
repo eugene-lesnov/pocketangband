@@ -14,7 +14,6 @@ self.onmessage = async ({ data: { data, userDirectory } }) => {
     try {
         const game = await createAngband({
             validateImport: true,
-            usesDpad: () => false,
             takeInput: () => undefined,
             flushInput() {},
             sendFrame() {},

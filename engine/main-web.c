@@ -3,6 +3,8 @@
 #include "main.h"
 #include "buildid.h"
 #include "cave.h"
+#include "effects.h"
+#include "effects-info.h"
 #include "game-input.h"
 #include "game-world.h"
 #include "grafmode.h"
@@ -25,6 +27,7 @@
 #include "obj-util.h"
 #include "object.h"
 #include "player.h"
+#include "player-attack.h"
 #include "player-calcs.h"
 #include "player-path.h"
 #include "player-properties.h"
@@ -50,6 +53,7 @@
 #include "ui-prefs.h"
 #include "ui-target.h"
 #include "z-file.h"
+#include "z-rand.h"
 #include "z-type.h"
 #include <emscripten.h>
 
@@ -68,6 +72,11 @@ static const struct web_text_entry *text_entry;
 static const char *cast_warning;
 static cmd_code direction_command;
 static struct command *aim_command;
+static cmd_code aim_action;
+static bool aim_at_monster;
+static int aim_beam_length;
+static bool aim_strike;
+static struct command *effect_spell;
 static bool web_has_overhead_map(void);
 static bool background_save;
 static bool store_changed;
@@ -318,10 +327,13 @@ cmd_code web_set_direction_command(cmd_code code)
 }
 
 EM_JS(void, set_aim_options, (bool current, int target_count,
-        int x, int y, const int *path, int length, const char *description, bool can_inspect), {
+        int x, int y, const int *path, int length, const char *description, bool can_inspect,
+        int direction, bool location_only, bool monster_only, bool can_select, bool targets_player), {
     Module['inputContext'] = { current: !!current, targetCount: target_count, target: current ? { x, y } : undefined,
         aimPath: length ? HEAP32.slice(path >>> 2, (path >>> 2) + length) : undefined,
-        targetDescription: UTF8ToString(description), canInspect: !!can_inspect, prepared: Module['aimCommand'] };
+        aimDirection: direction, locationOnly: !!location_only, monsterOnly: !!monster_only, canSelect: !!can_select,
+        targetDescription: UTF8ToString(description), canInspect: !!can_inspect, targetsPlayer: !!targets_player,
+        prepared: Module['aimCommand'] };
 });
 
 EM_JS(void, set_aim_command, (const char *name, int mana), {
@@ -334,6 +346,11 @@ void web_set_aim_command(struct command *cmd)
     int mana = -1, index;
     struct object *obj;
     aim_command = cmd;
+    aim_action = cmd ? cmd->code : CMD_NULL;
+    aim_at_monster = false;
+    aim_beam_length = 0;
+    aim_strike = false;
+    target_set_adjacent_only(false);
     if (!cmd) {
         set_aim_command(NULL, -1);
         return;
@@ -341,8 +358,24 @@ void web_set_aim_command(struct command *cmd)
     if (cmd->code == CMD_CAST && cmd_get_arg_choice(cmd, "spell", &index) == CMD_OK) {
         const struct class_spell *spell = spell_by_index(player, index);
         my_strcpy(name, spell->name, sizeof(name));
+        web_spell_cost(name, sizeof(name), spell);
+        for (struct effect *e = spell->effect; e; e = effect_next(e)) {
+            if (e->index == EF_CURSE || e->index == EF_COMMAND || e->index == EF_SINGLE_COMBAT ||
+                    e->index == EF_MOVE_ATTACK || e->index == EF_MELEE_BLOWS)
+                aim_at_monster = true;
+            if (e->index == EF_MELEE_BLOWS) target_set_adjacent_only(true);
+            if (e->index == EF_SHORT_BEAM)
+                aim_beam_length = e->radius + (e->other > 0 ? player->lev / e->other : 0);
+            if (e->index == EF_STRIKE) aim_strike = true;
+        }
         mana = spell->smana;
     } else if (cmd_get_arg_item(cmd, "item", &obj) == CMD_OK && obj) {
+        if (aim_action == CMD_USE) {
+            if (tval_is_ammo(obj)) aim_action = CMD_FIRE;
+            else if (tval_is_wand(obj)) aim_action = CMD_USE_WAND;
+            else if (tval_is_rod(obj)) aim_action = CMD_USE_ROD;
+            else if (obj_is_activatable(obj)) aim_action = CMD_ACTIVATE;
+        }
         object_desc(name, sizeof(name), obj, ODESC_PREFIX | ODESC_FULL, player);
     } else {
         my_strcpy(name, cmd_verb(cmd->code), sizeof(name));
@@ -350,9 +383,48 @@ void web_set_aim_command(struct command *cmd)
     set_aim_command(name, mana);
 }
 
+bool web_requires_monster(void)
+{
+    return aim_at_monster || player->timed[TMD_COMMAND];
+}
+
+static bool aiming_projectile(void)
+{
+    return aim_action == CMD_FIRE || aim_action == CMD_THROW;
+}
+
+bool web_can_aim_at(struct loc grid)
+{
+    if (!square_in_bounds_fully(cave, grid)) return false;
+    if (web_requires_monster()) return target_able(square_monster(cave, grid));
+    return !aiming_projectile() || !loc_eq(grid, player->grid);
+}
+
+bool web_valid_aim(int dir)
+{
+    struct loc grid;
+    if (dir != DIR_TARGET) return dir != DIR_UNKNOWN && !web_requires_monster();
+    if (!target_okay()) return false;
+    if (web_requires_monster()) return target_get_monster() != NULL;
+    target_get(&grid);
+    return web_can_aim_at(grid);
+}
+
+void web_set_effect_spell(struct command *cmd)
+{
+    effect_spell = cmd;
+}
+
+bool web_begin_spell_aim(void)
+{
+    if (!effect_spell) return false;
+    web_set_aim_command(effect_spell);
+    return true;
+}
+
 void web_mark_nearest_fire(void)
 {
-    if (aim_command && aim_command->code == CMD_FIRE) aim_command->fire_at_nearest = true;
+    if (aim_action == CMD_FIRE) aim_command->fire_at_nearest = true;
 }
 
 struct web_store_trade {
@@ -545,27 +617,17 @@ void web_set_direction_center(bool available)
     }, label);
 }
 
-EM_JS(bool, web_uses_dpad, (void), {
-    return Module['usesDpad']();
-});
-
-EM_JS(void, publish_target_options, (bool free_aim, int count, bool can_select,
-        bool can_inspect, bool attack, bool looking, int x, int y), {
-    Module['targetOptions'] = { ...Module['inputContext'], freeAim: !!free_aim, targetCount: count,
-        canSelect: !!can_select, canInspect: !!can_inspect, attack: !!attack, looking: !!looking,
-        targetCell: { x, y } };
+EM_JS(void, publish_target_options, (bool free_aim, bool can_select,
+        bool can_inspect, bool attack, bool looking), {
+    Module['targetOptions'] = { ...Module['inputContext'], freeAim: !!free_aim,
+        canSelect: !!can_select, canInspect: !!can_inspect, attack: !!attack, looking: !!looking };
 });
 
 void web_set_target_options(bool free_aim, int count, bool can_select,
         bool can_inspect, bool attack, bool looking, int x, int y)
 {
-    const bool dpad = web_uses_dpad();
-    const bool overhead = !dpad && web_has_overhead_map();
-    const term *map = overhead ? angband_term[WEB_MAP_TERM] : Term;
-    if (!dpad) web_set_aim_options(loc(x, y));
-    publish_target_options(free_aim, count, can_select, can_inspect, attack, looking,
-        (overhead ? 0 : COL_MAP) + (x - map->offset_x) * tile_width,
-        (overhead ? 0 : ROW_MAP) + (y - map->offset_y) * tile_height);
+    web_set_aim_options(loc(x, y), count, -1);
+    publish_target_options(free_aim, can_select, can_inspect, attack, looking);
 }
 
 EM_JS(void, web_set_monster_sort, (bool by_exp), {
@@ -651,6 +713,7 @@ EM_JS(void, set_detail_text, (const wchar_t *text, const uint8_t *attrs, size_t 
     if (target === "card") Module['inputMenu'].card = detail;
     else if (target === "menu") Module['inputMenu'].description = detail;
     else if (target === "list") Module['listDetail'] = detail;
+    else if (target === "shortcut") Module['shortcutChoices'].at(-1).description = detail;
     else if (target === "trade") context.trade.description = detail;
     else if (target === "results") context.resultsList.sections.at(-1).entries.at(-1).description = detail;
     else if (context?.mapDetail) context.detail = detail;
@@ -1183,6 +1246,15 @@ EM_JS(void, set_use_item_sections, (int current, const char *path, bool initial)
         .map((label, id) => ({ id, label, active: id === current }));
 });
 
+static void append_device_failure(char *detail, size_t size, const struct object *obj)
+{
+    if (!obj_can_fail(obj)) return;
+    if (detail[0]) my_strcat(detail, " · ", size);
+    if (object_effect_is_known(obj))
+        my_strcat(detail, format("%d%% fail", (9 + get_use_device_chance(obj)) / 10), size);
+    else my_strcat(detail, "? fail", size);
+}
+
 static void render_use_items(struct menu *menu)
 {
     struct use_item_menu *data = menu_priv(menu);
@@ -1200,14 +1272,7 @@ static void render_use_items(struct menu *menu)
         if (unavailable) {
             my_strcat(detail, detail[0] ? " · " : "", sizeof(detail));
             my_strcat(detail, unavailable, sizeof(detail));
-        } else if (obj_can_fail(obj)) {
-            char failure[32];
-            if (object_effect_is_known(obj))
-                strnfmt(failure, sizeof(failure), "%d%% fail", (9 + get_use_device_chance(obj)) / 10);
-            else my_strcpy(failure, "? fail", sizeof(failure));
-            my_strcat(detail, detail[0] ? " · " : "", sizeof(detail));
-            my_strcat(detail, failure, sizeof(detail));
-        }
+        } else append_device_failure(detail, sizeof(detail), obj);
         web_add_menu_row(i, name, detail, NULL, use_item_tag(menu, i), !unavailable);
         web_set_menu_row_color(obj->kind->base->attr, false);
     }
@@ -1598,14 +1663,351 @@ EM_JS(void, send_frame, (int map, int width, int height, const wchar_t *chars,
     Module['sendFrame'](frame);
 });
 
-EM_JS(void, send_quick_actions, (bool cast, bool fire, bool commanding, int commanded_x, int commanded_y,
-        bool can_steal), {
-    Module['worldQuickActions'] = {
-        cast: !!cast, fire: !!fire, commanding: !!commanding,
-        commandedMonster: commanded_x >= 0 && commanded_y >= 0 ? { x: commanded_x, y: commanded_y } : undefined,
-        canSteal: !!can_steal,
-    };
+EM_JS(void, web_merge_shortcut, (unsigned from, unsigned to), {
+    if (!Module['shortcutMerges']) Module['shortcutMerges'] = [];
+    Module['shortcutMerges'].push({ from, to });
 });
+
+EM_JS(void, send_quick_actions, (bool cast, bool fire, bool fire_nearest,
+        bool commanding, int commanded_x, int commanded_y, bool can_steal, bool magic), {
+    Module['worldQuickActions'] = {
+        cast: !!cast, fire: !!fire, fireNearest: !!fire_nearest,
+        commanding: !!commanding, magic: !!magic,
+        commandedMonster: commanded_x >= 0 && commanded_y >= 0 ? { x: commanded_x, y: commanded_y } : undefined,
+        canSteal: !!can_steal, shortcuts: [],
+    };
+    if (!commanding && Module['shortcutMerges']) {
+        Module['worldQuickActions'].merges = Module['shortcutMerges'];
+        Module['shortcutMerges'] = undefined;
+    }
+});
+
+struct web_shortcut {
+    char *id;
+    cmd_code command;
+    struct object *item;
+    const struct class_spell *spell;
+    int count;
+    const char *reason;
+};
+
+static cmd_code shortcut_command(struct object *obj)
+{
+    if (!obj->known || obj->known->kind != obj->kind) return CMD_NULL;
+    if (tval_is_wearable(obj)) {
+        if (obj->kind->flavor && !object_flavor_is_aware(obj)) return CMD_NULL;
+        if (!object_effect(obj->known) || object_effect(obj->known) != object_effect(obj))
+            return CMD_NULL;
+        return obj_is_activatable(obj) ? CMD_ACTIVATE : CMD_NULL;
+    }
+    if (!object_flavor_is_aware(obj)) return CMD_NULL;
+    if (tval_is_potion(obj)) return CMD_QUAFF;
+    if (tval_is_scroll(obj)) return CMD_READ_SCROLL;
+    if (tval_is_wand(obj)) return CMD_USE_WAND;
+    if (tval_is_staff(obj)) return CMD_USE_STAFF;
+    if (tval_is_rod(obj)) return CMD_USE_ROD;
+    if (tval_is_edible(obj)) return CMD_EAT;
+    return CMD_NULL;
+}
+
+static char *item_shortcut_id(const struct object *obj, cmd_code command, bool equipped)
+{
+    const struct object *known = obj->known;
+    int kind = obj->kind->flavor && !object_flavor_is_aware(obj) ?
+        -(int)obj->kind->flavor->fidx - 1 : obj->sval;
+    char *id = string_make(format("%s:%d:%d:%d:%d:%d:", cmd_verb(command), obj->tval,
+        kind, known->artifact ? known->artifact->aidx : 0,
+        known->ego ? known->ego->eidx : 0, known->activation ? known->activation->index : 0));
+    if (command == CMD_FIRE || command == CMD_THROW)
+        id = string_append(id, format("%d:%d:%d:%d:%d:%d:", equipped,
+            known->to_h, known->to_d, known->to_a, known->dd, known->ds));
+    if (obj->note) id = string_append(id, quark_str(obj->note));
+    return id;
+}
+
+static void add_item_shortcut(struct web_shortcut *list, int first, int *count,
+        struct object *obj, cmd_code command)
+{
+    static unsigned next_serial;
+    if (!obj->web_serial) obj->web_serial = ++next_serial;
+    bool projectile = command == CMD_FIRE || command == CMD_THROW;
+    char *id = item_shortcut_id(obj, command, object_is_equipped(player->body, obj));
+    for (int j = first; j < *count; j++) {
+        if (!streq(list[j].id, id)) continue;
+        if (command == CMD_QUAFF || command == CMD_READ_SCROLL || command == CMD_EAT ||
+                (projectile && !tval_can_have_charges(obj) && !tval_is_rod(obj) &&
+                    object_stackable(list[j].item, obj, OSTACK_LIST)))
+            list[j].count += obj->number;
+        else list[j].reason = "Multiple items";
+        string_free(id);
+        return;
+    }
+    const char *reason = projectile ? NULL : use_item_unavailable(obj);
+    if (command == CMD_FIRE && (!player_can_fire(player, false) || !obj_can_fire(obj)))
+        reason = "No compatible launcher";
+    if (command == CMD_EAT && player_is_shapechanged(player))
+        reason = "Cannot eat from your pack in this form";
+    list[(*count)++] = (struct web_shortcut) {
+        .id = id, .command = command, .item = obj, .count = obj->number, .reason = reason
+    };
+}
+
+static int collect_shortcuts(struct web_shortcut **out)
+{
+    const struct class_magic *magic = &player->class->magic;
+    int max = z_info->pack_size + z_info->quiver_size + player->body.count;
+    struct web_shortcut *list = mem_zalloc((max * 3 + magic->total_spells) * sizeof(*list));
+    int count = 0;
+    *out = list;
+    int capacity = z_info->pack_size + z_info->floor_size;
+    struct object **books = magic->total_spells ? mem_alloc(capacity * sizeof(*books)) : NULL;
+    int n = books ? scan_items(books, capacity, player, USE_INVEN | USE_FLOOR, obj_can_cast_from) : 0;
+    for (int i = 0; i < magic->num_books; i++) {
+        const struct class_book *book = &magic->books[i];
+        const char *reason = NULL;
+        struct object *obj = NULL;
+        for (int j = 0; j < n; j++) {
+            if (player_object_to_book(player, books[j]) != book) continue;
+            if (obj && object_is_carried(player, obj) && !object_is_carried(player, books[j])) continue;
+            if (obj && obj->note != books[j]->note) {
+                reason = "Multiple books";
+                break;
+            }
+            if (!obj) obj = books[j];
+        }
+        if (!obj) reason = "No book";
+        for (int j = 0; j < book->num_spells; j++) {
+            const struct class_spell *spell = &book->spells[j];
+            if (!spell_okay_to_cast(player, spell->sidx)) continue;
+            list[count++] = (struct web_shortcut) {
+                .id = string_make(format("cast:%d:%s", spell->sidx, spell->name)),
+                .command = CMD_CAST, .spell = spell, .item = obj, .reason = reason
+            };
+        }
+    }
+
+    mem_free(books);
+
+    int first_item = count;
+    for (int i = 0; i < max; i++) {
+        int slot = i - z_info->pack_size;
+        bool equipped = slot >= z_info->quiver_size;
+        struct object *obj = slot < 0 ? player->upkeep->inven[i] :
+            equipped ? slot_object(player, slot - z_info->quiver_size) : player->upkeep->quiver[slot];
+        if (!obj || !obj->known || obj->known->kind != obj->kind) continue;
+        cmd_code command = shortcut_command(obj);
+        if (command != CMD_NULL && equipped == (command == CMD_ACTIVATE))
+            add_item_shortcut(list, first_item, &count, obj, command);
+        if (!equipped && tval_is_ammo(obj))
+            add_item_shortcut(list, first_item, &count, obj, CMD_FIRE);
+        if (obj_can_throw(obj)) add_item_shortcut(list, first_item, &count, obj, CMD_THROW);
+    }
+    return count;
+}
+
+EM_JS(void, add_shortcut, (const char *id, const char *verb, const char *name, int mana,
+        const char *cost, int max_damage,
+        const char *noun, const char *reason, const char *missing, unsigned serial, int amount,
+        bool charges, int ready, const char *alternate_id), {
+    const word = UTF8ToString(verb);
+    const action = word[0].toUpperCase() + word.slice(1);
+    const actions = Module['worldQuickActions'];
+    if (noun && !actions.spellGroup) {
+        const singular = UTF8ToString(noun);
+        actions.spellGroup = singular[0].toUpperCase() + singular.slice(1) + "s";
+    }
+    actions.shortcuts.push({
+        id: UTF8ToString(id), action, label: action + " " + UTF8ToString(name),
+        mana, maxDamage: max_damage, serial, alternateId: alternate_id ? UTF8ToString(alternate_id) : undefined,
+        cost: cost ? UTF8ToString(cost) : undefined,
+        amount: ready >= 0 ? ready + "/" + amount + " ready" : amount < 0 ? "" :
+            (charges ? amount + (amount === 1 ? " charge" : " charges") : "×" + amount),
+        reason: reason ? UTF8ToString(reason) : "", missing: UTF8ToString(missing),
+    });
+});
+
+static void publish_shortcuts(void)
+{
+    struct web_shortcut *list;
+    int count = collect_shortcuts(&list);
+    for (int i = 0; i < count; i++) {
+        struct web_shortcut *entry = &list[i];
+        const struct object *obj = entry->item;
+        char name[256];
+        const char *missing = "Not in pack";
+        char cost[80];
+        int max_damage = 0;
+        int amount = -1, ready = -1;
+        bool charges = false;
+        if (entry->spell) {
+            const struct class_spell *spell = entry->spell;
+            my_strcpy(name, spell->name, sizeof(name));
+            strnfmt(cost, sizeof(cost), "Mana %d", spell->smana);
+            max_damage = web_spell_cost(cost, sizeof(cost), spell);
+            missing = "Not learned";
+        } else {
+            object_desc(name, sizeof(name), obj, ODESC_SINGULAR | ODESC_COMBAT, player);
+            if (entry->command == CMD_ACTIVATE) missing = "Not equipped";
+            else if (entry->command == CMD_FIRE || entry->command == CMD_THROW) {
+                missing = "Not available";
+                amount = entry->count;
+                if (object_is_equipped(player->body, obj)) my_strcat(name, " (equipped)", sizeof(name));
+            } else if (tval_can_have_charges(obj)) {
+                charges = true;
+                amount = obj->pval;
+            } else {
+                amount = entry->count;
+                if (tval_is_rod(obj)) ready = amount - number_charging(obj);
+            }
+            if (obj->note) {
+                const char *note = quark_str(obj->note);
+                my_strcat(name, format(" {%s}", note), sizeof(name));
+            }
+        }
+        char *alternate_id = NULL;
+        if (entry->command == CMD_THROW && !entry->reason && tval_is_melee_weapon(obj))
+            alternate_id = item_shortcut_id(obj, CMD_THROW, !object_is_equipped(player->body, obj));
+        add_shortcut(entry->id, cmd_verb(entry->command), name, entry->spell ? entry->spell->smana : -1,
+            entry->spell ? cost : NULL, max_damage,
+            entry->spell ? entry->spell->realm->spell_noun : NULL, entry->reason, missing,
+            entry->spell ? 0 : obj->web_serial, amount, charges, ready, alternate_id);
+        string_free(alternate_id);
+        string_free(entry->id);
+    }
+    mem_free(list);
+}
+
+EM_JS(void, add_shortcut_choice, (const char *id, const char *detail, const char *color,
+        const char *book, const char *info), {
+    Module['shortcutChoices'].push({
+        id: UTF8ToString(id), detail: UTF8ToString(detail), color: UTF8ToString(color),
+        book: book ? UTF8ToString(book) : undefined,
+        spellInfo: info ? UTF8ToString(info).trim() : undefined,
+    });
+});
+
+EMSCRIPTEN_KEEPALIVE void web_shortcut_choices(int first)
+{
+    bool saved_quick = Rand_quick;
+    uint32_t saved_value = Rand_value;
+    Rand_quick = true;
+    struct web_shortcut *list;
+    int count = collect_shortcuts(&list);
+    cmd_code command = first >= 0 && first < count ? list[first].command : CMD_NULL;
+    int book_index = -1;
+    const char *book = NULL;
+    for (int i = 0; i < count; i++) {
+        const struct web_shortcut *entry = &list[i];
+        if (entry->command != command) continue;
+        const struct object *obj = entry->item;
+        char detail[160] = "", color[8], info[30];
+        const char *status = NULL;
+        int attr = COLOUR_WHITE;
+        textblock *description;
+        if (entry->spell) {
+            int index = entry->spell->sidx;
+            if (book_index != entry->spell->bidx) {
+                book_index = entry->spell->bidx;
+                const struct class_book *source = &player->class->magic.books[book_index];
+                const struct object_kind *kind = lookup_kind(source->tval, source->sval);
+                book = kind ? kind->name : NULL;
+            }
+            status = web_spell_detail(index, detail, sizeof(detail), info, sizeof(info), &attr);
+            description = web_spell_description(index);
+        } else {
+            attr = obj->kind->base->attr;
+            bool projectile = command == CMD_FIRE || command == CMD_THROW;
+            if (projectile)
+                strnfmt(detail, sizeof(detail), "%s · ×%d", object_is_equipped(player->body, obj) ?
+                    "Equipped" : object_is_in_quiver(player, obj) ? "Quiver" : "Pack", entry->count);
+            else if (command == CMD_ACTIVATE)
+                my_strcpy(detail, entry->reason ? "Equipped" : "Equipped · Ready", sizeof(detail));
+            else if (tval_can_have_charges(obj))
+                strnfmt(detail, sizeof(detail), "%d charge%s", obj->pval, PLURAL(obj->pval));
+            else if (tval_is_rod(obj))
+                strnfmt(detail, sizeof(detail), "%d/%d ready", entry->count - number_charging(obj), entry->count);
+            else
+                strnfmt(detail, sizeof(detail), "×%d", entry->count);
+            if (!projectile) append_device_failure(detail, sizeof(detail), obj);
+            description = projectile ? object_info(obj, OINFO_NONE) : web_item_effect(obj);
+        }
+        if (entry->reason) my_strcat(detail, format(" · %s", entry->reason), sizeof(detail));
+        web_text_color(color, sizeof(color), attr);
+        add_shortcut_choice(entry->id, detail, color, book, status);
+        if (textblock_length(description)) publish_details(description, "shortcut");
+        textblock_free(description);
+    }
+    for (int i = 0; i < count; i++) string_free(list[i].id);
+    mem_free(list);
+    Rand_value = saved_value;
+    Rand_quick = saved_quick;
+}
+
+EM_JS(bool, selected_shortcut, (const char *id), {
+    return Module['selectedShortcut'] === UTF8ToString(id);
+});
+
+bool web_requires_manual_aim(void)
+{
+    struct loc grid;
+    return aim_command && (aim_command->web_shortcut ||
+        cmd_get_arg_point(aim_command, "map target", &grid) == CMD_OK);
+}
+
+static bool resolve_shortcut(const char *id, struct web_shortcut *result)
+{
+    if (player->timed[TMD_COMMAND]) return false;
+    struct web_shortcut *list;
+    int count = collect_shortcuts(&list);
+    bool found = false;
+    for (int i = 0; i < count; i++) {
+        if (!list[i].reason && list[i].item &&
+                (id ? streq(id, list[i].id) : selected_shortcut(list[i].id))) {
+            *result = list[i];
+            found = true;
+        } else {
+            string_free(list[i].id);
+        }
+    }
+    mem_free(list);
+    return found;
+}
+
+enum { WEB_SHORTCUT = 128 };
+
+static bool queue_shortcut(void)
+{
+    struct web_shortcut entry;
+    if (!resolve_shortcut(NULL, &entry)) return false;
+    bool queued = !cmdq_push(entry.command);
+    if (queued) cmdq_peek()->web_shortcut = quark_add(entry.id);
+    string_free(entry.id);
+    return queued;
+}
+
+bool web_prepare_shortcut(struct command *cmd, bool confirm)
+{
+    struct web_shortcut entry;
+    const char *id = quark_str(cmd->web_shortcut);
+    if (!id || !resolve_shortcut(id, &entry)) {
+        msg("You cannot repeat the previous command.");
+        return false;
+    }
+    string_free(entry.id);
+    if (cmd->code != entry.command) return false;
+    if (confirm) {
+        int mode = OPT(player, rogue_like_commands) ? KEYMAP_MODE_ROGUE : KEYMAP_MODE_ORIG;
+        int key = cmd_lookup_key(cmd->code, mode);
+        if (!key_confirm_command(key) || !get_item_allow(entry.item, key, cmd->code, false)) return false;
+        if (cmd->code == CMD_THROW && object_is_equipped(player->body, entry.item) &&
+                !verify_object("Throw", entry.item, player)) return false;
+        if (cmd->code == CMD_ACTIVATE && !object_is_known_artifact(entry.item) &&
+                !verify_object("Activate", entry.item, player)) return false;
+    }
+    cmd_set_arg_item(cmd, entry.spell ? "book" : "item", entry.item);
+    if (entry.spell) cmd_set_arg_choice(cmd, "spell", entry.spell->sidx);
+    return true;
+}
 
 static bool has_action_item(item_tester eligible, int locations)
 {
@@ -1654,14 +2056,17 @@ static bool can_throw_at_target(void)
 static void publish_quick_actions(void)
 {
     bool cast = has_action_item(obj_can_cast_from, USE_INVEN | USE_FLOOR);
-    bool fire = player_can_fire(player, false) &&
-        has_action_item(obj_can_fire, USE_INVEN | USE_QUIVER | USE_FLOOR);
+    bool launcher = player_can_fire(player, false);
+    bool quiver = launcher && has_action_item(obj_can_fire, USE_QUIVER);
+    bool fire = quiver || (launcher && has_action_item(obj_can_fire, USE_INVEN | USE_FLOOR));
     const struct monster *controlled = player->timed[TMD_COMMAND] ? get_commanded_monster() : NULL;
     struct loc commanded_cell = loc(-1, -1);
     if (controlled && monster_is_obvious(controlled) && !player->timed[TMD_IMAGE])
         commanded_cell = overhead_cell(controlled->grid);
-    send_quick_actions(cast, fire, player->timed[TMD_COMMAND] != 0, commanded_cell.x, commanded_cell.y,
-        player_has(player, PF_STEAL));
+    send_quick_actions(cast, fire, quiver,
+        player->timed[TMD_COMMAND] != 0, commanded_cell.x, commanded_cell.y,
+        player_has(player, PF_STEAL), player->class->magic.total_spells > 0);
+    if (!player->timed[TMD_COMMAND]) publish_shortcuts();
 }
 
 enum { LOW_LIGHT_FUEL = 50 };
@@ -1973,34 +2378,45 @@ void web_resize_map(void)
     Term_activate(previous);
 }
 
-struct loc web_direction_grid(int x, int y)
-{
-    if (direction_command == CMD_RUN && web_has_overhead_map()) return web_map_grid(x, y);
-    return web_target_grid(x, y);
-}
-
 struct loc web_target_grid(int x, int y)
 {
-    if (!web_uses_dpad() && web_has_overhead_map()) return web_map_grid(x, y);
+    if (web_has_overhead_map()) return web_map_grid(x, y);
     return loc(Term->offset_x + (x - COL_MAP) / tile_width,
         Term->offset_y + (y - ROW_MAP) / tile_height);
 }
 
-void web_set_aim_options(struct loc location)
+void web_set_aim_options(struct loc grid, int target_count, int direction)
 {
     const bool overhead = web_has_overhead_map();
     const term *map = overhead ? angband_term[WEB_MAP_TERM] : Term;
     const int origin_x = overhead ? 0 : COL_MAP;
     const int origin_y = overhead ? 0 : ROW_MAP;
-    const bool current = location.x || target_okay();
-    struct loc grid = location;
-    if (!location.x) target_get(&grid);
+    if (direction >= 0) grid = direction ? next_grid(player->grid, direction) : loc(-1, -1);
+    const bool current = grid.x >= 0;
+    bool targets_player = false;
 
     int path_count = 0;
     int path_cells[z_info->max_range];
     if (current) {
         struct loc path[z_info->max_range];
-        int count = project_path(cave, path, z_info->max_range, player->grid, grid, PROJECT_INFO);
+        struct loc end = grid;
+        struct object *item;
+        int range = z_info->max_range;
+        if (aiming_projectile() && cmd_get_arg_item(aim_command, "item", &item) == CMD_OK)
+            range = projectile_range(player, item, aim_action == CMD_THROW);
+        if (direction > 0) {
+            for (int i = 1; i < range && square_in_bounds_fully(cave, end); i++)
+                end = next_grid(end, direction);
+        }
+        int flags = PROJECT_INFO | (aim_beam_length ? PROJECT_THRU : 0);
+        int count = project_path(cave, path, range, target_origin(), end, flags);
+        if (aim_beam_length > 0) count = MIN(count, aim_beam_length);
+        if (aim_strike) {
+            targets_player = direction > 0 || !count || !loc_eq(path[count - 1], grid) ||
+                square_isbelievedwall(cave, grid);
+            if (direction > 0) grid = player->grid;
+            count = 0;
+        }
         for (int i = 0; i < count; i++) {
             int x = origin_x + (path[i].x - map->offset_x) * tile_width;
             int y = origin_y + (path[i].y - map->offset_y) * tile_height;
@@ -2010,7 +2426,7 @@ void web_set_aim_options(struct loc location)
     }
     char description[192] = "";
     bool can_inspect = false;
-    if (current) {
+    if (current && direction < 0) {
         struct monster *mon = square_monster(cave, grid);
         if (target_able(mon)) {
             monster_desc(description, sizeof(description), mon, MDESC_IND_VIS);
@@ -2020,44 +2436,16 @@ void web_set_aim_options(struct loc location)
         }
         else coords_desc(description, sizeof(description), grid.y, grid.x);
     }
-    struct point_set *targets = target_get_monsters(TARGET_KILL, NULL, false);
-    int target_count = point_set_size(targets);
-    point_set_dispose(targets);
     set_aim_options(current, target_count,
         origin_x + (grid.x - map->offset_x) * tile_width,
-        origin_y + (grid.y - map->offset_y) * tile_height, path_cells, path_count, description, can_inspect);
-}
-
-static bool aim_at_grid(struct loc grid, struct loc *location)
-{
-    if (!square_in_bounds_fully(cave, grid)) return false;
-    struct monster *mon = square_monster(cave, grid);
-    if (web_uses_dpad() || !target_able(mon)) {
-        *location = grid;
-        return false;
-    }
-    target_set_monster(mon);
-    monster_race_track(player->upkeep, mon->race);
-    health_track(player->upkeep, mon);
-    *location = loc(0, 0);
-    return true;
-}
-
-bool web_aim_at_cell(int x, int y, struct loc *location)
-{
-    struct loc grid = web_has_overhead_map() ? web_map_grid(x, y) :
-        loc(Term->offset_x + (x - COL_MAP) / tile_width,
-            Term->offset_y + (y - ROW_MAP) / tile_height);
-    return aim_at_grid(grid, location);
+        origin_y + (grid.y - map->offset_y) * tile_height, path_cells, path_count, description, can_inspect,
+        direction, effect_spell != NULL, web_requires_monster(), direction > 0 || web_can_aim_at(grid),
+        targets_player);
 }
 
 void web_move_aim(int direction, struct loc *location)
 {
-    struct loc grid = *location;
-    if (!grid.x) {
-        if (target_okay()) target_get(&grid);
-        else grid = player->grid;
-    }
+    struct loc grid = location->x >= 0 ? *location : player->grid;
     grid = loc_sum(grid, ddgrid[direction]);
     const bool overhead = web_has_overhead_map();
     const term *map = overhead ? angband_term[WEB_MAP_TERM] : Term;
@@ -2065,7 +2453,7 @@ void web_move_aim(int direction, struct loc *location)
     int height = overhead ? map->hgt / tile_height : SCREEN_HGT;
     if (grid.x < map->offset_x || grid.x >= map->offset_x + width ||
             grid.y < map->offset_y || grid.y >= map->offset_y + height) return;
-    aim_at_grid(grid, location);
+    if (square_in_bounds_fully(cave, grid)) *location = grid;
 }
 
 enum web_map_action {
@@ -2530,6 +2918,7 @@ bool web_act_on_map_cell(int x, int y, int action)
 
 bool web_quick_action(int key)
 {
+    if (key == WEB_SHORTCUT) return queue_shortcut();
     int direction = key - '0';
     cmd_code command;
     if (direction >= DIR_SW && direction <= DIR_NE) {
@@ -2544,14 +2933,6 @@ bool web_quick_action(int key)
     if (!key_confirm_command(cmd_lookup_key(command, keymap)) || cmdq_push(command)) return false;
     if (command == CMD_WALK) cmd_set_arg_direction(cmdq_peek(), "direction", direction);
     return true;
-}
-
-void web_run_direction(int direction)
-{
-    if (direction < DIR_SW || direction > DIR_NE || direction == DIR_TARGET) return;
-    int keymap = OPT(player, rogue_like_commands) ? KEYMAP_MODE_ROGUE : KEYMAP_MODE_ORIG;
-    if (!key_confirm_command(cmd_lookup_key(CMD_RUN, keymap)) || cmdq_push(CMD_RUN)) return;
-    cmd_set_arg_direction(cmdq_peek(), "direction", direction);
 }
 
 EM_JS(bool, take_interrupt, (bool exploring), {
@@ -2623,8 +3004,8 @@ void web_poll_interrupt(void)
 EM_JS(int, take_input, (int *code, int *x, int *y, int row, int preview, int section,
         int store_action, int aim_cell, int target_cell, int map_cell, int map_action,
         int buy_stat, int sell_stat, int tiles_event, int name_event,
-        int text_event, int delete_event, int run_direction, int character_event, int new_game, int quick_action, int button,
-        int aim_direction, int transfer_event), {
+        int text_event, int delete_event, int character_event, int new_game, int quick_action, int shortcut, int button,
+        int transfer_event), {
     const event = Module['takeInput']();
     if (!event) return 0;
     if (event.mouseAvailable !== undefined) Module['mouseAvailable'] = event.mouseAvailable;
@@ -2639,8 +3020,10 @@ EM_JS(int, take_input, (int *code, int *x, int *y, int row, int preview, int sec
     }
     switch (event.type) {
         case "key": return event.command ? button : 1;
-        case "run-direction": return run_direction;
-        case "aim-direction": return aim_direction;
+        case "shortcut":
+            Module['selectedShortcut'] = event.id;
+            HEAP32[code >>> 2] = shortcut;
+            return quick_action;
         case "quick-action": return quick_action;
         case "open-character": return character_event;
         case "submit-name":
@@ -2808,6 +3191,17 @@ static void report_forced_turns(void)
     web_capture_action_message(message, MSG_NOTICE);
 }
 
+static const char *aim_verb(void)
+{
+    if (aim_action == CMD_FIRE) return "Fire";
+    if (aim_action == CMD_THROW) return "Throw";
+    if (aim_action == CMD_CAST || effect_spell || player->timed[TMD_COMMAND]) return "Cast";
+    if (aim_action == CMD_USE_WAND) return "Aim";
+    if (aim_action == CMD_USE_ROD) return "Zap";
+    if (aim_action == CMD_ACTIVATE) return "Activate";
+    return "Use";
+}
+
 static ui_event_type wait_for_input(void)
 {
     bool map_visible = textui_map_is_visible();
@@ -2837,16 +3231,13 @@ static ui_event_type wait_for_input(void)
         mode == WEB_INPUT_DIRECTION || mode == WEB_INPUT_RUN_DIRECTION;
     const char *warning = mode == WEB_INPUT_CONFIRM ? cast_warning : NULL;
     bool world_view = playing && web_has_overhead_map() &&
-        (mode == WEB_INPUT_COMMAND || mode == WEB_INPUT_AIM || mode == WEB_INPUT_MORE ||
-            mode == WEB_INPUT_RUN_DIRECTION || warning ||
-            ((mode == WEB_INPUT_TARGET || mode == WEB_INPUT_DIRECTION) && !web_uses_dpad()));
+        (mode == WEB_INPUT_COMMAND || aiming || mode == WEB_INPUT_MORE || warning);
     if ((mode == WEB_INPUT_CHARACTER && character_dungeon) ||
             (playing && (mode == WEB_INPUT_COMMAND || mode == WEB_INPUT_MENU || world_view ||
                 (aiming && map_visible) || new_messages)))
         publish_world(mode == WEB_INPUT_COMMAND);
     if (playing && ((aiming && map_visible) || warning || mode == WEB_INPUT_LOCATE)) web_character_sheet(false);
-    if ((mode == WEB_INPUT_COMMAND || mode == WEB_INPUT_AIM || mode == WEB_INPUT_RUN_DIRECTION ||
-            mode == WEB_INPUT_TARGET || mode == WEB_INPUT_DIRECTION) && world_view) {
+    if ((mode == WEB_INPUT_COMMAND || aiming) && world_view) {
         const term *map = angband_term[WEB_MAP_TERM];
         width = MIN(map->wid, (cave->width - map->offset_x) * tile_width);
         height = MIN(map->hgt, (cave->height - map->offset_y) * tile_height);
@@ -2863,12 +3254,14 @@ static ui_event_type wait_for_input(void)
         width = Term->wid;
         height = Term->hgt;
     }
-    const char *verb = mode == WEB_INPUT_DIRECTION ? cmd_verb(direction_command) :
-        direction_command == CMD_FIRE ? "Fire" :
-        direction_command == CMD_THROW ? "Throw" : direction_command == CMD_CAST ? "Cast" : "Use";
+    const char *verb = NULL;
+    if (mode == WEB_INPUT_DIRECTION)
+        verb = direction_command == CMD_JUMP ? "Walk into a trap" : cmd_verb(direction_command);
+    else if (mode == WEB_INPUT_AIM || mode == WEB_INPUT_TARGET)
+        verb = aim_verb();
     request_input(input_modes[mode], x, y, width, height, playing, input_prompt,
         mode == WEB_INPUT_TEXT && text_entry ? text_entry->title : NULL, warning,
-        mode == WEB_INPUT_AIM || mode == WEB_INPUT_TARGET || mode == WEB_INPUT_DIRECTION ? verb : NULL, player_x, player_y,
+        verb, player_x, player_y,
         player ? player->au : 0, world_view, new_messages, checkpoint && checkpoint_failed,
         player && character_generated && player->is_dead);
     int event;
@@ -2885,9 +3278,8 @@ static errr queue_input(void)
     ui_event_type type = take_input(&code, &x, &y, EVT_WEB_MENU_ROW, EVT_WEB_MENU_PREVIEW,
         EVT_WEB_MENU_SECTION, EVT_WEB_STORE_ACTION, EVT_WEB_AIM_CELL, EVT_WEB_TARGET_CELL,
         EVT_WEB_MAP_CELL, EVT_WEB_MAP_ACTION, EVT_WEB_BUY_STAT, EVT_WEB_SELL_STAT, EVT_WEB_TILES,
-        EVT_WEB_NAME, EVT_WEB_TEXT, EVT_WEB_DELETE, EVT_WEB_RUN_DIRECTION,
-        EVT_WEB_CHARACTER, EVT_WEB_NEW_GAME, EVT_WEB_QUICK_ACTION, EVT_BUTTON, EVT_WEB_AIM_DIRECTION,
-        EVT_WEB_TRANSFER);
+        EVT_WEB_NAME, EVT_WEB_TEXT, EVT_WEB_DELETE,
+        EVT_WEB_CHARACTER, EVT_WEB_NEW_GAME, EVT_WEB_QUICK_ACTION, WEB_SHORTCUT, EVT_BUTTON, EVT_WEB_TRANSFER);
 
     if (type == EVT_NONE) return 1;
     bool opening_player_actions = type == EVT_WEB_MAP_CELL && player &&
@@ -2898,10 +3290,6 @@ static errr queue_input(void)
     }
 
     switch (type) {
-        case EVT_WEB_AIM_DIRECTION: {
-            const ui_event action = { .key = { .type = type, .code = code } };
-            return Term_event_push(&action);
-        }
         case EVT_KBRD:
         case EVT_BUTTON: return Term_keypress_as(type, code, x);
         case EVT_WEB_AIM_CELL:

@@ -5,7 +5,7 @@ project_dir=$(cd -- "$(dirname -- "$0")" && pwd)
 output_dir=${2:-"$project_dir/dist"}
 [[ $output_dir = /* ]] || output_dir="$PWD/$output_dir"
 source "$project_dir/engine/versions.sh"
-angband_web_patch_date=2026-12-24
+angband_web_patch_date=2026-12-26
 angband_explore_patch_date=2026-12-23
 
 pocketangband_version=${3:-dev}
@@ -105,7 +105,7 @@ else
         for path in "${!reasons[@]}"; do
             notice="Modified by PocketAngband on ${dates[$path]} for ${reasons[$path]}."
             case "$path" in
-                src/Makefile.inc) printf '# %s\n\n' "$notice" > "$path.noticed" ;;
+                src/Makefile.inc|lib/gamedata/*.txt) printf '# %s\n\n' "$notice" > "$path.noticed" ;;
                 src/*) printf '/* %s */\n\n' "$notice" > "$path.noticed" ;;
                 docs/*) printf '.. %s\n\n' "$notice" > "$path.noticed" ;;
                 lib/help/*) printf '\n%s\n' "$notice" >> "$path"; continue ;;

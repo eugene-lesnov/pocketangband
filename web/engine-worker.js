@@ -4,7 +4,6 @@ import { validateImport, saveFilename, readSaveFile } from "./save-transfer.js";
 
 const profileDirectory = "/__POCKETANGBAND_PROFILE__-profile";
 let preferredSaveSlot = new URL(self.location.href).searchParams.get("slot") || "";
-let controlMode = "swipe";
 const input = [];
 let waiting;
 let request = 0;
@@ -26,13 +25,16 @@ function deleteSaveError(message, request) {
 }
 
 self.addEventListener("message", ({ data }) => {
-    if (data.type === "control-mode") {
-        if (data.mode === "dpad" || data.mode === "swipe") controlMode = data.mode;
-        return;
-    }
     if (data.type === "message-recall") {
         if (readMessageRecall) readMessageRecall(data.recall);
         else self.postMessage({ type: "message-recall", recall: data.recall });
+        return;
+    }
+    if (data.type === "shortcut-choices") {
+        if (waiting?.mode !== "command" || !waiting.playing || data.request !== waiting.request) return;
+        const first = waiting.quickActions?.shortcuts.findIndex(entry => entry.action === data.action);
+        const rows = first >= 0 ? waiting.readShortcutChoices(first) : [];
+        self.postMessage({ type: "shortcut-choices", request: data.request, action: data.action, rows });
         return;
     }
     if (data.type === "list-details") {
@@ -90,16 +92,14 @@ self.addEventListener("message", ({ data }) => {
             !waiting.menu?.actions.some((action) => action.key === 0)) return;
     } else if (data.type === "open-character") {
         if (waiting?.mode !== "command" || data.request !== waiting.request) return;
+    } else if (data.type === "shortcut") {
+        if (waiting?.mode !== "command" || !waiting.playing || data.request !== waiting.request ||
+            waiting.quickActions?.commanding || typeof data.id !== "string" ||
+            !waiting.quickActions?.shortcuts.some(entry => entry.id === data.id && !entry.reason)) return;
     } else if (data.type === "quick-action") {
         if (waiting?.mode !== "command" || data.request !== waiting.request ||
             !Number.isInteger(data.code) || data.code < 0 || data.code >= 128 ||
             !"123456789dmr".includes(String.fromCharCode(data.code))) return;
-    } else if (data.type === "run-direction") {
-        if (waiting?.mode !== "command" || data.request !== waiting.request ||
-            !Number.isInteger(data.code) || data.code < 1 || data.code > 9 || data.code === 5) return;
-    } else if (data.type === "aim-direction") {
-        if (waiting?.mode !== "aim" || data.request !== waiting.request ||
-            !Number.isInteger(data.code) || data.code < 1 || data.code > 9 || data.code === 5) return;
     } else if (data.type === "submit-name") {
         const renaming = waiting?.mode === "character" && waiting.playing && waiting.context.nameMaxBytes !== undefined;
         const birth = ["birth-stats", "birth-roll"].includes(waiting?.mode);
@@ -205,6 +205,10 @@ async function deleteProfileFiles(idbfs, paths) {
     });
 }
 
+function characterIdPath(slot) {
+    return `${profileDirectory}/character-${slot}.id`;
+}
+
 async function importSaveFile(game, path, data, savedAt) {
     const db = await new Promise((resolve, reject) => {
         game.IDBFS.getDB(profileDirectory, (error, database) => {
@@ -225,6 +229,7 @@ async function importSaveFile(game, path, data, savedAt) {
         try {
             const store = transaction.objectStore(game.IDBFS.DB_STORE_NAME);
             for (const [directory, entry] of directories) store.put(entry, directory);
+            store.delete(characterIdPath(path.split("/").pop()));
             store.add({ timestamp: savedAt, mode: 0o100666, contents: data }, path);
         } catch (error) {
             transaction.abort();
@@ -235,6 +240,8 @@ async function importSaveFile(game, path, data, savedAt) {
 
 async function play(afterRun) {
     let world;
+    let newCharacter = false;
+    let characterId;
     let fileDownloadError;
     let pendingAction;
     let retryingCheckpoint = false;
@@ -256,6 +263,13 @@ async function play(afterRun) {
         pendingAction = listenForAction();
         wake("retry-checkpoint");
     }
+    function readShortcutChoices(first) {
+        game.shortcutChoices = [];
+        game._web_shortcut_choices(first);
+        const rows = game.shortcutChoices;
+        game.shortcutChoices = undefined;
+        return rows;
+    }
     function readListDetails(row) {
         game._web_list_details(row.race, row.object);
         const detail = game.listDetail;
@@ -265,7 +279,6 @@ async function play(afterRun) {
     const game = await createAngband({
         skipSplash: !!afterRun,
         preferredSaveSlot,
-        usesDpad: () => controlMode === "dpad",
         sendFrame(frame) {
             const buffers = [frame.codepoints.buffer, frame.attributes.buffer, frame.palette.buffer];
             if (frame.terrainAttributes) {
@@ -299,6 +312,7 @@ async function play(afterRun) {
             interruptPending = false;
             runningRequest = undefined;
             commandState = undefined;
+            if (menu?.birth || mode === "birth-review") newCharacter = true;
             if (!playing) backgroundSavePending = false;
             if (mode === "command" && backgroundSavePending && !retry) {
                 backgroundSavePending = false;
@@ -306,7 +320,8 @@ async function play(afterRun) {
                 pendingAction = "background-save";
                 return;
             }
-            waiting = { request: ++request, mode, region, playing, context, menu, readListDetails };
+            waiting = { request: ++request, mode, region, playing, context, menu, readListDetails, readShortcutChoices,
+                quickActions: world?.quickActions };
             pendingAction = listenForAction();
             const data = context.resultsFile?.data;
             if (fileDownloadError) {
@@ -351,6 +366,8 @@ async function play(afterRun) {
         async deleteSaveFile(path, panic) {
             const fs = game.FS;
             const paths = panic ? [path, panic] : [path];
+            const idPath = characterIdPath(path.split("/").pop());
+            if (fs.analyzePath(idPath).exists) paths.push(idPath);
             try {
                 const keys = paths.map((file) => {
                     const entry = fs.analyzePath(file, true);
@@ -410,13 +427,29 @@ async function play(afterRun) {
             let ok = false;
             if (saved) {
                 if (!retryingCheckpoint) self.postMessage({ type: "saving", outcome, automatic });
+                if (!outcome && !characterId) {
+                    const path = characterIdPath(game.saveSlot);
+                    try {
+                        if (!newCharacter && game.FS.analyzePath(path).exists) {
+                            characterId = game.FS.readFile(path, { encoding: "utf8" });
+                        }
+                        if (!characterId) {
+                            const id = crypto.randomUUID();
+                            game.FS.writeFile(path, id);
+                            characterId = id;
+                        }
+                    } catch (error) {
+                        console.error(error);
+                    }
+                }
                 ok = (await game.syncProfile()) && loreSaved;
                 if (ok) {
                     backgroundSavePending = false;
                     if (!outcome) preferredSaveSlot = game.saveSlot;
                 }
             }
-            self.postMessage({ type: "saved", ok, outcome, automatic, slot: game.saveSlot });
+            self.postMessage({ type: "saved", ok, outcome, automatic, slot: game.saveSlot,
+                characterId: ok ? characterId : undefined });
             return ok;
         },
         async syncProfile() {

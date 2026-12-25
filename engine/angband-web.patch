@@ -245,16 +245,6 @@ index 317a820..a0f9798 100644
  #include "player-util.h"
  #include "savefile.h"
  #include "target.h"
-@@ -181,7 +182,9 @@ struct cmd_info cmd_info[] =
- 	{ "Locate player on map", { 'L', 'W' }, CMD_NULL, do_cmd_locate, NULL, 0, NULL, NULL, NULL, 0 },
- 	{ "Help", { '?' }, CMD_NULL, do_cmd_help, NULL, 0, NULL, NULL, NULL, 0 },
- 	{ "Identify symbol", { '/' }, CMD_NULL, do_cmd_query_symbol, NULL, 0, NULL, NULL, NULL, 0 },
-+#ifndef __EMSCRIPTEN__
- 	{ "Character description", { 'C' }, CMD_NULL, do_cmd_change_name, NULL, 0, NULL, NULL, NULL, 0 },
-+#endif
- 	{ "Check knowledge", { '~' }, CMD_NULL, textui_browse_knowledge, NULL, 0, NULL, NULL, NULL, 0 },
- 	{ "Repeat level feeling", { KTRL('F') }, CMD_NULL, do_cmd_feeling, NULL, 0, NULL, NULL, NULL, 0 },
- 	{ "Show previous message", { KTRL('O') }, CMD_NULL, do_cmd_message_one, NULL, 0, NULL, NULL, NULL, 0 },
 @@ -281,7 +284,9 @@ struct cmd_info cmd_debug_effects[] =
  	{ "Map local area", { 'm' }, CMD_WIZ_MAGIC_MAP, NULL, player_can_debug_prereq, 0, NULL, NULL, NULL, 0 },
  	{ "Hit all in LOS", { 'H' }, CMD_WIZ_HIT_ALL_LOS, NULL, player_can_debug_prereq, 0, NULL, NULL, NULL, 0 },
@@ -275,7 +265,7 @@ index 317a820..a0f9798 100644
  	{ "Square flag", { 'q' }, CMD_WIZ_QUERY_SQUARE_FLAG, NULL, player_can_debug_prereq, 0, NULL, NULL, NULL, 0 },
  	{ "Noise and scent", { '_' }, CMD_WIZ_PEEK_NOISE_SCENT, NULL, player_can_debug_prereq, 0, NULL, NULL, NULL, 0 },
  	{ "Keystroke log", { 'L' }, CMD_WIZ_DISPLAY_KEYLOG, NULL, player_can_debug_prereq, 0, NULL, NULL, NULL, 0 },
-@@ -522,6 +529,20 @@ void textui_process_command(void)
+@@ -522,6 +529,17 @@ void textui_process_command(void)
  	int mode = OPT(player, rogue_like_commands) ? KEYMAP_MODE_ROGUE : KEYMAP_MODE_ORIG;
  
  	switch (e.type) {
@@ -288,9 +278,6 @@ index 317a820..a0f9798 100644
 +			return;
 +		case EVT_WEB_QUICK_ACTION:
 +			web_quick_action(e.key.code);
-+			return;
-+		case EVT_WEB_RUN_DIRECTION:
-+			web_run_direction(e.key.code);
 +			return;
 +#endif
  		case EVT_RESIZE: do_cmd_redraw(); return;
@@ -720,14 +707,13 @@ diff --git a/src/ui-event.h b/src/ui-event.h
 index 9f70577..2b9193d 100644
 --- a/src/ui-event.h
 +++ b/src/ui-event.h
-@@ -36,7 +36,30 @@ typedef enum
+@@ -36,7 +36,28 @@ typedef enum
  	EVT_ESCAPE	= 0x0010,	/* Get out of this menu */
  	EVT_MOVE	= 0x0020,	/* Menu movement */
  	EVT_SELECT	= 0x0040,	/* Menu selection */
 -	EVT_SWITCH	= 0x0080	/* Menu switch */
 +	EVT_SWITCH	= 0x0080,	/* Menu switch */
 +#ifdef __EMSCRIPTEN__
-+	EVT_WEB_AIM_DIRECTION = 0x0400,
 +	EVT_WEB_TRANSFER = 0x0800,
 +	EVT_WEB_SAVE	= 0x0200,
 +	EVT_WEB_TILES	= 0x1000,
@@ -742,7 +728,6 @@ index 9f70577..2b9193d 100644
 +	EVT_WEB_MAP_CELL = 0x200000,
 +	EVT_WEB_MAP_ACTION = 0x400000,
 +	EVT_WEB_NAME = 0x800000,
-+	EVT_WEB_RUN_DIRECTION = 0x1000000,
 +	EVT_WEB_TEXT = 0x4000000,
 +	EVT_WEB_CHARACTER = 0x8000000,
 +	EVT_WEB_MENU_PREVIEW = 0x10000000,
@@ -1161,17 +1146,18 @@ diff --git a/src/ui-input.c b/src/ui-input.c
 index ec19a5b..41c21e1 100644
 --- a/src/ui-input.c
 +++ b/src/ui-input.c
-@@ -22,6 +22,9 @@
+@@ -22,6 +22,10 @@
  #include "game-input.h"
  #include "game-world.h"
  #include "init.h"
 +#ifdef __EMSCRIPTEN__
 +#include "mon-lore.h"
++#include "player-timed.h"
 +#endif
  #include "obj-gear.h"
  #include "obj-util.h"
  #include "player-calcs.h"
-@@ -329,8 +332,12 @@ struct keypress inkey(void)
+@@ -329,8 +333,12 @@ struct keypress inkey(void)
  	ui_event ke = EVENT_EMPTY;
  
  	while (ke.type != EVT_ESCAPE && ke.type != EVT_KBRD &&
@@ -1185,7 +1171,7 @@ index ec19a5b..41c21e1 100644
  
  	/* Make the event a keypress */
  	if (ke.type == EVT_ESCAPE) {
-@@ -364,7 +371,12 @@ ui_event inkey_m(void)
+@@ -364,7 +372,11 @@ ui_event inkey_m(void)
  
  	/* Only accept a keypress */
  	while (ke.type != EVT_ESCAPE && ke.type != EVT_KBRD	&&
@@ -1193,7 +1179,6 @@ index ec19a5b..41c21e1 100644
 +		   ke.type != EVT_MOUSE  && ke.type != EVT_BUTTON
 +#ifdef __EMSCRIPTEN__
 +		   && ke.type != EVT_WEB_AIM_CELL && ke.type != EVT_WEB_TARGET_CELL
-+		   && ke.type != EVT_WEB_AIM_DIRECTION
 +#endif
 +		   )
  		ke = inkey_ex();
@@ -1516,7 +1501,7 @@ index ec19a5b..41c21e1 100644
 -		(ke.type == EVT_MOUSE))
 +		(ke.type == EVT_MOUSE)
 +#ifdef __EMSCRIPTEN__
-+		|| (ke.type == EVT_WEB_AIM_CELL) || (ke.type == EVT_WEB_AIM_DIRECTION)
++		|| (ke.type == EVT_WEB_AIM_CELL)
 +#endif
 +		)
  		return true;
@@ -1575,7 +1560,7 @@ index ec19a5b..41c21e1 100644
  				struct loc to = loc(x, y);
 +#ifdef __EMSCRIPTEN__
 +				if (ke.type == EVT_WEB_AIM_CELL) {
-+					to = web_direction_grid(ke.mouse.x, ke.mouse.y);
++					to = web_target_grid(ke.mouse.x, ke.mouse.y);
 +					if (!allow_5 && loc_eq(from, to)) continue;
 +				}
 +#endif
@@ -1595,112 +1580,100 @@ index ec19a5b..41c21e1 100644
  				ke = inkey_ex();
  			}
  
-@@ -1626,6 +1803,19 @@ static bool textui_get_aim_dir(int *dp)
+@@ -1626,6 +1803,20 @@ static bool textui_get_aim_dir(int *dp)
  
  	/* Auto-target if requested */
- 	if (OPT(player, use_old_target) && target_okay() && !dir) dir = 5;
 +#ifdef __EMSCRIPTEN__
-+	struct loc location = loc(0, 0);
-+	const bool dpad = web_uses_dpad();
-+	bool selecting = false;
-+	if (!dir && !target_okay()) {
-+		struct point_set *targets = target_get_monsters(TARGET_KILL, NULL, false);
-+		if (point_set_size(targets)) {
-+			if (dpad) location = targets->pts[0];
-+			else target_set_monster(square_monster(cave, targets->pts[0]));
-+		}
-+		point_set_dispose(targets);
-+	}
++	bool location_only = web_begin_spell_aim();
++	int direction = -1;
++	struct monster *tracked = player->upkeep->health_who;
++	struct monster_race *race = player->upkeep->monster_race;
++	if (!location_only && !web_requires_manual_aim() && OPT(player, use_old_target)
++			&& web_valid_aim(DIR_TARGET)) dir = DIR_TARGET;
++	struct loc location = loc(-1, -1);
++	struct point_set *targets = target_get_monsters(TARGET_KILL, NULL, false);
++	int count = point_set_size(targets);
++	if (web_valid_aim(DIR_TARGET)) target_get(&location);
++	else if (count && !location_only) location = targets->pts[0];
++#else
+ 	if (OPT(player, use_old_target) && target_okay() && !dir) dir = 5;
 +#endif
  
  	/* Ask until satisfied */
  	while (!dir) {
-@@ -1642,8 +1832,82 @@ static bool textui_get_aim_dir(int *dp)
+@@ -1642,8 +1833,60 @@ static bool textui_get_aim_dir(int *dp)
  			p = "Direction ('5' for target, '*' or <click> to re-target, Escape to cancel)? ";
  
  		/* Get a command (or Cancel) */
 -		if (!get_com_ex(p, &ke)) break;
 +#ifdef __EMSCRIPTEN__
 +		enum web_input_mode previous = web_set_input_mode(WEB_INPUT_AIM);
-+		if (selecting && !location.x && !target_okay()) selecting = false;
-+		web_set_aim_options(location);
++		web_set_aim_options(location, count, direction);
 +#endif
 +		bool entered = get_com_ex(p, &ke);
 +#ifdef __EMSCRIPTEN__
 +		web_set_input_mode(previous);
 +#endif
 +		if (!entered) break;
-+
+ 
 +#ifdef __EMSCRIPTEN__
-+		if (ke.type == EVT_WEB_AIM_DIRECTION) {
-+			if (ke.key.code > 0 && ke.key.code < 10 && ke.key.code != 5)
-+				dir = ke.key.code;
++		if (ke.type == EVT_KBRD && ke.key.code == 'D' && !location_only && !web_requires_monster()) {
++			direction = direction < 0 ? 0 : -1;
 +			continue;
 +		}
++		if (ke.type == EVT_KBRD && direction >= 0) {
++			if (ke.key.code == '5' || ke.key.code == 't' ||
++					ke.key.code == '0' || ke.key.code == '.') {
++				if (direction) dir = direction;
++				else bell();
++			} else {
++				int d = target_dir_allow(ke.key, false, true);
++				if (d == ESCAPE) break;
++				if (d > 0 && d < 10 && d != DIR_TARGET) direction = d;
++				else bell();
++			}
++			continue;
++		}
++		if (location_only && event_is_key(ke, '\'')) continue;
 +		if (ke.type == EVT_KBRD && ke.key.code == 'r') {
-+			struct loc grid = location;
-+			if (!grid.x) target_get(&grid);
-+			if (square_in_bounds_fully(cave, grid)) {
-+				struct monster *mon = square_monster(cave, grid);
++			if (square_in_bounds_fully(cave, location)) {
++				struct monster *mon = square_monster(cave, location);
 +				if (target_able(mon)) web_show_monster_details(mon, get_lore(mon->race));
 +			}
 +			continue;
 +		}
 +		if (ke.type == EVT_WEB_AIM_CELL) {
-+			bool aimed = web_aim_at_cell(ke.mouse.x, ke.mouse.y, &location);
-+			if (aimed || location.x) selecting = true;
++			struct loc grid = web_target_grid(ke.mouse.x, ke.mouse.y);
++			if (direction < 0 && square_in_bounds_fully(cave, grid)) location = grid;
 +			continue;
 +		}
 +		if (ke.type == EVT_KBRD && (ke.key.code == '-' || ke.key.code == '+')) {
-+			/* Cycle through targetable monsters */
-+			struct point_set *targets = target_get_monsters(TARGET_KILL, NULL, false);
-+			int count = point_set_size(targets);
-+
 +			if (!count) {
-+				need_beep = true;
-+			} else {
-+				int index = 0;
-+				bool found = false;
-+				struct loc grid = dpad ? location : loc(0, 0);
-+
-+				if (grid.x || target_okay()) {
-+					if (!grid.x) target_get(&grid);
-+					for (int i = 0; i < count; i++) {
-+						if (loc_eq(targets->pts[i], grid)) {
-+							index = i;
-+							found = true;
-+							break;
-+						}
-+					}
-+				}
-+
-+				if (!found) {
-+					index = (ke.key.code == '+') ? 0 : count - 1;
-+				} else if (ke.key.code == '+') {
-+					index = (index + 1) % count;
-+				} else {
-+					index = (index + count - 1) % count;
-+				}
- 
-+				if (dpad) {
-+					location = targets->pts[index];
-+				} else {
-+					target_set_monster(square_monster(cave, targets->pts[index]));
-+					location = loc(0, 0);
-+				}
-+				selecting = true;
++				bell();
++				continue;
 +			}
-+
-+			point_set_dispose(targets);
-+			if (need_beep) bell();
++			int index = 0;
++			while (index < count && !loc_eq(targets->pts[index], location)) index++;
++			if (ke.key.code == '+') index = index == count ? 0 : (index + 1) % count;
++			else index = (index + count - 1) % count;
++			location = targets->pts[index];
 +			continue;
 +		}
 +#endif
  		if (ke.type == EVT_MOUSE) {
  			if (ke.mouse.button == 1) {
  				if (target_set_interactive(TARGET_KILL,
-@@ -1661,18 +1925,41 @@ static bool textui_get_aim_dir(int *dp)
+@@ -1657,22 +1900,42 @@ static bool textui_get_aim_dir(int *dp)
+ 			if (ke.key.code == '*') {
+ 				/* Set new target, use target if legal */
++#ifdef __EMSCRIPTEN__
++				if (!target_set_interactive(TARGET_KILL, location.x, location.y, false)) break;
++				dir = DIR_TARGET;
++#else
+ 				if (target_set_interactive(TARGET_KILL, -1, -1,
+ 						false))
  					dir = 5;
++#endif
  			} else if (ke.key.code == '\'') {
  				/* Set to closest target */
 -				if (target_set_closest(TARGET_KILL, NULL)) {
@@ -1719,52 +1692,52 @@ index ec19a5b..41c21e1 100644
  			} else if (ke.key.code == 't' || ke.key.code == '5' ||
  					   ke.key.code == '0' || ke.key.code == '.') {
 +#ifdef __EMSCRIPTEN__
-+				if (location.x) {
-+					web_get_map_aim_dir(&dir, location);
-+					continue;
-+				}
-+#endif
++				if (!web_get_map_aim_dir(&dir, location)) need_beep = true;
++			} else {
++				int direction = target_dir_allow(ke.key, false, true);
++				if (direction == ESCAPE) break;
++				if (direction > 0 && direction < 10) web_move_aim(direction, &location);
++				else need_beep = true;
++#else
  				if (target_okay()) {
  					dir = 5;
  				} else {
  					need_beep = true;
  				}
-+#ifdef __EMSCRIPTEN__
-+			} else if (dpad || selecting) {
-+				int direction = target_dir_allow(ke.key, false, true);
-+				if (direction == ESCAPE) return false;
-+				if (direction > 0 && direction < 10) {
-+					web_move_aim(direction, &location);
-+				} else {
-+					need_beep = true;
-+				}
-+#endif
  			} else {
  				/* Possible direction */
  				int keypresses_handled = 0;
-@@ -1695,12 +1982,12 @@ static bool textui_get_aim_dir(int *dp)
- 						break;
- 					}
- 
--					if (player->opts.lazymove_delay == 0 || ++keypresses_handled > 1)
-+					if (movement_delay() == 0 || ++keypresses_handled > 1)
- 						break;
- 
- 					/* See if there's a second keypress within the defined
- 					 * period of time. */
--					inkey_scan = player->opts.lazymove_delay;
-+					inkey_scan = movement_delay();
+@@ -1703,5 +1966,6 @@ static bool textui_get_aim_dir(int *dp)
+ 					inkey_scan = player->opts.lazymove_delay;
  					ke = inkey_ex();
  				}
++#endif
  			}
-@@ -1720,6 +2007,20 @@ static bool textui_get_aim_dir(int *dp)
+ 		}
+@@ -1709,6 +1973,15 @@ static bool textui_get_aim_dir(int *dp)
+ 		/* Error */
+ 		if (need_beep) bell();
+ 	}
++#ifdef __EMSCRIPTEN__
++	point_set_dispose(targets);
++	if (!web_valid_aim(dir)) dir = 0;
++	if (dir != DIR_TARGET || !target_get_monster()) {
++		monster_race_track(player->upkeep, race);
++		health_track(player->upkeep, tracked);
++	}
++	if (location_only) web_set_aim_command(NULL);
++#endif
+ 
+ 	/* No direction */
+ 	if (!dir) return (false);
+@@ -1720,6 +1993,20 @@ static bool textui_get_aim_dir(int *dp)
  	return (true);
  }
  
 +#ifdef __EMSCRIPTEN__
 +bool web_get_map_aim_dir(int *dir, struct loc grid)
 +{
-+	if (!square_in_bounds_fully(cave, grid)) return false;
++	if (!web_can_aim_at(grid)) return false;
 +	struct monster *mon = square_monster(cave, grid);
 +	if (target_able(mon))
 +		target_set_monster(mon);
@@ -1778,7 +1751,7 @@ index ec19a5b..41c21e1 100644
  /**
   * Initialise the UI hooks to give input asked for by the game
   */
-@@ -1756,9 +2057,21 @@ static int textui_get_count(void)
+@@ -1756,9 +2043,21 @@ static int textui_get_count(void)
  	while (1) {
  		struct keypress ke;
  
@@ -1800,7 +1773,7 @@ index ec19a5b..41c21e1 100644
  		if (ke.code == ESCAPE)
  			return -1;
  
-@@ -1840,6 +2153,21 @@ ui_event textui_get_command(int *count)
+@@ -1840,6 +2139,21 @@ ui_event textui_get_command(int *count)
  			Term_set_cursor(false);
  		}
  
@@ -1822,11 +1795,30 @@ index ec19a5b..41c21e1 100644
  		if (ke.type == EVT_KBRD) {
  			bool keymap_ok = true;
  			switch (ke.key.code) {
+diff --git a/src/obj-info.c b/src/obj-info.c
+--- a/src/obj-info.c
++++ b/src/obj-info.c
+@@ -2160,5 +2160,14 @@ static bool describe_effect(textblock *tb, const struct object *obj,
+ }
+-
++
++#ifdef __EMSCRIPTEN__
++textblock *web_item_effect(const struct object *obj)
++{
++	textblock *tb = textblock_new();
++	describe_effect(tb, obj, false, true);
++	return tb;
++}
++#endif
++
+ /**
+  * Describe an item's origin
+  */
 diff --git a/src/ui-input.h b/src/ui-input.h
 index 956ef26..e7e9d6c 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
-@@ -24,6 +24,180 @@
+@@ -24,6 +24,190 @@
  #include "ui-event.h"
  #include "ui-term.h"
  
@@ -1850,6 +1842,9 @@ index 956ef26..e7e9d6c 100644
 +struct store;
 +char web_choose_shape_action(const char *verb);
 +bool web_quick_action(int key);
++bool web_prepare_shortcut(struct command *cmd, bool confirm);
++bool web_requires_manual_aim(void);
++void web_merge_shortcut(unsigned from, unsigned to);
 +const char *web_set_prompt(const char *prompt);
 +bool web_get_command_string(struct command *cmd, const char *title, const char *prompt, char *buf, size_t size);
 +bool web_edit_autoinscription(struct object_kind *kind, const char *rune, const char *note,
@@ -1870,15 +1865,17 @@ index 956ef26..e7e9d6c 100644
 +void web_set_quantity_action(const char *action);
 +cmd_code web_set_direction_command(cmd_code code);
 +void web_set_aim_command(struct command *cmd);
++bool web_requires_monster(void);
++bool web_can_aim_at(struct loc grid);
++bool web_valid_aim(int dir);
 +void web_mark_nearest_fire(void);
 +void web_mark_walk_attack(int dir);
 +void web_note_forced_turn(void);
 +bool web_can_repeat_hit(struct command *cmd);
-+bool web_uses_dpad(void);
-+struct loc web_direction_grid(int x, int y);
 +struct loc web_target_grid(int x, int y);
-+void web_set_aim_options(struct loc location);
-+bool web_aim_at_cell(int x, int y, struct loc *location);
++void web_set_aim_options(struct loc grid, int target_count, int direction);
++void web_set_effect_spell(struct command *cmd);
++bool web_begin_spell_aim(void);
 +void web_move_aim(int direction, struct loc *location);
 +void web_set_edit_value(const char *value, int cursor, bool initial);
 +int web_get_quantity(const char *prompt, int maximum);
@@ -1897,7 +1894,6 @@ index 956ef26..e7e9d6c 100644
 +bool web_map_cell(int x, int y, int gesture);
 +bool web_act_on_map_cell(int x, int y, int action);
 +void web_inspect_floor(struct player *p, struct loc grid, struct object **items, int count);
-+void web_run_direction(int direction);
 +bool web_can_equip_light(const struct object *obj);
 +bool web_get_map_aim_dir(int *dir, struct loc grid);
 +void web_set_monster_sort(bool by_exp);
@@ -1998,6 +1994,12 @@ index 956ef26..e7e9d6c 100644
 +	const char *price, char key, bool enabled);
 +void web_set_menu_row_color(int attr, bool unaffordable);
 +void web_set_menu_spell(const char *info, int attr);
++struct class_spell;
++int web_spell_cost(char *detail, size_t len, const struct class_spell *spell);
++const char *web_spell_detail(int index, char *detail, size_t len,
++	char *info, size_t size, int *attr);
++struct textblock *web_spell_description(int index);
++struct textblock *web_item_effect(const struct object *obj);
 +void web_set_menu_description(struct textblock *tb);
 +void web_menu_action(int key, const char *label);
 +void web_set_tiles(uint8_t id);
@@ -2007,7 +2009,7 @@ index 956ef26..e7e9d6c 100644
  /**
   * Holds a generic command.  If hook is not NULL, that function
   * will be called.  Otherwise, if cmd is not CMD_NULL, that command
-@@ -67,6 +241,10 @@ struct command_list
+@@ -67,6 +251,10 @@ struct command_list
  	int keymap;
  };
  
@@ -2018,7 +2020,7 @@ index 956ef26..e7e9d6c 100644
  #define SCAN_INSTANT ((uint32_t) -1)
  #define SCAN_OFF 0
  
-@@ -92,6 +270,7 @@ ui_event inkey_m(void);
+@@ -92,6 +280,7 @@ ui_event inkey_m(void);
  void display_message(game_event_type unused, game_event_data *data, void *user);
  void bell_message(game_event_type unused, game_event_data *data, void *user);
  void message_flush(game_event_type unused, game_event_data *data, void *user);
@@ -2026,7 +2028,7 @@ index 956ef26..e7e9d6c 100644
  void clear_from(int row);
  bool askfor_aux_keypress(char *buf, size_t buflen, size_t *curs, size_t *len,
  						 struct keypress keypress, bool firsttime);
-@@ -102,6 +281,7 @@ bool askfor_aux_ext(char *buf, size_t len,
+@@ -102,6 +291,7 @@ bool askfor_aux_ext(char *buf, size_t len,
  	bool (*keypress_h)(char *, size_t, size_t *, size_t *, struct keypress, bool),
  	int (*mouse_h)(char *, size_t, size_t *, size_t *, struct mouseclick, bool));
  bool get_character_name(char *buf, size_t buflen);
@@ -2870,12 +2872,14 @@ index 4aa25c8..6c13c78 100644
  
  				/*
  				 * Now that the user's done with the display
-@@ -1269,7 +1316,12 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1269,7 +1316,14 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  	int wid, hgt, help_prompt_loc;
  
  	bool done = false;
 +#ifdef __EMSCRIPTEN__
-+	const bool swipe = !web_uses_dpad();
++	bool selected = false;
++	struct monster *tracked = player->upkeep->health_who;
++	struct monster_race *race = player->upkeep->monster_race;
 +	bool show_interesting = !(mode & TARGET_LOOK);
 +#else
  	bool show_interesting = true;
@@ -2883,7 +2887,20 @@ index 4aa25c8..6c13c78 100644
  	bool help = false;
  	keycode_t ignore_key = cmd_lookup_key(CMD_IGNORE,
  		(OPT(player, rogue_like_commands)) ?
-@@ -1341,8 +1393,25 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1304,6 +1358,12 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+ 	/* Prepare the target set */
+ 	struct point_set *targets = target_get_monsters(mode, NULL, true);
+ 	int target_index = 0;
++#ifdef __EMSCRIPTEN__
++	if (!show_interesting && (mode & TARGET_KILL)) {
++		adjust_panel_help(y, x, help, player, mode, &targets,
++			&show_interesting, &target_index);
++	}
++#endif
+ 
+ 	/* Interact */
+ 	while (!done) {
+@@ -1341,8 +1401,25 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  					player->grid.y, player->grid.x);
  
  		/* Describe and Prompt */
@@ -2891,8 +2908,8 @@ index 4aa25c8..6c13c78 100644
 +		enum web_input_mode previous = web_set_input_mode(WEB_INPUT_TARGET);
 +		bool attack = !allow_pathfinding && (mode & TARGET_KILL);
 +		struct loc grid = loc(x, y);
-+		bool can_select = use_free_mode ? square_in_bounds_fully(cave, grid) :
-+			target_able(square_monster(cave, grid));
++		bool can_select = web_can_aim_at(grid) &&
++			(use_free_mode || target_able(square_monster(cave, grid)));
 +		struct monster *mon = square_in_bounds(cave, grid) ?
 +			square_monster(cave, grid) : NULL;
 +		bool can_inspect = square_in_bounds(cave, grid) &&
@@ -2909,7 +2926,21 @@ index 4aa25c8..6c13c78 100644
  
  		/* Remove the path */
  		if (path_drawn) load_path(path_n, path_g, path_char, path_attr);
-@@ -1391,11 +1460,23 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1373,5 +1450,8 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+ 				}
+ 			}
++#ifdef __EMSCRIPTEN__
++			selected = done;
++#endif
+
+ 		} else if (allow_pathfinding
+ 				&& event_is_mouse_m(press, 2, KC_MOD_ALT)) {
+@@ -1389,13 +1469,28 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+ 				/* Free/kill mode: Clicked current location, set target */
+ 				target_set_location(y, x);
++#ifdef __EMSCRIPTEN__
++				selected = true;
++#endif
  			}
  			done = true;
  
@@ -2934,7 +2965,7 @@ index 4aa25c8..6c13c78 100644
  			/* If they clicked on an edge of the map, drag the cursor further
  			   to trigger a panel scroll */
  			if (press.mouse.y <= 1) {
-@@ -1407,6 +1488,7 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1407,6 +1502,7 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  			} else if (press.mouse.x >= Term->wid - 2) {
  				x++;
  			}
@@ -2942,22 +2973,22 @@ index 4aa25c8..6c13c78 100644
  
  			/* Restrict cursor to inbounds */
  			x = MAX(0, MIN(x, cave->width - 1));
-@@ -1418,6 +1500,9 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1418,6 +1514,9 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  			 */
  			adjust_panel_help(y, x, help, player, mode, &targets,
  				&show_interesting, &target_index);
 +#ifdef __EMSCRIPTEN__
-+			if ((swipe && press.type == EVT_WEB_TARGET_CELL) || (mode & TARGET_LOOK)) show_interesting = false;
++			if (use_free_mode || (mode & TARGET_LOOK)) show_interesting = false;
 +#endif
  
  		} else if (event_is_key(press, ESCAPE) || event_is_key(press, 'q')) {
  			/* Cancel */
-@@ -1425,12 +1510,26 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1425,12 +1524,26 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  
  		} else if (event_is_key(press, ' ') || event_is_key(press, '*')
  				|| event_is_key(press, '+')) {
 +#ifdef __EMSCRIPTEN__
-+			if (swipe && !use_interesting_mode && point_set_size(targets) && !(mode & TARGET_LOOK)) {
++			if (use_free_mode && point_set_size(targets) && !(mode & TARGET_LOOK)) {
 +				show_interesting = true;
 +				target_index = 0;
 +				continue;
@@ -2970,7 +3001,7 @@ index 4aa25c8..6c13c78 100644
  
  		} else if (event_is_key(press, '-')) {
 +#ifdef __EMSCRIPTEN__
-+			if (swipe && !use_interesting_mode && point_set_size(targets) && !(mode & TARGET_LOOK)) {
++			if (use_free_mode && point_set_size(targets) && !(mode & TARGET_LOOK)) {
 +				show_interesting = true;
 +				target_index = point_set_size(targets) - 1;
 +				continue;
@@ -2979,6 +3010,38 @@ index 4aa25c8..6c13c78 100644
  			/* Cycle interesting target backwards */
  			if (use_interesting_mode && target_index-- == 0) {
  				target_index = point_set_size(targets) - 1;
+@@ -1471,5 +1584,10 @@
+ 				|| event_is_key(press, '0') || event_is_key(press, '.')) {
+ 			/* Set a target and done */
++#ifdef __EMSCRIPTEN__
++			if (!can_select) continue;
++			if (use_interesting_mode || web_requires_monster()) {
++#else
+ 			if (use_interesting_mode) {
++#endif
+ 				struct monster *m_local = square_monster(cave, loc(x, y));
+ 
+@@ -1484,5 +1602,8 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+ 				target_set_location(y, x);
+ 				done = true;
+ 			}
++#ifdef __EMSCRIPTEN__
++			selected = done;
++#endif
+
+ 		} else if (allow_pathfinding && event_is_key(press, 'g')) {
+@@ -1658,4 +1779,11 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+ 	allow_animations();
+
++#ifdef __EMSCRIPTEN__
++	if (!selected && (mode & TARGET_KILL)) {
++		monster_race_track(player->upkeep, race);
++		health_track(player->upkeep, tracked);
++	}
++	if (!selected) return false;
++#endif
+ 	return target_is_set();
+ }
 diff --git a/src/ui-display.c b/src/ui-display.c
 --- a/src/ui-display.c
 +++ b/src/ui-display.c
@@ -3272,10 +3335,45 @@ diff --git a/src/ui-display.h b/src/ui-display.h
  uint8_t monster_health_attr(void);
  void cnv_stat(int val, char *out_val, size_t out_len);
  void allow_animations(void);
+diff --git a/src/object.h b/src/object.h
+--- a/src/object.h
++++ b/src/object.h
+@@ -472,2 +472,5 @@ struct object {
+ 	quark_t note; 			/**< Inscription index */
++#ifdef __EMSCRIPTEN__
++	unsigned web_serial;
++#endif
+ };
 diff --git a/src/obj-pile.c b/src/obj-pile.c
 --- a/src/obj-pile.c
 +++ b/src/obj-pile.c
-@@ -832,7 +832,7 @@
+@@ -46,4 +46,7 @@
+ #include "trap.h"
+ #include "z-queue.h"
++#ifdef __EMSCRIPTEN__
++#include "ui-input.h"
++#endif
+ 
+ /* #define LIST_DEBUG */
+@@ -683,4 +686,10 @@
+ 
+ 	object_absorb_merge(obj1, obj2, true);
++#ifdef __EMSCRIPTEN__
++	if (obj2->web_serial) {
++		if (!obj1->web_serial) obj1->web_serial = obj2->web_serial;
++		else web_merge_shortcut(obj2->web_serial, obj1->web_serial);
++	}
++#endif
+ 	if (known) {
+ 		if (!loc_is_zero(known->grid)) {
+@@ -716,3 +725,6 @@ void object_copy(struct object *dest, const struct object *src)
+ 	memcpy(dest, src, sizeof(struct object));
++#ifdef __EMSCRIPTEN__
++	dest->web_serial = 0;
++#endif
+
+ 	if (src->slays) {
+@@ -832,7 +844,7 @@
  	int num, bool message, bool *none_left)
  {
  	struct object *usable;
@@ -3284,7 +3382,7 @@ diff --git a/src/obj-pile.c b/src/obj-pile.c
  
  	/* Bounds check */
  	num = MIN(num, obj->number);
-@@ -1299,7 +1299,7 @@ int scan_floor(struct object **items, int max_size, struct player *p,
+@@ -1299,7 +1311,7 @@ int scan_floor(struct object **items, int max_size, struct player *p,
  	int num = 0;
  
  	/* Sanity */
@@ -3357,6 +3455,65 @@ index fb85519..1ee7434 100644
  
  	/* Warning */
  	msg("Your pack overflows!");
+diff --git a/src/obj-ignore.h b/src/obj-ignore.h
+--- a/src/obj-ignore.h
++++ b/src/obj-ignore.h
+@@ -89,4 +89,5 @@
+ /* obj-ignore.c */
+ void ignore_birth_init(void);
++void object_set_inscription(struct object *obj, const char *text);
+ void rune_autoinscribe(struct player *p, int i);
+ const char *get_autoinscription(struct object_kind *kind, bool aware);
+diff --git a/src/obj-ignore.c b/src/obj-ignore.c
+--- a/src/obj-ignore.c
++++ b/src/obj-ignore.c
+@@ -30,2 +30,5 @@
+ #include "player-calcs.h"
++#ifdef __EMSCRIPTEN__
++#include "ui-input.h"
++#endif
+
+@@ -168,2 +171,12 @@
+
++void object_set_inscription(struct object *obj, const char *text)
++{
++	quark_t note = text && text[0] ? quark_add(text) : 0;
++	if (obj->note == note) return;
++	obj->note = note;
++#ifdef __EMSCRIPTEN__
++	web_mark_checkpoint_dirty();
++#endif
++}
++
+ /**
+@@ -186,3 +199,3 @@
+ 	/* Add the inscription */
+-	obj->note = quark_add(current_note);
++	object_set_inscription(obj, current_note);
+ }
+@@ -255,3 +268,3 @@
+ 			|| !streq(quark_str(obj->note), note)))
+-		obj->note = 0;
++		object_set_inscription(obj, NULL);
+
+@@ -279,6 +292,3 @@
+
+-	if (note[0] != 0)
+-		obj->note = quark_add(note);
+-	else
+-		obj->note = 0;
++	object_set_inscription(obj, note);
+
+@@ -670,3 +680,3 @@
+ 					if (inscription == NULL) {
+-						obj->note = quark_add("!d");
++						object_set_inscription(obj, "!d");
+ 					} else {
+@@ -675,3 +685,3 @@
+ 						my_strcat(buffer, "!d", sizeof(buffer));
+-						obj->note = quark_add(buffer);
++						object_set_inscription(obj, buffer);
+ 					}
 diff --git a/src/cmd-obj.c b/src/cmd-obj.c
 index 7f1aebb..14f6a31 100644
 --- a/src/cmd-obj.c
@@ -3371,6 +3528,11 @@ index 7f1aebb..14f6a31 100644
  
  /**
   * ------------------------------------------------------------------------
+@@ -168,3 +171,3 @@ void do_cmd_uninscribe(struct command *cmd)
+
+-	obj->note = 0;
++	object_set_inscription(obj, NULL);
+ 	msg("Inscription removed.");
 @@ -182,7 +185,7 @@ void do_cmd_inscribe(struct command *cmd)
  	const char *str;
  
@@ -3383,7 +3545,7 @@ index 7f1aebb..14f6a31 100644
 @@ -208,3 +211,3 @@ void do_cmd_inscribe(struct command *cmd)
 
 -	obj->note = quark_add(str);
-+	obj->note = str[0] ? quark_add(str) : 0;
++	object_set_inscription(obj, str);
 
 @@ -265,7 +268,7 @@ void do_cmd_takeoff(struct command *cmd)
  void do_cmd_wield(struct command *cmd)
@@ -3464,6 +3626,18 @@ index 7f1aebb..14f6a31 100644
  	}
  
  	if (spell_needs_aim(spell_index)) {
+@@ -1162,3 +1185,10 @@ void do_cmd_cast(struct command *cmd)
+ 	target_fix();
+-	if (spell_cast(spell_index, dir, cmd)) {
++#ifdef __EMSCRIPTEN__
++	web_set_effect_spell(cmd);
++#endif
++	bool cast = spell_cast(spell_index, dir, cmd);
++#ifdef __EMSCRIPTEN__
++	web_set_effect_spell(NULL);
++#endif
++	if (cast) {
+ 		if (player->timed[TMD_FASTCAST]) {
 diff --git a/src/cmd-cave.c b/src/cmd-cave.c
 index d6e8db2..d8ae5a7 100644
 --- a/src/cmd-cave.c
@@ -3611,14 +3785,14 @@ index d6e8db2..d8ae5a7 100644
 +	else
 +		msg("No known path to upstairs.");
  }
-@@ -1612,5 +1643,5 @@ void do_cmd_explore(struct command *cmd)
+@@ -1612,5 +1649,5 @@ void do_cmd_explore(struct command *cmd)
  	if (reason) {
 -		disturb(player);
 +		disturb_with_message(player, DISTURB_BEFORE_MESSAGE);
  		msg("%s", reason);
  		return;
  	}
-@@ -1622,7 +1653,7 @@ void do_cmd_explore(struct command *cmd)
+@@ -1622,7 +1659,7 @@ void do_cmd_explore(struct command *cmd)
  
  	dir = explore_direction(player, end_message, sizeof(end_message));
  	if (!dir) {
@@ -3627,7 +3801,7 @@ index d6e8db2..d8ae5a7 100644
  		msg("%s", end_message);
  		return;
  	}
-@@ -1657,5 +1688,16 @@ void do_cmd_pathfind(struct command *cmd)
+@@ -1657,5 +1694,16 @@ void do_cmd_pathfind(struct command *cmd)
  	assert(!player->upkeep->steps);
 -	player->upkeep->step_count =
 -		find_path(player, player->grid, grid, &player->upkeep->steps);
@@ -3646,7 +3820,7 @@ index d6e8db2..d8ae5a7 100644
 +	}
  	if (player->upkeep->step_count > 0) {
  		player->upkeep->path_dest = grid;
-@@ -1693,12 +1724,11 @@ void do_cmd_hold(struct command *cmd)
+@@ -1693,12 +1741,11 @@ void do_cmd_hold(struct command *cmd)
  			return;
  		}
  		disturb(player);
@@ -3664,7 +3838,7 @@ index d6e8db2..d8ae5a7 100644
  
  		/* Turn will be taken exiting the shop */
  		player->upkeep->energy_use = 0;
-@@ -1760,6 +1790,9 @@ void do_cmd_rest(struct command *cmd)
+@@ -1760,6 +1807,9 @@ void do_cmd_rest(struct command *cmd)
   */
  void do_cmd_sleep(struct command *cmd)
  {
@@ -3674,7 +3848,7 @@ index d6e8db2..d8ae5a7 100644
  	/* Take a turn */
  	player->upkeep->energy_use = z_info->move_energy;
  }
-@@ -1877,6 +1910,7 @@ void do_cmd_mon_command(struct command *cmd)
+@@ -1877,6 +1927,7 @@ void do_cmd_mon_command(struct command *cmd)
  	struct monster_lore *lore = NULL;
  	char m_name[80];
  
@@ -3682,12 +3856,15 @@ index d6e8db2..d8ae5a7 100644
  	assert(mon);
  	lore = get_lore(mon->race);
  
-@@ -1900,7 +1934,7 @@ void do_cmd_mon_command(struct command *cmd)
+@@ -1900,7 +1951,10 @@ void do_cmd_mon_command(struct command *cmd)
  
  			/* Choose a target monster */
  			target_set_monster(NULL);
 -			get_aim_dir(&dir);
-+			if (!get_aim_dir(&dir)) return;
++			target_set_source(mon);
++			bool aimed = get_aim_dir(&dir);
++			target_set_source(NULL);
++			if (!aimed) return;
  			t_mon = target_get_monster();
  			if (!t_mon) {
  				msg("No target monster selected!");
@@ -3695,12 +3872,13 @@ diff --git a/src/cmd-core.h b/src/cmd-core.h
 index 0aec1e4..32d86be 100644
 --- a/src/cmd-core.h
 +++ b/src/cmd-core.h
-@@ -253,6 +253,10 @@ struct command {
+@@ -253,6 +253,11 @@ struct command {
  
  	/* Arguments */
  	struct cmd_arg arg[CMD_MAX_ARGS];
 +#ifdef __EMSCRIPTEN__
 +	bool fire_at_nearest;
++	size_t web_shortcut;
 +	int hit_dir;
 +#endif
  };
@@ -3762,7 +3940,7 @@ index b2ac4fc..61f2be3 100644
  		if (last_command_idx >= 0) {
  			assert(last_command_idx < CMD_QUEUE_SIZE);
  			if (last_command_idx != cmd_head) {
-@@ -331,13 +354,19 @@ static void process_command(cmd_context ctx, struct command *cmd)
+@@ -331,13 +354,24 @@ static void process_command(cmd_context ctx, struct command *cmd)
  {
  	int oldrepeats = cmd->nrepeats;
  	/* Hack - command a monster */
@@ -3775,6 +3953,11 @@ index b2ac4fc..61f2be3 100644
  
  	if (idx == -1) return;
 +#ifdef __EMSCRIPTEN__
++	if (cmd->web_shortcut && !web_prepare_shortcut(cmd, !repeating)) {
++		cmd_cancel_repeat();
++		cmd_disable_repeat();
++		return;
++	}
 +	if (cmd->hit_dir && !web_can_repeat_hit(cmd)) {
 +		cmd_cancel_repeat();
 +		return;
@@ -3783,7 +3966,7 @@ index b2ac4fc..61f2be3 100644
  
  	/* Command repetition */
  	if (game_cmds[idx].repeat_allowed) {
-@@ -445,2 +474,7 @@ errr cmdq_push_repeat(cmd_code c, int nrepeats)
+@@ -445,2 +479,7 @@ errr cmdq_push_repeat(cmd_code c, int nrepeats)
 -	return cmdq_push_copy(&cmd);
 +	errr result = cmdq_push_copy(&cmd);
 +#ifdef __EMSCRIPTEN__
@@ -3792,7 +3975,7 @@ index b2ac4fc..61f2be3 100644
 +#endif
 +	return result;
  }
-@@ -847,14 +876,21 @@ int cmd_get_string(struct command *cmd, const char *arg, const char **str,
+@@ -847,14 +886,21 @@ int cmd_get_string(struct command *cmd, const char *arg, const char **str,
  		return CMD_OK;
  
  	/* Introduce */
@@ -3815,7 +3998,7 @@ index b2ac4fc..61f2be3 100644
  		cmd_set_arg_string(cmd, arg, tmp);
  		if (cmd_get_arg_string(cmd, arg, str) == CMD_OK)
  			return CMD_OK;
-@@ -905,7 +941,14 @@ int cmd_get_direction(struct command *cmd, const char *arg, int *dir,
+@@ -905,7 +951,14 @@ int cmd_get_direction(struct command *cmd, const char *arg, int *dir,
  	}
  
  	/* We need to do extra work */
@@ -3831,27 +4014,34 @@ index b2ac4fc..61f2be3 100644
  		cmd_set_arg_direction(cmd, arg, *dir);
  		return CMD_OK;
  	}
-@@ -961,7 +1004,18 @@ int cmd_get_target(struct command *cmd, const char *arg, int *target)
- 			return CMD_OK;
- 	}
- 
--	if (get_aim_dir(target)) {
+@@ -956,12 +1009,26 @@ int cmd_get_target(struct command *cmd, const char *arg, int *target)
+ int cmd_get_target(struct command *cmd, const char *arg, int *target)
+ {
 +#ifdef __EMSCRIPTEN__
 +	cmd_code previous = web_set_direction_command(cmd->code);
 +	struct loc grid;
 +	web_set_aim_command(cmd);
-+	bool aimed = cmd_get_arg_point(cmd, "map target", &grid) == CMD_OK ?
-+		web_get_map_aim_dir(target, grid) : get_aim_dir(target);
++	bool aimed = cmd_get_arg_target(cmd, arg, target) == CMD_OK && web_valid_aim(*target);
++	if (!aimed) {
++		aimed = (cmd_get_arg_point(cmd, "map target", &grid) == CMD_OK &&
++			web_get_map_aim_dir(target, grid)) || get_aim_dir(target);
++	}
 +	web_set_aim_command(NULL);
 +	web_set_direction_command(previous);
-+#else
-+	bool aimed = get_aim_dir(target);
-+#endif
 +	if (aimed) {
++#else
+ 	if (cmd_get_arg_target(cmd, arg, target) == CMD_OK) {
+ 		if (*target != DIR_UNKNOWN &&
+ 				(*target != DIR_TARGET || target_okay()))
+ 			return CMD_OK;
+ 	}
+ 
+ 	if (get_aim_dir(target)) {
++#endif
  		cmd_set_arg_target(cmd, arg, *target);
  		return CMD_OK;
  	}
-@@ -1088,7 +1142,22 @@ int cmd_get_quantity(struct command *cmd, const char *arg, int *amt, int max)
+@@ -1088,7 +1155,22 @@ int cmd_get_quantity(struct command *cmd, const char *arg, int *amt, int max)
  	if (cmd_get_arg_number(cmd, arg, amt) == CMD_OK)
  		return CMD_OK;
  
@@ -6169,6 +6359,18 @@ index 554533d..4e6c007 100644
  
  	/* Free the "who" array */
  	mem_free(who);
+diff --git a/src/player-spell.c b/src/player-spell.c
+--- a/src/player-spell.c
++++ b/src/player-spell.c
+@@ -608,5 +608,8 @@ static void spell_effect_append_value_info(const struct effect *effect,
+ 	type = effect_info(effect);
+ 	if (type == NULL) return;
++#ifdef __EMSCRIPTEN__
++	if (effect->index == EF_DAMAGE) return;
++#endif
+ 
+ 	if (effect->dice != NULL) {
+ 		dice_roll(effect->dice, &rv);
 diff --git a/src/ui-spell.c b/src/ui-spell.c
 --- a/src/ui-spell.c
 +++ b/src/ui-spell.c
@@ -6388,7 +6590,7 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
  
  static const menu_iter spell_menu_iter = {
  	NULL,	/* get_tag = NULL, just use lowercase selections */
-@@ -215,6 +242,81 @@ static const menu_iter spell_menu_iter = {
+@@ -215,6 +242,96 @@ static const menu_iter spell_menu_iter = {
  	NULL	/* no resize hook */
  };
  
@@ -6400,7 +6602,7 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
 +	textblock_append_c(web_spell_text, attr, "%s", text);
 +}
 +
-+static void web_spell_cost(char *detail, size_t len, const struct class_spell *spell)
++int web_spell_cost(char *detail, size_t len, const struct class_spell *spell)
 +{
 +	int low = 0, high = 0;
 +	for (struct effect *e = spell->effect; e; e = effect_next(e)) {
@@ -6415,6 +6617,29 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
 +		else
 +			my_strcat(detail, format(" · Self-damage %d–%d HP", low, high), len);
 +	}
++	return high;
++}
++
++const char *web_spell_detail(int index, char *detail, size_t len,
++		char *info, size_t size, int *attr)
++{
++	const struct class_spell *spell = spell_by_index(player, index);
++	strnfmt(detail, len, "Lv %d · Mana %d · Fail %d%%",
++		spell->slevel, spell->smana, spell_chance(index));
++	web_spell_cost(detail, len, spell);
++	return spell_menu_info(index, spell, info, size, attr);
++}
++
++textblock *web_spell_description(int index)
++{
++	void (*previous_hook)(uint8_t, const char *) = text_out_hook;
++	textblock *tb = textblock_new();
++	web_spell_text = tb;
++	text_out_hook = web_spell_text_out;
++	spell_describe(index);
++	text_out_hook = previous_hook;
++	web_spell_text = NULL;
++	return tb;
 +}
 +
 +static void web_render_spell_choices(struct menu *m)
@@ -6444,24 +6669,16 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
 +		const char *status = NULL;
 +		bool legible = spell->slevel < 99;
 +		if (legible) {
-+			status = spell_menu_info(index, spell, info, sizeof(info), &attr);
-+			strnfmt(detail, sizeof(detail), "Lv %d · Mana %d · Fail %d%%",
-+				spell->slevel, spell->smana, spell_chance(index));
-+			web_spell_cost(detail, sizeof(detail), spell);
++			status = web_spell_detail(index, detail, sizeof(detail), info, sizeof(info), &attr);
 +		}
 +		web_add_menu_row(i, legible ? spell->name : "(illegible)",
 +			legible ? detail : NULL, NULL, m->selections[i], valid);
 +		web_set_menu_spell(status, attr);
 +		if (d->show_description && i == m->cursor &&
 +				spell_okay_to_browse(player, index)) {
-+			void (*previous_hook)(uint8_t, const char *) = text_out_hook;
-+			web_spell_text = textblock_new();
-+			text_out_hook = web_spell_text_out;
-+			spell_describe(index);
-+			text_out_hook = previous_hook;
-+			web_set_menu_description(web_spell_text);
-+			textblock_free(web_spell_text);
-+			web_spell_text = NULL;
++			textblock *tb = web_spell_description(index);
++			web_set_menu_description(tb);
++			textblock_free(tb);
 +		}
 +	}
 +}
@@ -6470,7 +6687,7 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
  /**
   * Create and initialise a spell menu, given an object and a validity hook
   */
-@@ -249,7 +351,13 @@ static struct menu *spell_menu_new(const struct object *obj,
+@@ -249,7 +365,13 @@ static struct menu *spell_menu_new(const struct object *obj,
  	m->header = "Name                             Lv Mana Fail Info";
  	m->flags = MN_CASELESS_TAGS | MN_KEYMAP_ESC;
  	m->selections = all_letters_nohjkl;
@@ -6484,7 +6701,7 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
  	m->cmd_keys = "?";
  
  	/* Set size */
-@@ -287,6 +395,10 @@ static int spell_menu_select(struct menu *m, const char *noun, const char *verb)
+@@ -287,6 +409,10 @@ static int spell_menu_select(struct menu *m, const char *noun, const char *verb)
  	my_strcap(buf);
  	prt(buf, 0, 0);
  
@@ -6495,7 +6712,7 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
  	menu_select(m, 0, true);
  	screen_load();
  
-@@ -306,6 +418,10 @@ static void spell_menu_browse(struct menu *m, const char *noun)
+@@ -306,6 +432,10 @@ static void spell_menu_browse(struct menu *m, const char *noun)
  	prt(format("Browsing %ss. ('?' to toggle description)", noun), 0, 0);
  
  	d->browse = true;
@@ -9358,6 +9575,17 @@ index 10e10e0..44e8314 100644
  	screen_load();
 +#endif
  }
+diff --git a/lib/gamedata/player_timed.txt b/lib/gamedata/player_timed.txt
+--- a/lib/gamedata/player_timed.txt
++++ b/lib/gamedata/player_timed.txt
+@@ -521,6 +521,6 @@
+ name:COMMAND
+ desc:commanding a monster
+ grade:P:10000:Cmd:You focus on your target.
+-on-end:Your resume control of your own body.
++on-end:You resume control of your own body.
+ 
+ name:ATT_RUN
 diff --git a/lib/help/commands.txt b/lib/help/commands.txt
 --- a/lib/help/commands.txt
 +++ b/lib/help/commands.txt
@@ -9404,6 +9632,12 @@ diff --git a/lib/help/r_comm.txt b/lib/help/r_comm.txt
  
    a    Zap a rod (Activate)            A    Activate an object
    b    (walk - south west)             B    (run - south west)
+@@ -71,4 +68,4 @@
+   `    (special - escape)              ?    Display help
+   /    Identify symbol
+-  TAB  Fire default ammo at target
++  ^i   Fire at nearest target
+   |    List contents of quiver
 diff --git a/src/load.c b/src/load.c
 --- a/src/load.c
 +++ b/src/load.c
@@ -10117,7 +10351,107 @@ index 85f161f..4748ce2 100644
  
  	/* Hack - delay fear messages */
  	if (fear && monster_is_visible(mon)) {
-@@ -1440,7 +1467,10 @@ void do_cmd_fire_at_nearest(void) {
+@@ -1038,6 +1065,16 @@
+ 	{ MSG_HIT_SUPERB, "It was a superb hit!" }
+ };
+ 
++int projectile_range(const struct player *p, const struct object *obj, bool throwing)
++{
++	if (throwing) {
++		int str = adj_str_blow[p->state.stat_ind[STAT_STR]];
++		int weight = MAX(object_weight_one(obj), 10);
++		return MIN(((str + 20) * 10) / weight, 10);
++	}
++	return MIN(6 + 2 * p->state.ammo_mult, z_info->max_range);
++}
++
+ /**
+  * This is a helper function used by do_cmd_throw and do_cmd_fire.
+  *
+@@ -1046,11 +1083,13 @@
+  * kind of attack.
+  */
+ static void ranged_helper(struct player *p,	struct object *obj, int dir,
+-						  int range, int shots, ranged_attack attack,
++						  int shots, ranged_attack attack,
+ 						  const struct hit_types *hit_types, int num_types)
+ {
+ 	int i, j;
+ 
++	bool throwing = attack == make_ranged_throw;
++	int range = projectile_range(p, obj, throwing);
+ 	int path_n;
+ 	struct loc path_g[256];
+ 
+@@ -1074,10 +1113,18 @@
+ 		if (taim > range) {
+ 			char msg[80];
+ 			strnfmt(msg, sizeof(msg),
+-					"Target out of range by %d squares. Fire anyway? ",
+-				taim - range);
+-			if (!get_check(msg)) return;
++					"Target out of range by %d square%s. %s anyway? ",
++				taim - range, PLURAL(taim - range), throwing ? "Throw" : "Fire");
++			if (!get_check(msg)) {
++				cmd_disable_repeat();
++				return;
++			}
+ 		}
++	}
++
++	if (throwing && object_is_equipped(p->body, obj)) {
++		assert(obj_can_takeoff(obj) && tval_is_melee_weapon(obj));
++		inven_takeoff(obj);
+ 	}
+ 
+ 	/* Sound */
+@@ -1307,7 +1354,6 @@
+  */
+ void do_cmd_fire(struct command *cmd) {
+ 	int dir;
+-	int range = MIN(6 + 2 * player->state.ammo_mult, z_info->max_range);
+ 	int shots = player->state.num_shots;
+ 
+ 	ranged_attack attack = make_ranged_shot;
+@@ -1351,7 +1397,7 @@
+ 	else
+ 		return;
+ 
+-	ranged_helper(player, obj, dir, range, shots, attack, ranged_hit_types,
++	ranged_helper(player, obj, dir, shots, attack, ranged_hit_types,
+ 				  (int) N_ELEMENTS(ranged_hit_types));
+ }
+ 
+@@ -1363,11 +1409,8 @@
+ void do_cmd_throw(struct command *cmd) {
+ 	int dir;
+ 	int shots = 10;
+-	int str = adj_str_blow[player->state.stat_ind[STAT_STR]];
+ 	ranged_attack attack = make_ranged_throw;
+ 
+-	int weight;
+-	int range;
+ 	struct object *obj;
+ 
+ 	if (!player_get_resume_normal_shape(player, cmd)) {
+@@ -1394,15 +1437,7 @@
+ 	else
+ 		return;
+ 
+-	if (object_is_equipped(player->body, obj)) {
+-		assert(obj_can_takeoff(obj) && tval_is_melee_weapon(obj));
+-		inven_takeoff(obj);
+-	}
+-
+-	weight = MAX(object_weight_one(obj), 10);
+-	range = MIN(((str + 20) * 10) / weight, 10);
+-
+-	ranged_helper(player, obj, dir, range, shots, attack, ranged_hit_types,
++	ranged_helper(player, obj, dir, shots, attack, ranged_hit_types,
+ 				  (int) N_ELEMENTS(ranged_hit_types));
+ }
+ 
+@@ -1440,7 +1475,10 @@ void do_cmd_fire_at_nearest(void) {
  	if (!target_set_closest((TARGET_KILL | TARGET_QUIET), NULL)) return;
  
  	/* Fire! */
@@ -10335,7 +10669,54 @@ diff --git a/src/target.c b/src/target.c
 index 715020c..57294e9 100644
 --- a/src/target.c
 +++ b/src/target.c
-@@ -410,2 +410,10 @@ struct monster *target_get_monster(void)
+@@ -49,6 +49,23 @@
+  * Old player target
+  */
+ static struct target old_target;
++static struct monster *targeting_monster;
++static bool adjacent_only;
++
++void target_set_adjacent_only(bool adjacent)
++{
++	adjacent_only = adjacent;
++}
++
++void target_set_source(struct monster *mon)
++{
++	targeting_monster = mon;
++}
++
++struct loc target_origin(void)
++{
++	return targeting_monster ? targeting_monster->grid : player->grid;
++}
+ 
+ /**
+  * Monster health description
+@@ -109,8 +126,9 @@
+  */
+ bool target_able(struct monster *m)
+ {
+-	return m && m->race && monster_is_obvious(m) &&
+-		projectable(cave, player->grid, m->grid, PROJECT_NONE) &&
++	return m && m != targeting_monster && m->race && monster_is_obvious(m) &&
++		(!adjacent_only || distance(target_origin(), m->grid) == 1) &&
++		projectable(cave, target_origin(), m->grid, PROJECT_NONE) &&
+ 		!player->timed[TMD_IMAGE];
+ }
+ 
+@@ -239,8 +257,8 @@
+  */
+ int cmp_distance(const void *a, const void *b)
+ {
+-	int py = player->grid.y;
+-	int px = player->grid.x;
++	int py = target_origin().y;
++	int px = target_origin().x;
+ 
+ 	const struct loc *pa = a;
+ 	const struct loc *pb = b;
+@@ -410,2 +428,10 @@ struct monster *target_get_monster(void)
 
 +void target_change_monster_index(int old_index, int new_index)
 +{
@@ -10346,13 +10727,32 @@ index 715020c..57294e9 100644
 +
 +
  /**
+@@ -445,10 +471,11 @@
+ 		/* Get the current panel */
+ 		get_panel(&min_y, &min_x, &max_y, &max_x);
+ 	} else {
+-		min_y = player->grid.y - z_info->max_range;
+-		max_y = player->grid.y + z_info->max_range + 1;
+-		min_x = player->grid.x - z_info->max_range;
+-		max_x = player->grid.x + z_info->max_range + 1;
++		struct loc origin = target_origin();
++		min_y = origin.y - z_info->max_range;
++		max_y = origin.y + z_info->max_range + 1;
++		min_x = origin.x - z_info->max_range;
++		max_x = origin.x + z_info->max_range + 1;
+ 	}
+ 
+ 	/* Scan for targets */
 diff --git a/src/target.h b/src/target.h
 index 273ffc5..bff6e62 100644
 --- a/src/target.h
 +++ b/src/target.h
-@@ -57,2 +57,3 @@ void target_get(struct loc *grid);
+@@ -57,2 +57,6 @@ void target_get(struct loc *grid);
  struct monster *target_get_monster(void);
 +void target_change_monster_index(int old_index, int new_index);
++void target_set_adjacent_only(bool adjacent);
++void target_set_source(struct monster *mon);
++struct loc target_origin(void);
  bool target_sighted(void);
 diff --git a/src/mon-init.c b/src/mon-init.c
 --- a/src/mon-init.c
@@ -10557,3 +10957,12 @@ diff --git a/src/player-path.c b/src/player-path.c
 +		player->upkeep->walking_to = false;
  		mem_free(player->upkeep->steps);
  		player->upkeep->steps = NULL;
+diff --git a/src/player-attack.h b/src/player-attack.h
+--- a/src/player-attack.h
++++ b/src/player-attack.h
+@@ -50,4 +50,5 @@
+ 											   struct loc grid);
+ 
++int projectile_range(const struct player *p, const struct object *obj, bool throwing);
+ extern void do_cmd_fire(struct command *cmd);
+ extern void do_cmd_fire_at_nearest(void);

@@ -20,6 +20,37 @@
             <progress id="download-progress" max="100" aria-label="Game download progress" hidden></progress>
             <button id="retry" type="button" hidden>Try again</button>
         </div>
+        <section id="hud" aria-label="Character status" hidden>
+            <button id="vitals" type="button" aria-controls="character-screen">
+                <span id="hud-vitals" class="vital-values">
+                    <span id="hp">
+                        <span class="vital-value"><span>HP</span><span id="hp-value"><span></span> / <span></span></span><span id="hp-damage" hidden></span></span>
+                        <span class="vital-meter" aria-hidden="true"></span>
+                    </span>
+                    <span id="sp" hidden>
+                        <span class="vital-value"><span>SP</span><span id="sp-value"><span></span> / <span></span></span></span>
+                        <span class="vital-meter" aria-hidden="true"></span>
+                    </span>
+                    <span class="vital-stat">AC<strong id="ac-value"></strong></span>
+                    <span class="vital-stat">Level<strong id="hud-character-level"></strong></span>
+                </span>
+            </button>
+            <button id="hud-status" type="button" aria-controls="character-screen">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2 12h5l3-8 4 16 3-8h5"/>
+                </svg>
+                <span id="hud-effects"></span><span id="hud-more"></span>
+            </button>
+            <span id="hud-level">
+                <span id="depth"></span>
+                <span id="hud-cell"></span>
+                <span id="level-feeling" role="img" hidden>LF: <span id="feeling-danger"></span>–<span id="feeling-treasure"></span></span>
+                <span id="speed" hidden></span>
+                <span id="hud-cell-light"></span>
+            </span>
+        </section>
+
         <section class="view" aria-labelledby="view-title">
             <div class="view-bar">
                 <h2 id="view-title">PocketAngband</h2>
@@ -41,6 +72,18 @@
                 </div>
                 <button id="map-keyboard-toggle" type="button" aria-controls="keyboard" aria-expanded="false"
                     aria-label="Show keyboard" disabled hidden></button>
+                <button id="open-map-lists" type="button" aria-label="Visible lists" title="Visible lists"
+                    aria-controls="map-lists" aria-expanded="false" disabled hidden>
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+                        <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                </button>
+                <fieldset id="map-lists" aria-label="Visible lists" disabled hidden>
+                    <div id="map-list-actions"></div>
+                </fieldset>
+                <button id="open-menu" type="button" aria-label="Menu" aria-controls="actions-screen" disabled hidden>☰</button>
             </div>
             <div id="terminal-screen" class="screen" role="region" aria-label="Full dungeon map" tabindex="0" hidden>
                 <pre id="terminal"></pre>
@@ -98,7 +141,6 @@
                 </div>
             </div>
             <div id="map-swipe" role="status" aria-live="polite" hidden>
-                <div id="map-swipe-direction" aria-hidden="true" hidden></div>
                 <div id="map-swipe-origin" aria-hidden="true"></div>
                 <div id="map-swipe-ray" aria-hidden="true" hidden></div>
                 <span id="map-swipe-label"></span>
@@ -111,18 +153,6 @@
                     </svg>
                 </span>
             </button>
-            <button id="open-map-lists" type="button" aria-label="Visible lists" title="Visible lists"
-                aria-controls="map-lists" aria-expanded="false" disabled hidden>
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                    stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
-                    <circle cx="12" cy="12" r="3"/>
-                </svg>
-            </button>
-            <fieldset id="map-lists" aria-label="Visible lists" disabled hidden>
-                <div id="map-list-actions"></div>
-            </fieldset>
-            <button id="open-menu" type="button" aria-label="Menu" aria-controls="actions-screen" disabled hidden>☰</button>
             <div id="target-screen" class="screen" role="region" aria-label="Targeting map" tabindex="0" hidden>
                 <div class="map-grid">
                     <pre id="target" aria-hidden="true"></pre>
@@ -366,37 +396,6 @@
             </div>
         </section>
 
-        <section id="hud" aria-label="Character status" hidden>
-            <button id="vitals" type="button" aria-controls="character-screen">
-                <span id="hud-vitals" class="vital-values">
-                    <span id="hp">
-                        <span class="vital-value"><span>HP</span><span id="hp-value"><span></span> / <span></span></span><span id="hp-damage" hidden></span></span>
-                        <span class="vital-meter" aria-hidden="true"></span>
-                    </span>
-                    <span id="sp" hidden>
-                        <span class="vital-value"><span>SP</span><span id="sp-value"><span></span> / <span></span></span></span>
-                        <span class="vital-meter" aria-hidden="true"></span>
-                    </span>
-                    <span class="vital-stat">AC<strong id="ac-value"></strong></span>
-                    <span class="vital-stat">Level<strong id="hud-character-level"></strong></span>
-                </span>
-            </button>
-            <button id="hud-status" type="button" aria-controls="character-screen">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M2 12h5l3-8 4 16 3-8h5"/>
-                </svg>
-                <span id="hud-effects"></span><span id="hud-more"></span>
-            </button>
-            <span id="hud-level">
-                <span id="depth"></span>
-                <span id="hud-cell"></span>
-                <span id="level-feeling" role="img" hidden>LF: <span id="feeling-danger"></span>–<span id="feeling-treasure"></span></span>
-                <span id="speed" hidden></span>
-                <span id="hud-cell-light"></span>
-            </span>
-        </section>
-
         <div class="controls">
             <section id="inspection-panel" aria-labelledby="inspection-title" hidden>
                 <header class="view-bar">
@@ -440,17 +439,35 @@
                         <div id="target-heading"><span id="target-title"></span><span id="target-prepared"></span></div>
                         <p id="target-description" role="status"></p>
                     </div>
+                </div>
+                <div id="target-pad">
                     <div id="target-navigation">
                         <button id="previous-target" type="button" data-key="-" aria-label="Previous target">‹</button>
                         <button id="next-target" type="button" data-key="+" aria-label="Next target">›</button>
+                        <button id="target-inspect" type="button" data-key="r" hidden>Details</button>
+                        <button id="nearest" type="button" data-key="'" hidden>Nearest</button>
+                        <button id="target-mode" type="button" data-key="o" hidden>Location</button>
                     </div>
+                    <fieldset id="direction-pad" class="direction-pad" aria-label="Direction pad" disabled hidden>
+                        <button type="button" data-key="7" aria-label="Up left">↖</button>
+                        <button type="button" data-key="ArrowUp" aria-label="Up">↑</button>
+                        <button type="button" data-key="9" aria-label="Up right">↗</button>
+                        <button type="button" data-key="ArrowLeft" aria-label="Left">←</button>
+                        <button id="direction-center" type="button" data-key="5" aria-label="Center">
+                            <span id="center-dot" aria-hidden="true"></span>
+                            <small id="center-caption" hidden>Here</small>
+                        </button>
+                        <button type="button" data-key="ArrowRight" aria-label="Right">→</button>
+                        <button type="button" data-key="1" aria-label="Down left">↙</button>
+                        <button type="button" data-key="ArrowDown" aria-label="Down">↓</button>
+                        <button type="button" data-key="3" aria-label="Down right">↘</button>
+                    </fieldset>
                 </div>
-                <div id="target-pad"></div>
                 <div id="target-footer">
                     <button id="cancel-target" type="button">Cancel</button>
                     <button id="target-here" type="button" data-key="5" hidden>Here</button>
-                    <button id="target-inspect" type="button" data-key="r" hidden>Details</button>
-                    <button id="confirm-target" class="confirm-action" type="button" disabled>Select target</button>
+                    <button id="aim-direction" type="button" data-key="D" hidden>Direction</button>
+                    <button id="confirm-target" class="confirm-action" type="button" data-key="5" disabled>Select target</button>
                     <button id="look-center" type="button" aria-label="Center on player" hidden>
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
@@ -467,33 +484,26 @@
                     <div class="map-actions-panel">
                         <p id="map-action-description" role="status" hidden></p>
                         <div id="map-action-buttons"></div>
-                        <p id="map-action-direction" role="status" hidden></p>
                         <div id="map-action-footer">
                             <button id="close-map-cell-actions" type="button">Back</button>
                         </div>
                     </div>
                 </fieldset>
                 <div class="game-controls-buttons">
-                    <fieldset id="pad-target-controls" aria-label="Target selection" disabled hidden>
-                        <button id="range-inspect" type="button" data-key="r">Details</button>
-                        <button id="previous-aim-target" type="button" data-key="-" aria-label="Previous target" aria-keyshortcuts="-">‹ Target</button>
-                        <button id="next-aim-target" type="button" data-key="+" aria-label="Next target" aria-keyshortcuts="Plus">Target ›</button>
-                    </fieldset>
                     <fieldset id="play-keys" aria-label="Game controls" disabled hidden>
+                        <div id="pinned-shortcuts" role="group" aria-label="Pinned shortcuts" hidden></div>
                         <fieldset id="quick-actions" aria-label="Quick actions" disabled hidden>
                             <button id="use-action" type="button" data-key="U" aria-label="Use an item">Use</button>
                             <button id="pack-action" type="button" data-key="i" aria-keyshortcuts="i" aria-label="Display inventory listing">Pack</button>
+                            <button id="look-action" type="button" data-key="l" aria-label="Look around">Look</button>
+                            <button id="stand-still-action" type="button" data-input="quick-action" data-value="53">Stand still</button>
                         </fieldset>
                         <fieldset id="monster-commands" aria-label="Command monster" disabled hidden></fieldset>
-                        <div id="movement-mode" role="group" aria-label="Movement mode">
-                            <button id="walk-mode" type="button" aria-pressed="true">Walk</button>
-                            <button id="run-mode" type="button" aria-pressed="false">Run</button>
-                        </div>
+                        <button id="open-shortcuts" type="button" aria-controls="actions-screen" aria-expanded="false">Shortcuts</button>
                     </fieldset>
                     <fieldset id="keyboard-utilities" aria-label="Keyboard controls" disabled hidden></fieldset>
                     <fieldset id="terminal-keys" aria-label="Angband controls" disabled>
                         <button id="cancel-key" type="button" data-key="Escape">Back</button>
-                        <button id="look-inspect" type="button" data-key="r" hidden>Details</button>
                         <button id="keyboard-toggle" type="button" aria-controls="keyboard" aria-expanded="false" aria-label="Show keyboard">
                             <svg class="keyboard-icon" width="24" height="18" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
                                 <rect x="1" y="2" width="22" height="14" rx="2"/>
@@ -504,28 +514,14 @@
                         <button id="birth-start-over" type="button" data-key="s" hidden>Start over</button>
                         <button id="birth-reroll" type="button" data-key="r" hidden>Reroll</button>
                         <button id="confirm-key" type="button" data-key="Enter">Continue</button>
+                        <button id="add-shortcut" type="button" hidden>+ Add shortcut</button>
+                        <button id="edit-shortcuts" type="button" hidden>Edit</button>
+                        <button id="shortcut-details" type="button" aria-controls="actions-screen" hidden>Details</button>
+                        <button id="assign-shortcut" type="button" class="confirm-action" hidden>Add</button>
                         <button id="character-dump" type="button" data-key="f" hidden>Character dump</button>
                     </fieldset>
                 </div>
-                <fieldset id="direction-pad" class="direction-pad" aria-label="Direction pad" disabled hidden>
-                    <button type="button" data-key="7" aria-label="Up left">↖</button>
-                    <button type="button" data-key="ArrowUp" aria-label="Up">↑</button>
-                    <button type="button" data-key="9" aria-label="Up right">↗</button>
-                    <button type="button" data-key="ArrowLeft" aria-label="Left">←</button>
-                    <button id="direction-center" type="button" data-key="5" aria-label="Stand still">
-                        <span id="center-dot" aria-hidden="true"></span>
-                        <small id="center-caption" hidden>Here</small>
-                    </button>
-                    <button type="button" data-key="ArrowRight" aria-label="Right">→</button>
-                    <button type="button" data-key="1" aria-label="Down left">↙</button>
-                    <button type="button" data-key="ArrowDown" aria-label="Down">↓</button>
-                    <button type="button" data-key="3" aria-label="Down right">↘</button>
-                </fieldset>
                 <div id="pad-actions" role="group" aria-label="Game actions">
-                    <button id="select-target" class="confirm-action" type="button" data-key="5" disabled hidden>Select target</button>
-                    <button id="nearest" type="button" data-key="'" hidden>Nearest</button>
-                    <button id="target-mode" type="button" data-key="o" hidden>Location</button>
-                    <button id="range-cancel" type="button" data-key="Escape" hidden>Cancel</button>
                     <button id="hero-actions" type="button" aria-label="Actions" title="Actions" aria-controls="map-cell-actions" aria-expanded="false" hidden>
                         <span>
                             <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
@@ -535,8 +531,6 @@
                             Actions
                         </span>
                     </button>
-                    <button id="look-action" type="button" data-key="l" aria-label="Look around" hidden>Look</button>
-                    <button id="stand-still-action" type="button" data-input="quick-action" data-value="53" hidden>Stand still</button>
                     <fieldset id="explore-controls" aria-label="Exploration" disabled hidden>
                         <button id="explore-action" type="button" data-key="p" aria-label="Start exploring"
                             aria-controls="map-cell-actions" aria-expanded="false"
@@ -635,6 +629,9 @@
     <template id="menu-icons">
         <svg data-icon="commands" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 5h1m4 0h13M3 12h1m4 0h13M3 19h1m4 0h13"/>
+        </svg>
+        <svg data-icon="shortcuts" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M14 2 4 14h7l-1 8 10-12h-7Z"/>
         </svg>
         <svg data-icon="controls" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M8 6h8c3 0 4 2 5 6l1 5a2.5 2.5 0 0 1-4.3 2L15 16H9l-2.7 3A2.5 2.5 0 0 1 2 17l1-5c1-4 2-6 5-6Z"/>
