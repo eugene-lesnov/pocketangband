@@ -676,7 +676,7 @@ function draw() {
             { x: cursor % source.width, y: Math.floor(cursor / source.width) } : undefined;
         const steadyMap = map && !!player && !inspectionCell && !isLooking();
         const aimCell = mapDirectionAction || isGridDirection() ? player :
-            isTargeting() ? target ?? player : mapCellActions.hidden ? undefined : context.mapCell;
+            isTargeting() ? target ?? player : selectedMapCell();
         const cell = map ? inspectionCell ?? (isLooking() ? target : undefined) ?? player :
             cursorCell ?? target ?? context.player;
         const focusChanged = cell?.x !== view.focusCell?.x || cell?.y !== view.focusCell?.y ||
@@ -767,6 +767,10 @@ function mapArea(screen) {
     return bottom > top + 2 ? { top, bottom, height: bottom - top } : screen;
 }
 
+function selectedMapCell() {
+    return mapCellActions.hidden || context.mapCell?.here ? undefined : context.mapCell;
+}
+
 function keepMapPosition(view, player, target, tracked, reset) {
     const { viewport, gridElement, grid } = view;
     const screen = viewport.getBoundingClientRect();
@@ -805,9 +809,11 @@ function keepMapPosition(view, player, target, tracked, reset) {
                     right: Math.ceil(left + width), bottom: Math.ceil(top + height) };
             };
             const limits = { left: screen.left, top: area.top, right: screen.right, bottom };
+            const controls = [zoom, openMapLists, openMenu, mapKeyboardToggle];
+            const selected = selectedMapCell();
+            if (selected) controls.push(mapCellActions);
             const offset = avoidMapControls(cell(player), cell(target ?? tracked ?? player), limits,
-                [zoom, openMapLists, openMenu, mapKeyboardToggle, mapCellActions],
-                !!target || !mapCellActions.hidden);
+                controls, !!target || !!selected);
             if (offset) {
                 x += offset.x;
                 y += offset.y;
