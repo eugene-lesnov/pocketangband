@@ -164,7 +164,6 @@ const stopAction = document.querySelector("#stop-action");
 const exploreAction = document.querySelector("#explore-action");
 const nearest = document.querySelector("#nearest");
 const targetMode = document.querySelector("#target-mode");
-const aimDirection = document.querySelector("#aim-direction");
 const targetControls = document.querySelector("#target-controls");
 const targetInfo = document.querySelector("#target-info");
 const targetCaption = document.querySelector("#target-caption");
@@ -1848,9 +1847,8 @@ function updateMenuControls(disabled, choosing, showKeyboard) {
     activeList.rows.disabled = activeList.sections.disabled = disabled;
 }
 
-function updateDirectionPad(disabled) {
-    const aiming = mode === "aim" && context.aimDirection < 0;
-    const showPad = (isTargeting() && !isLooking()) || mode === "locate" || (isGridDirection() && !context.worldView);
+function updateDirectionPad(disabled, confirmLabel) {
+    const showPad = !!confirmLabel || mode === "locate" || (isGridDirection() && !context.worldView);
     views.target.viewport.classList.toggle("selectable", showPad && mode !== "locate");
     setActions(directionPad, showPad, disabled);
     directionPad.classList.toggle("run-direction", mode === "run-direction");
@@ -1859,16 +1857,10 @@ function updateDirectionPad(disabled) {
     const hereLabel = mode === "direction" ? context.centerLabel : mapDirectionAction?.centerLabel;
     targetHere.hidden = showPad || !hereLabel;
     if (!targetHere.hidden) updateKeyButton(targetHere, hereLabel);
-    const centerKey = aiming ? "*" : "5";
-    if (directionCenter.dataset.key !== centerKey) {
-        directionCenter.dataset.key = centerKey;
-        setKeyHint(directionCenter);
-    }
-    directionCenter.disabled = !aiming && !hereLabel;
-    centerDot.hidden = aiming || !!hereLabel;
-    centerCaption.hidden = !centerDot.hidden;
-    centerCaption.textContent = aiming ? "Target" : "Here";
-    directionCenter.setAttribute("aria-label", aiming ? "Target monster or location" : hereLabel || "Center");
+    directionCenter.disabled = confirmLabel ? confirmTarget.disabled : !hereLabel;
+    centerDot.hidden = !!hereLabel;
+    centerCaption.hidden = !hereLabel;
+    directionCenter.setAttribute("aria-label", confirmLabel || hereLabel || "Center");
 }
 
 function updateMapControls(disabled, showKeyboard, stopVisible) {
@@ -2069,15 +2061,11 @@ function updateTargetControls(disabled, active) {
         setActions(directionPad, false, true);
         return;
     }
-    updateDirectionPad(disabled);
     const aiming = mode === "aim";
     const looking = isLooking();
     const locating = mode === "locate";
     const selecting = isTargeting() && !looking;
-    const directional = aiming && context.aimDirection >= 0;
-    targetNavigation.hidden = !selecting || directional;
-    setActions(aimDirection, aiming && !context.locationOnly && !context.monsterOnly, disabled);
-    updateKeyButton(aimDirection, directional ? "Cursor" : "Direction");
+    targetNavigation.hidden = !selecting;
     const inspectParent = selecting ? targetNavigation : targetFooter;
     if (targetInspect.parentElement !== inspectParent) {
         if (selecting) nextTarget.after(targetInspect);
@@ -2086,9 +2074,8 @@ function updateTargetControls(disabled, active) {
     setActions(targetInspect, selecting || (looking && context.canInspect), disabled || !context.canInspect);
     lookCenter.disabled = disabled;
     lookCenter.hidden = !looking;
-    const singleTarget = context.targetCount === 1 && (aiming ? context.canInspect : !context.freeAim);
-    previousTarget.disabled = nextTarget.disabled = disabled || !context.targetCount || singleTarget;
-    setActions(nearest, aiming && !context.locationOnly && !directional, disabled || !context.targetCount);
+    previousTarget.disabled = nextTarget.disabled = disabled || !context.targetCount;
+    setActions(nearest, aiming && !context.locationOnly, disabled || !context.targetCount);
     setActions(targetMode, selecting && !aiming && !context.monsterOnly, disabled || (context.freeAim && !context.targetCount));
     if (aiming) {
         updateKeyButton(nearest, `${context.verb} nearest`);
@@ -2108,9 +2095,6 @@ function updateTargetControls(disabled, active) {
         description = context.worldView ? "Swipe to choose a direction." : "Choose a direction.";
     } else if (context.targetsPlayer) {
         description = "You are the target.";
-    } else if (directional) {
-        const direction = mapDirections[context.aimDirection];
-        description = direction ? "Direction " + direction.arrow + " " + direction.name : "Swipe or tap an arrow to choose a direction.";
     } else if (selecting && context.monsterOnly && !context.canSelect) {
         description = context.targetCount ? "Choose a monster." : "No available target.";
     } else if (aiming) {
@@ -2124,8 +2108,10 @@ function updateTargetControls(disabled, active) {
     }
     targetDescription.hidden = !description;
     cancelTarget.firstChild.textContent = looking || locating ? "Back" : "Cancel";
+    const confirmLabel = selecting ? targetActionLabel() : "";
     setActions(confirmTarget, selecting, disabled || !context.canSelect);
-    if (selecting) updateKeyButton(confirmTarget, targetActionLabel(), aiming ? "5" : "t");
+    if (selecting) updateKeyButton(confirmTarget, confirmLabel, aiming ? "5" : "t");
+    updateDirectionPad(disabled, confirmLabel);
 }
 
 function updatePromptControls(disabled, stopVisible) {
@@ -2764,9 +2750,9 @@ function controlsHelp() {
             "Tap Edit or hold a shortcut, including a pinned one. Pin up to two shortcuts above the controls. They follow the list order.",
             "Use ↑ or ↓ to move a shortcut one place. Tap the trash icon to remove it or Undo to restore it. Changes are saved automatically. Tap Done to finish."],
         ["Targeting & looking",
-            "Aiming controls depend on the action. Tap a grid, swipe or use the arrows to move the cursor. Use ‹ and › to cycle through targets and Details to inspect one.",
-            "When available, choose Direction to aim with a swipe, a tap on the map or an arrow. Choose Cursor to return to grid selection.",
-            "For Monster or Location selection, tap Target in the center of the direction pad. Confirm to act or tap Cancel to stop aiming. Choosing the nearest target action acts immediately.",
+            "Tap a monster or use ‹ and › to target it. Use Details to inspect it.",
+            "Tap an empty grid to target it. Swipe or tap an arrow to move one grid at a time and target that location, even under a monster. If the action requires a monster, the cursor must be on one.",
+            "Confirm to act or tap Cancel to stop aiming. Choosing the nearest target action acts immediately.",
             "In Look, drag to move the map, tap a grid to examine it and use Center to return to your character."],
         ["Character & effects",
             "Open Menu → Character to review your character, change your name or save a character dump.",
@@ -4109,7 +4095,8 @@ document.addEventListener("pointerdown", (event) => {
         if (!shortcutTap) return;
         const { x, y, time } = shortcutTap;
         shortcutTap = undefined;
-        if (isTargeting() && !confirmTarget.contains(event.target) && !nearest.contains(event.target)) return;
+        if (isTargeting() && !confirmTarget.contains(event.target) &&
+            !directionCenter.contains(event.target) && !nearest.contains(event.target)) return;
         if (event.timeStamp - time > 350 || Math.hypot(event.clientX - x, event.clientY - y) > 32) return;
     }
     suppressPointerClick = true;
@@ -4553,7 +4540,7 @@ mapListActions.replaceChildren(...visibleListCommands.map(([key, announcement, ,
 
 for (const button of document.querySelectorAll(
     "#play-keys [data-key], #pad-actions [data-key], #target-navigation [data-key], #terminal-keys [data-key], " +
-    "#birth-roll-actions [data-key], #name-fields [data-key], #text-fields [data-key], #reset-stats, #target-here, #aim-direction, #confirm-target"
+    "#birth-roll-actions [data-key], #name-fields [data-key], #text-fields [data-key], #reset-stats, #target-here, #confirm-target"
 )) {
     setKeyHint(button);
 }
@@ -6514,7 +6501,7 @@ function renderMapSwipe() {
     }
     const origin = mode === "target" && !context.freeAim ? undefined :
         swipe.commanding ? world?.quickActions?.commandedMonster :
-        swipe.aim && context.aimDirection < 0 && context.target ? context.target : view.frame?.player;
+        swipe.aim && context.target ? context.target : view.frame?.player;
     const cell = direction && origin ? {
         x: origin.x + (swipe.direction - 1) % 3 - 1,
         y: origin.y + 1 - Math.floor((swipe.direction - 1) / 3),
@@ -6561,14 +6548,6 @@ for (const view of [views.map, views.target]) {
         const cellX = left + column;
         const cellY = top + row;
         if (view === views.map && !containsCell(view.region, { x: cellX, y: cellY })) return;
-        if (mode === "aim" && context.aimDirection >= 0) {
-            const player = view === views.map ? source.player : context.player;
-            if (!player || (cellX === player.x && cellY === player.y)) return;
-            const direction = mapDirection((cellX - player.x) * grid.width / columns,
-                (cellY - player.y) * grid.height / rows);
-            sendInput({ type: "key", code: keyCode(String(direction)) });
-            return;
-        }
         sendInput({ type, x: cellX, y: cellY, openMenu, mouse: pointerType === "mouse" });
     }
 

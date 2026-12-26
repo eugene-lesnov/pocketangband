@@ -1609,12 +1609,11 @@ index ec19a5b..41c21e1 100644
  				ke = inkey_ex();
  			}
  
-@@ -1626,6 +1803,20 @@ static bool textui_get_aim_dir(int *dp)
+@@ -1626,6 +1803,24 @@ static bool textui_get_aim_dir(int *dp)
  
  	/* Auto-target if requested */
 +#ifdef __EMSCRIPTEN__
 +	bool location_only = web_begin_spell_aim();
-+	int direction = -1;
 +	struct monster *tracked = player->upkeep->health_who;
 +	struct monster_race *race = player->upkeep->monster_race;
 +	if (!location_only && !web_requires_manual_aim() && OPT(player, use_old_target)
@@ -1622,22 +1621,27 @@ index ec19a5b..41c21e1 100644
 +	struct loc location = loc(-1, -1);
 +	struct point_set *targets = target_get_monsters(TARGET_KILL, NULL, false);
 +	int count = point_set_size(targets);
-+	if (web_valid_aim(DIR_TARGET)) target_get(&location);
-+	else if (count && !location_only) location = targets->pts[0];
++	bool fixed_grid = false;
++	if (web_valid_aim(DIR_TARGET)) {
++		target_get(&location);
++		fixed_grid = !target_get_monster();
++	} else if (count && !location_only) {
++		location = targets->pts[0];
++	}
 +#else
  	if (OPT(player, use_old_target) && target_okay() && !dir) dir = 5;
 +#endif
  
  	/* Ask until satisfied */
  	while (!dir) {
-@@ -1642,8 +1833,60 @@ static bool textui_get_aim_dir(int *dp)
+@@ -1642,8 +1837,47 @@ static bool textui_get_aim_dir(int *dp)
  			p = "Direction ('5' for target, '*' or <click> to re-target, Escape to cancel)? ";
  
  		/* Get a command (or Cancel) */
 -		if (!get_com_ex(p, &ke)) break;
 +#ifdef __EMSCRIPTEN__
 +		enum web_input_mode previous = web_set_input_mode(WEB_INPUT_AIM);
-+		web_set_aim_options(location, count, direction);
++		web_set_aim_options(location, count, fixed_grid);
 +#endif
 +		bool entered = get_com_ex(p, &ke);
 +#ifdef __EMSCRIPTEN__
@@ -1646,23 +1650,6 @@ index ec19a5b..41c21e1 100644
 +		if (!entered) break;
  
 +#ifdef __EMSCRIPTEN__
-+		if (ke.type == EVT_KBRD && ke.key.code == 'D' && !location_only && !web_requires_monster()) {
-+			direction = direction < 0 ? 0 : -1;
-+			continue;
-+		}
-+		if (ke.type == EVT_KBRD && direction >= 0) {
-+			if (ke.key.code == '5' || ke.key.code == 't' ||
-+					ke.key.code == '0' || ke.key.code == '.') {
-+				if (direction) dir = direction;
-+				else bell();
-+			} else {
-+				int d = target_dir_allow(ke.key, false, true);
-+				if (d == ESCAPE) break;
-+				if (d > 0 && d < 10 && d != DIR_TARGET) direction = d;
-+				else bell();
-+			}
-+			continue;
-+		}
 +		if (location_only && event_is_key(ke, '\'')) continue;
 +		if (ke.type == EVT_KBRD && ke.key.code == 'r') {
 +			if (square_in_bounds_fully(cave, location)) {
@@ -1673,36 +1660,32 @@ index ec19a5b..41c21e1 100644
 +		}
 +		if (ke.type == EVT_WEB_AIM_CELL) {
 +			struct loc grid = web_target_grid(ke.mouse.x, ke.mouse.y);
-+			if (direction < 0 && square_in_bounds_fully(cave, grid)) location = grid;
++			if (square_in_bounds_fully(cave, grid)) {
++				location = grid;
++				fixed_grid = false;
++			}
 +			continue;
 +		}
-+		if (ke.type == EVT_KBRD && (ke.key.code == '-' || ke.key.code == '+')) {
++		if (event_is_key(ke, '-') || event_is_key(ke, '+') || event_is_key(ke, '*')) {
 +			if (!count) {
 +				bell();
 +				continue;
 +			}
 +			int index = 0;
 +			while (index < count && !loc_eq(targets->pts[index], location)) index++;
-+			if (ke.key.code == '+') index = index == count ? 0 : (index + 1) % count;
-+			else index = (index + count - 1) % count;
++			if (ke.key.code == '-') index = (index + count - 1) % count;
++			else index = index == count ? 0 : (index + 1) % count;
 +			location = targets->pts[index];
++			fixed_grid = false;
 +			continue;
 +		}
 +#endif
  		if (ke.type == EVT_MOUSE) {
  			if (ke.mouse.button == 1) {
  				if (target_set_interactive(TARGET_KILL,
-@@ -1657,22 +1900,42 @@ static bool textui_get_aim_dir(int *dp)
- 			if (ke.key.code == '*') {
- 				/* Set new target, use target if legal */
-+#ifdef __EMSCRIPTEN__
-+				if (!target_set_interactive(TARGET_KILL, location.x, location.y, false)) break;
-+				dir = DIR_TARGET;
-+#else
- 				if (target_set_interactive(TARGET_KILL, -1, -1,
+@@ -1660,19 +1894,34 @@ static bool textui_get_aim_dir(int *dp)
  						false))
  					dir = 5;
-+#endif
  			} else if (ke.key.code == '\'') {
  				/* Set to closest target */
 -				if (target_set_closest(TARGET_KILL, NULL)) {
@@ -1721,12 +1704,12 @@ index ec19a5b..41c21e1 100644
  			} else if (ke.key.code == 't' || ke.key.code == '5' ||
  					   ke.key.code == '0' || ke.key.code == '.') {
 +#ifdef __EMSCRIPTEN__
-+				if (!web_get_map_aim_dir(&dir, location)) need_beep = true;
++				if (!web_get_map_aim_dir(&dir, location, fixed_grid)) need_beep = true;
 +			} else {
 +				int direction = target_dir_allow(ke.key, false, true);
 +				if (direction == ESCAPE) break;
-+				if (direction > 0 && direction < 10) web_move_aim(direction, &location);
-+				else need_beep = true;
++				if (direction <= 0 || direction >= 10) need_beep = true;
++				else if (web_move_aim(direction, &location)) fixed_grid = !web_requires_monster();
 +#else
  				if (target_okay()) {
  					dir = 5;
@@ -1736,14 +1719,14 @@ index ec19a5b..41c21e1 100644
  			} else {
  				/* Possible direction */
  				int keypresses_handled = 0;
-@@ -1703,5 +1966,6 @@ static bool textui_get_aim_dir(int *dp)
+@@ -1703,5 +1952,6 @@ static bool textui_get_aim_dir(int *dp)
  					inkey_scan = player->opts.lazymove_delay;
  					ke = inkey_ex();
  				}
 +#endif
  			}
  		}
-@@ -1709,6 +1973,15 @@ static bool textui_get_aim_dir(int *dp)
+@@ -1709,6 +1959,15 @@ static bool textui_get_aim_dir(int *dp)
  		/* Error */
  		if (need_beep) bell();
  	}
@@ -1759,16 +1742,16 @@ index ec19a5b..41c21e1 100644
  
  	/* No direction */
  	if (!dir) return (false);
-@@ -1720,6 +1993,20 @@ static bool textui_get_aim_dir(int *dp)
+@@ -1720,6 +1979,20 @@ static bool textui_get_aim_dir(int *dp)
  	return (true);
  }
  
 +#ifdef __EMSCRIPTEN__
-+bool web_get_map_aim_dir(int *dir, struct loc grid)
++bool web_get_map_aim_dir(int *dir, struct loc grid, bool fixed_grid)
 +{
 +	if (!web_can_aim_at(grid)) return false;
 +	struct monster *mon = square_monster(cave, grid);
-+	if (target_able(mon))
++	if (!fixed_grid && target_able(mon))
 +		target_set_monster(mon);
 +	else
 +		target_set_location(grid.y, grid.x);
@@ -1780,7 +1763,7 @@ index ec19a5b..41c21e1 100644
  /**
   * Initialise the UI hooks to give input asked for by the game
   */
-@@ -1756,9 +2043,21 @@ static int textui_get_count(void)
+@@ -1756,9 +2029,21 @@ static int textui_get_count(void)
  	while (1) {
  		struct keypress ke;
  
@@ -1802,7 +1785,7 @@ index ec19a5b..41c21e1 100644
  		if (ke.code == ESCAPE)
  			return -1;
  
-@@ -1840,6 +2139,21 @@ ui_event textui_get_command(int *count)
+@@ -1840,6 +2125,21 @@ ui_event textui_get_command(int *count)
  			Term_set_cursor(false);
  		}
  
@@ -1902,10 +1885,10 @@ index 956ef26..e7e9d6c 100644
 +void web_note_forced_turn(void);
 +bool web_can_repeat_hit(struct command *cmd);
 +struct loc web_target_grid(int x, int y);
-+void web_set_aim_options(struct loc grid, int target_count, int direction);
++void web_set_aim_options(struct loc grid, int target_count, bool fixed_grid);
 +void web_set_effect_spell(struct command *cmd);
 +bool web_begin_spell_aim(void);
-+void web_move_aim(int direction, struct loc *location);
++bool web_move_aim(int direction, struct loc *location);
 +void web_set_edit_value(const char *value, int cursor, bool initial);
 +int web_get_quantity(const char *prompt, int maximum);
 +void web_set_text_value(const char *value, size_t size, bool multiline, int x, int y);
@@ -1924,7 +1907,7 @@ index 956ef26..e7e9d6c 100644
 +bool web_act_on_map_cell(int x, int y, int action);
 +void web_inspect_floor(struct player *p, struct loc grid, struct object **items, int count);
 +bool web_can_equip_light(const struct object *obj);
-+bool web_get_map_aim_dir(int *dir, struct loc grid);
++bool web_get_map_aim_dir(int *dir, struct loc grid, bool fixed_grid);
 +void web_set_monster_sort(bool by_exp);
 +void web_set_list_block(const void *block, bool items);
 +bool web_is_list_block(const void *block);
@@ -4056,7 +4039,7 @@ index b2ac4fc..61f2be3 100644
 +	bool aimed = cmd_get_arg_target(cmd, arg, target) == CMD_OK && web_valid_aim(*target);
 +	if (!aimed) {
 +		aimed = (cmd_get_arg_point(cmd, "map target", &grid) == CMD_OK &&
-+			web_get_map_aim_dir(target, grid)) || get_aim_dir(target);
++			web_get_map_aim_dir(target, grid, false)) || get_aim_dir(target);
 +	}
 +	web_set_aim_command(NULL);
 +	web_set_direction_command(previous);

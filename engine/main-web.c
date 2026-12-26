@@ -327,10 +327,10 @@ cmd_code web_set_direction_command(cmd_code code)
 
 EM_JS(void, set_aim_options, (bool current, int target_count,
         int x, int y, const int *path, int length, const char *description, bool can_inspect,
-        int direction, bool location_only, bool monster_only, bool can_select, bool targets_player), {
+        bool location_only, bool monster_only, bool can_select, bool targets_player), {
     Module['inputContext'] = { current: !!current, targetCount: target_count, target: current ? { x, y } : undefined,
         aimPath: length ? HEAP32.slice(path >>> 2, (path >>> 2) + length) : undefined,
-        aimDirection: direction, locationOnly: !!location_only, monsterOnly: !!monster_only, canSelect: !!can_select,
+        locationOnly: !!location_only, monsterOnly: !!monster_only, canSelect: !!can_select,
         targetDescription: UTF8ToString(description), canInspect: !!can_inspect, targetsPlayer: !!targets_player,
         prepared: Module['aimCommand'] };
 });
@@ -627,7 +627,7 @@ EM_JS(void, publish_target_options, (bool free_aim, bool can_select,
 void web_set_target_options(bool free_aim, int count, bool can_select,
         bool can_inspect, bool attack, bool looking, int x, int y)
 {
-    web_set_aim_options(loc(x, y), count, -1);
+    web_set_aim_options(loc(x, y), count, free_aim);
     publish_target_options(free_aim, can_select, can_inspect, attack, looking);
 }
 
@@ -2351,13 +2351,12 @@ struct loc web_target_grid(int x, int y)
         Term->offset_y + (y - ROW_MAP) / tile_height);
 }
 
-void web_set_aim_options(struct loc grid, int target_count, int direction)
+void web_set_aim_options(struct loc grid, int target_count, bool fixed_grid)
 {
     const bool overhead = web_has_overhead_map();
     const term *map = overhead ? angband_term[WEB_MAP_TERM] : Term;
     const int origin_x = overhead ? 0 : COL_MAP;
     const int origin_y = overhead ? 0 : ROW_MAP;
-    if (direction >= 0) grid = direction ? next_grid(player->grid, direction) : loc(-1, -1);
     const bool current = grid.x >= 0;
     bool targets_player = false;
 
@@ -2365,22 +2364,15 @@ void web_set_aim_options(struct loc grid, int target_count, int direction)
     int path_cells[z_info->max_range];
     if (current) {
         struct loc path[z_info->max_range];
-        struct loc end = grid;
         struct object *item;
         int range = z_info->max_range;
         if (aiming_projectile() && cmd_get_arg_item(aim_command, "item", &item) == CMD_OK)
             range = projectile_range(player, item, aim_action == CMD_THROW);
-        if (direction > 0) {
-            for (int i = 1; i < range && square_in_bounds_fully(cave, end); i++)
-                end = next_grid(end, direction);
-        }
         int flags = PROJECT_INFO | (aim_beam_length ? PROJECT_THRU : 0);
-        int count = project_path(cave, path, range, target_origin(), end, flags);
+        int count = project_path(cave, path, range, target_origin(), grid, flags);
         if (aim_beam_length > 0) count = MIN(count, aim_beam_length);
         if (aim_strike) {
-            targets_player = direction > 0 || !count || !loc_eq(path[count - 1], grid) ||
-                square_isbelievedwall(cave, grid);
-            if (direction > 0) grid = player->grid;
+            targets_player = !count || !loc_eq(path[count - 1], grid) || square_isbelievedwall(cave, grid);
             count = 0;
         }
         for (int i = 0; i < count; i++) {
@@ -2392,24 +2384,23 @@ void web_set_aim_options(struct loc grid, int target_count, int direction)
     }
     char description[192] = "";
     bool can_inspect = false;
-    if (current && direction < 0) {
+    if (current) {
         struct monster *mon = square_monster(cave, grid);
         if (target_able(mon)) {
-            monster_desc(description, sizeof(description), mon, MDESC_IND_VIS);
             monster_race_track(player->upkeep, mon->race);
             health_track(player->upkeep, mon);
             can_inspect = true;
         }
-        else coords_desc(description, sizeof(description), grid.y, grid.x);
+        if (fixed_grid || !can_inspect) coords_desc(description, sizeof(description), grid.y, grid.x);
+        else monster_desc(description, sizeof(description), mon, MDESC_IND_VIS);
     }
     set_aim_options(current, target_count,
         origin_x + (grid.x - map->offset_x) * tile_width,
         origin_y + (grid.y - map->offset_y) * tile_height, path_cells, path_count, description, can_inspect,
-        direction, effect_spell != NULL, web_requires_monster(), direction > 0 || web_can_aim_at(grid),
-        targets_player);
+        effect_spell != NULL, web_requires_monster(), web_can_aim_at(grid), targets_player);
 }
 
-void web_move_aim(int direction, struct loc *location)
+bool web_move_aim(int direction, struct loc *location)
 {
     struct loc grid = location->x >= 0 ? *location : player->grid;
     grid = loc_sum(grid, ddgrid[direction]);
@@ -2418,8 +2409,10 @@ void web_move_aim(int direction, struct loc *location)
     int width = overhead ? map->wid / tile_width : SCREEN_WID;
     int height = overhead ? map->hgt / tile_height : SCREEN_HGT;
     if (grid.x < map->offset_x || grid.x >= map->offset_x + width ||
-            grid.y < map->offset_y || grid.y >= map->offset_y + height) return;
-    if (square_in_bounds_fully(cave, grid)) *location = grid;
+            grid.y < map->offset_y || grid.y >= map->offset_y + height ||
+            !square_in_bounds_fully(cave, grid)) return false;
+    *location = grid;
+    return true;
 }
 
 enum web_map_action {
