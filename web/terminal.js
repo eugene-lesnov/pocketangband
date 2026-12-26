@@ -122,6 +122,10 @@ const shortcutSheet = document.querySelector("#shortcut-sheet");
 const shortcutBackdrop = document.querySelector("#shortcut-backdrop");
 const shortcutTitle = document.querySelector("#shortcut-title");
 const shortcutFeedback = document.querySelector("#shortcut-feedback");
+const shortcutActions = document.querySelector("#shortcut-actions");
+const addShortcut = document.querySelector("#add-shortcut");
+const editShortcuts = document.querySelector("#edit-shortcuts");
+const finishShortcuts = document.querySelector("#finish-shortcuts");
 const heroActions = document.querySelector("#hero-actions");
 const lookAction = document.querySelector("#look-action");
 const standStillAction = document.querySelector("#stand-still-action");
@@ -442,10 +446,8 @@ for (const [, entries] of shortcutCommandGroups) {
     }
 }
 const shortcutGroups = new Map([
-    ["Fire", "Fire ammunition"], ["Throw", "Throw an item"],
-    ["Cast", "Spells"], ["Quaff", "Quaff a potion"], ["Read", "Read a scroll"],
-    ["Aim", "Aim a wand"], ["Use", "Use a staff"], ["Zap", "Zap a rod"], ["Activate", "Activate an object"],
-    ["Eat", "Eat some food"],
+    ["Fire", "fire"], ["Throw", "throw"], ["Cast", "cast"], ["Quaff", "quaff"], ["Read", "read"],
+    ["Aim", "wand"], ["Use", "staff"], ["Zap", "rod"], ["Activate", "activate"], ["Eat", "eat"],
 ]);
 
 const panelTitles = { menu: "Menu", commands: "Commands", controls: "Controls", theme: "Theme",
@@ -513,7 +515,6 @@ const openMenuGroups = new Set();
 let openPanel;
 let shortcutTools;
 let shortcutUndo;
-let shortcutDrag;
 let shortcutScroll = 0;
 new ResizeObserver(() => {
     if (controlRow.offsetHeight) controlRow.parentElement.style.setProperty("--dock-height", controlRow.offsetHeight + "px");
@@ -1562,13 +1563,9 @@ function closeInputPanel(closeKeyboard = true) {
         showPanel(addShortcutParent, panelTrigger);
         return true;
     }
-    if (shortcutDrag) {
-        finishShortcutDrag();
-        return true;
-    }
     if (openPanel === "shortcuts" && shortcutTools) {
         const { index, mode } = shortcutTools;
-        showShortcutTools(index, mode ? undefined : "close");
+        showShortcutTools(index, mode === "replace" ? undefined : "close");
         return true;
     }
     if (menuView && openPanel && panelTrigger === openMenu) {
@@ -1615,6 +1612,10 @@ function updateMenuSheet() {
             shortcutTools = shortcutUndo = undefined;
             shortcutScroll = 0;
         }
+    }
+    if (openPanel !== "shortcuts") {
+        shortcutSheet.classList.remove("editing");
+        shortcutActions.hidden = true;
     }
     shortcutTitle.hidden = !shortcuts || openPanel === "shortcuts";
     if (!shortcutTitle.hidden) shortcutTitle.textContent = shortcutGroupName(openPanel) ?? panelTitles[openPanel];
@@ -1693,7 +1694,7 @@ function showPanel(panel, trigger) {
         main.classList.remove("menu-entering");
     }
     if (panel === "shortcuts") {
-        restoreActionFocus(actionsScreen.querySelector(openedFromAdd ? "#add-shortcut" : "button:enabled"), shortcutScroll);
+        restoreActionFocus(openedFromAdd ? addShortcut : actionsScreen.querySelector("button:enabled") ?? addShortcut, shortcutScroll);
     } else if (panel === "character") focusCharacter();
     else if (panel === "commands" && !world?.quickActions?.commanding) {
         actionsScreen.focus({ preventScroll: true });
@@ -1777,6 +1778,7 @@ function updateMenuControls(disabled, choosing, showKeyboard) {
     actionsScreen.hidden = !openPanel || openPanel === "character";
     actionsScreen.inert = actionsScreen.hidden || disabled ||
         (openPanel === "tiles" && actionsScreen.contains(loadingTiles ?? null));
+    shortcutActions.disabled = actionsScreen.inert;
     setActions(menuActions, (!!menu?.actions.length || mode === "save-slots") && !openPanel && !showKeyboard, disabled);
     activeList.rows.disabled = activeList.sections.disabled = disabled;
 }
@@ -1828,7 +1830,7 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     setActions(exploreAction, showPlayActions && !commanding, disabled);
     setActions(openShortcuts, showQuickActions, disabled || stopVisible);
     openShortcuts.setAttribute("aria-expanded", String(isShortcutPanel()));
-    pinnedShortcuts.hidden = !showQuickActions || !pinnedShortcuts.childElementCount;
+    updatePinnedVisibility();
     if (focusStop) stopAction.focus({ preventScroll: true });
     openMenu.disabled = disabled || (!command && !isLooking()) || !!openPanel || stopVisible;
     openMenu.hidden = openMapLists.hidden = zoom.hidden;
@@ -2673,9 +2675,8 @@ function controlsHelp() {
         "Tap Actions → Run, then swipe in one of eight directions or tap Cancel. Tap Stop to end the run. Your next normal swipe takes one step.",
         "Add Fire at nearest target to Shortcuts to fire with the first compatible ammunition in your quiver. Use Actions → Fire to aim manually.",
         "Tap Shortcuts to add commands, spells or items. Tap a shortcut in the list to use it. Fire and Throw item shortcuts still let you aim.",
-        "Hold a shortcut or tap ⋯ to pin, move or remove it. Drag Move or tap it to choose a position. Undo restores a removed shortcut.",
-        "Pin up to two shortcuts. Hold a pinned shortcut to edit it. Tap a dimmed shortcut to see why it is unavailable.",
-        "In Shortcuts, warm-colored letters are command keys. Gray letters show the action for a specific item or spell.",
+        "Tap Edit or hold a shortcut to pin, move or remove shortcuts. Use ↑ or ↓ to move it one place. Undo restores a removed shortcut.",
+        "Pin up to two shortcuts. They appear in list order. Hold a pinned shortcut to edit it. Tap a dimmed shortcut to see why it is unavailable.",
         "Tap Explore to start exploring. Tap Actions to walk to the nearest known staircase in either direction. On a staircase, use Actions to go up or down.",
         "When asked for a direction, swipe on the map or use Here if available.",
         "When aiming, tap a grid, swipe or use the arrows to move the cursor. Use ‹ and › to cycle through targets. Confirm to act, or choose the nearest target action to act immediately.",
@@ -3999,7 +4000,6 @@ let shortcutTap;
 let suppressPointerClick = false;
 document.addEventListener("pointerdown", (event) => {
     cancelControlGesture();
-    if (shortcutDrag) finishShortcutDrag();
     if (!event.isPrimary) return;
     suppressPointerClick = false;
     if (!shortcutTap) return;
@@ -4539,6 +4539,10 @@ function refreshShortcutBindings() {
     }
 }
 
+function updatePinnedVisibility() {
+    pinnedShortcuts.hidden = quickActionKeys.hidden || !pinnedShortcuts.childElementCount;
+}
+
 function renderQuickActions({ roguelike }) {
     refreshShortcutBindings();
     updateKeyButton(lookAction, "Look", commandKey(spellCommands.look, roguelike));
@@ -4547,7 +4551,7 @@ function renderQuickActions({ roguelike }) {
     useAction.setAttribute("aria-keyshortcuts", useKey);
     updateKeyButton(repeatAction, "Repeat", commandKey(repeatCommand, roguelike));
     const entries = shortcutEntries();
-    const pins = entries.filter(entry => entry.pin).sort((a, b) => a.pin - b.pin);
+    const pins = entries.filter(entry => entry.pin);
     pins.forEach((entry, position) => {
         let button = pinnedShortcuts.children[position];
         if (!button) {
@@ -4558,10 +4562,13 @@ function renderQuickActions({ roguelike }) {
         renderShortcut(button, entry, entries.indexOf(entry));
     });
     while (pinnedShortcuts.childElementCount > pins.length) pinnedShortcuts.lastElementChild.remove();
+    updatePinnedVisibility();
 }
 
-function renderShortcut(element, { binding, pin }, index, available) {
+function renderShortcut(element, { binding, pin }, index, available, editing = false) {
     const command = shortcutCommands.get(binding);
+    const action = command ?? shortcutCommands.get(shortcutGroups.get(binding.action));
+    const key = action && commandKey(action, world.roguelike);
     const choice = available ? available.get(binding.id) :
         world.quickActions?.shortcuts.find(entry => entry.id === binding.id);
     const reason = command ? "" : choice?.reason ?? binding.missing;
@@ -4570,41 +4577,44 @@ function renderShortcut(element, { binding, pin }, index, available) {
     const amount = choice?.cost ? choice.cost + (lowMana ? " · SP " + world.sp : "") : choice?.amount;
     const detail = [amount, reason].filter(Boolean).join(" · ");
     const pinned = pinnedShortcuts.contains(element);
-    element.dataset.shortcut = index;
-    if (command) {
-        element.dataset.key = commandKey(command, world.roguelike);
-        delete element.dataset.input;
-        delete element.dataset.value;
-    } else {
-        delete element.dataset.key;
-        element.dataset.input = "shortcut";
-        element.dataset.value = binding.id;
+    if (!editing) {
+        element.dataset.shortcut = index;
+        element.setAttribute("aria-disabled", String(!!reason));
+        if (command) {
+            element.dataset.key = key;
+            delete element.dataset.input;
+            delete element.dataset.value;
+        } else {
+            delete element.dataset.key;
+            element.dataset.input = "shortcut";
+            element.dataset.value = binding.id;
+        }
     }
-    element.setAttribute("aria-disabled", String(!!reason));
     const title = [pin ? "Pinned" : "", name, detail].filter(Boolean).join(" · ");
-    if (pinned && element.title === title && !choice?.maxDamage) {
-        if (command) setKeyHint(element);
-        return;
-    }
+    if (pinned && element.title === title && !choice?.maxDamage &&
+        element.querySelector(".key-hint")?.textContent === (keyNames.get(key) ?? key)) return;
     element.title = title;
     element.setAttribute("aria-label", title);
     const label = document.createElement("span");
     label.textContent = pinned && command ? command[3] : name;
     element.replaceChildren(label);
-    if (pinned) setKeyHint(element);
-    else if (command) addMenuShortcut(element, element.dataset.key);
+    if (pinned) setKeyHint(element, key);
+    else if (key) addMenuShortcut(element, key);
+    if (!command && key) element.setAttribute("aria-description", `${action[1]}: ${key}`);
+    if (reason) element.querySelector("kbd")?.classList.add("unavailable");
     if (detail) {
         const status = document.createElement("small");
         status.textContent = pinned ? reason || amount : detail;
         if (lowMana || reason || choice?.maxDamage > world.hp) status.className = "shortcut-warning";
-        element.append(status);
+        if (pinned || (reason && editing)) label.append(status);
+        else element.append(status);
     }
-    if (pin && !pinned) element.append(menuIcon("pin"));
 }
 
 function shortcutGroupName(action) {
-    if (action === "Cast" && world?.quickActions?.spellGroup) return world.quickActions.spellGroup;
-    return shortcutGroups.get(action);
+    if (action === "Cast") return world?.quickActions?.spellGroup ?? "Spells";
+    if (action === "Fire") return "Fire ammunition";
+    return shortcutCommands.get(shortcutGroups.get(action))?.[1];
 }
 
 function shortcutError(message) {
@@ -4641,9 +4651,13 @@ function appendShortcut(binding) {
     focusShortcut(entries.length - 1);
 }
 
+addShortcut.onclick = () => showPanel("addShortcut", panelTrigger);
+editShortcuts.onclick = () => showShortcutTools(Math.max(0, shortcutEntries().findIndex(entry => entry.pin)), "collapsed");
+finishShortcuts.onclick = () => showShortcutTools(shortcutTools.index, "close");
+
 function focusShortcut(index) {
-    const row = actionsScreen.querySelectorAll(".shortcut-row")[index];
-    const button = row?.querySelector(".shortcut-more") ?? actionsScreen.querySelector("#add-shortcut");
+    const row = actionsScreen.querySelector(`.shortcut-row[data-index="${index}"]`);
+    const button = row?.querySelector("button:enabled") ?? (shortcutTools ? finishShortcuts : addShortcut);
     button?.focus({ preventScroll: true });
     (row ?? button)?.scrollIntoView({ block: "nearest" });
 }
@@ -4653,76 +4667,16 @@ function showShortcutTools(index, mode) {
     shortcutTools = mode === "close" ? undefined : { index, mode };
     renderShortcuts();
     actionsScreen.scrollTop = scroll;
-    if (mode && mode !== "close") actionsScreen.querySelector("button:enabled")?.focus();
+    if (mode === "replace") actionsScreen.querySelector("button:enabled")?.focus();
     else focusShortcut(index);
 }
 
-function moveShortcut(entries, index, target) {
-    const next = [...entries];
-    next.splice(target, 0, ...next.splice(index, 1));
-    if (saveShortcuts(next)) showShortcutTools(target, "close");
-}
-
-function finishShortcutDrag(event) {
-    const drag = shortcutDrag;
-    if (!drag || (event && drag.pointer !== event.pointerId)) return;
-    shortcutDrag = undefined;
-    if (!drag.active) return;
-    suppressPointerClick = true;
-    if (openPanel !== "shortcuts") return;
-    const target = Array.from(actionsScreen.children).indexOf(drag.row);
-    drag.row.classList.remove("dragging");
-    drag.row.style.transform = "";
-    if (event?.type === "pointerup" && request === drag.request && shortcutEntries() === drag.entries &&
-        target !== drag.index && target >= 0) {
-        moveShortcut(drag.entries, drag.index, target);
-    }
-    if (drag.row.isConnected) showShortcutTools(drag.index);
-}
-
-function bindShortcutMove(button, entries, index) {
-    button.onclick = () => showShortcutTools(index, "move");
-    button.onpointerdown = event => {
-        if (!event.isPrimary || event.button !== 0) return;
-        const row = button.closest(".shortcut-row");
-        button.setPointerCapture(event.pointerId);
-        shortcutDrag = { pointer: event.pointerId, request, entries, index, row,
-            y: event.clientY, top: row.getBoundingClientRect().top };
-    };
-    button.onpointermove = event => {
-        const drag = shortcutDrag;
-        if (!drag || drag.pointer !== event.pointerId) return;
-        const delta = event.clientY - drag.y;
-        if (!drag.active && Math.abs(delta) < 6) return;
-        drag.active = true;
-        const bounds = actionsScreen.getBoundingClientRect();
-        if (event.clientY < bounds.top + 32) actionsScreen.scrollTop -= 12;
-        if (event.clientY > bounds.bottom - 32) actionsScreen.scrollTop += 12;
-        const { row } = drag;
-        row.classList.add("dragging");
-        row.style.transform = "";
-        const top = drag.top + delta;
-        let next = row.nextElementSibling;
-        let previous = row.previousElementSibling;
-        while (next?.classList.contains("shortcut-row") &&
-            top + row.offsetHeight > next.getBoundingClientRect().top + next.offsetHeight / 2) {
-            row.before(next);
-            next = row.nextElementSibling;
-        }
-        while (previous && top < previous.getBoundingClientRect().top + previous.offsetHeight / 2) {
-            row.after(previous);
-            previous = row.previousElementSibling;
-        }
-        row.style.transform = `translateY(${top - row.getBoundingClientRect().top}px)`;
-    };
-    button.onpointerup = button.onpointercancel = button.onlostpointercapture = finishShortcutDrag;
-}
-
-function removeShortcut(entries, index) {
+function removeShortcut(entries, index, neighbor) {
     const next = entries.filter((_, position) => position !== index);
     if (!saveShortcuts(next)) return;
     shortcutUndo = { saved: characterShortcuts(), entries, index };
-    showShortcutTools(Math.min(index, next.length - 1), "close");
+    const focusIndex = neighbor > index ? neighbor - 1 : neighbor;
+    showShortcutTools(focusIndex ?? 0, "collapsed");
     const undo = makeButton("Undo");
     undo.onclick = () => {
         if (!shortcutUndo || characterShortcuts() !== shortcutUndo.saved ||
@@ -4731,34 +4685,28 @@ function removeShortcut(entries, index) {
             return;
         }
         const { entries, index } = shortcutUndo;
-        if (saveShortcuts(entries)) showShortcutTools(index, "close");
+        if (saveShortcuts(entries)) showShortcutTools(index, shortcutTools ? undefined : "close");
     };
     shortcutFeedback.classList.remove("error");
     shortcutFeedback.replaceChildren("Shortcut removed.", undo);
     shortcutFeedback.hidden = false;
 }
 
-function renderShortcutPositions(entries, { index, mode }) {
-    const moving = mode === "move";
+function renderShortcutReplacement(entries, index) {
     const title = document.createElement("h3");
-    title.textContent = moving ? "Move shortcut" : "Replace pinned shortcut";
+    title.textContent = "Replace pinned shortcut";
     const buttons = [];
     entries.forEach(({ binding, pin }, target) => {
-        if (!moving && !pin) return;
+        if (!pin) return;
         const name = shortcutCommands.get(binding)?.[1] ?? binding.label;
-        const button = makeButton((moving ? target + 1 : pin) + " · " + name);
-        button.disabled = moving && target === index;
+        const button = makeButton((buttons.length + 1) + " · " + name);
         button.onclick = () => {
-            if (moving) moveShortcut(entries, index, target);
-            else {
-                const next = [...entries];
-                next[target] = { binding };
-                next[index] = { ...entries[index], pin };
-                if (saveShortcuts(next)) showShortcutTools(index, "close");
-            }
+            const next = [...entries];
+            next[target] = { binding };
+            next[index] = { ...entries[index], pin };
+            if (saveShortcuts(next)) showShortcutTools(index);
         };
-        if (moving) buttons.push(button);
-        else buttons[pin - 1] = button;
+        buttons.push(button);
     });
     const cancel = makeButton("Cancel");
     cancel.onclick = () => showShortcutTools(index);
@@ -4767,56 +4715,95 @@ function renderShortcutPositions(entries, { index, mode }) {
 
 function renderShortcuts() {
     const entries = shortcutEntries();
-    if (shortcutTools?.mode) return renderShortcutPositions(entries, shortcutTools);
-    const pins = entries.filter(entry => entry.pin);
+    const editing = !!shortcutTools;
+    shortcutSheet.classList.toggle("editing", editing);
+    shortcutActions.hidden = shortcutTools?.mode === "replace";
+    if (shortcutActions.hidden) return renderShortcutReplacement(entries, shortcutTools.index);
+    addShortcut.hidden = editing;
+    editShortcuts.hidden = editing || !entries.length;
+    finishShortcuts.hidden = !editing;
+    const pins = [];
+    const others = [];
+    entries.forEach((entry, index) => {
+        if (entry.pin) pins.push(index);
+        else others.push(index);
+    });
     const available = new Map(world.quickActions.shortcuts.map(choice => [choice.id, choice]));
-    const rows = entries.map((entry, index) => {
+    const rows = [];
+    function appendGroup(indices, title) {
+        if (!indices.length) return;
+        if (editing) {
+            const heading = document.createElement("h3");
+            heading.textContent = title;
+            if (indices === pins) {
+                const count = document.createElement("span");
+                count.textContent = pins.length + "/2";
+                heading.append(count);
+            }
+            rows.push(heading);
+        }
+        indices.forEach(appendRow);
+    }
+
+    function appendRow(index, position, group) {
+        const entry = entries[index];
         const row = document.createElement("div");
         row.className = "shortcut-row";
+        row.dataset.index = index;
+        rows.push(row);
         const run = makeButton("");
         run.className = "shortcut-run";
-        renderShortcut(run, entry, index, available);
+        renderShortcut(run, entry, index, available, editing);
+        row.append(run);
+        if (!editing) return;
+        const expanded = shortcutTools.index === index && shortcutTools.mode !== "collapsed";
+        run.setAttribute("aria-expanded", String(expanded));
+        run.onclick = () => showShortcutTools(index, expanded ? "collapsed" : undefined);
+        if (!expanded) return;
         const name = run.getAttribute("aria-label");
-        const selected = shortcutTools?.index === index;
-        const more = makeButton("⋯", "Options for " + name);
-        more.className = "shortcut-more";
-        more.setAttribute("aria-expanded", String(selected));
-        more.onclick = () => showShortcutTools(index, selected ? "close" : undefined);
-        row.append(run, more);
-        if (!selected) return row;
         const tools = document.createElement("div");
         tools.className = "shortcut-tools";
         const action = entry.pin ? "Unpin" : "Pin";
-        const pin = makeButton(action, action + " " + name);
-        pin.prepend(menuIcon("pin"));
+        const pin = makeButton("", action + " " + name);
+        if (entry.pin) pin.className = "unpin";
+        pin.append(menuIcon("pin"), action);
         pin.onclick = () => {
             if (!entry.pin && pins.length >= 2) return showShortcutTools(index, "replace");
             const next = [...entries];
-            const position = pins.some(item => item.pin === 1) ? 2 : 1;
-            next[index] = { binding: entry.binding, pin: entry.pin ? undefined : position };
-            if (saveShortcuts(next)) showShortcutTools(index, "close");
+            const slot = pins.some(i => entries[i].pin === 1) ? 2 : 1;
+            next[index] = { binding: entry.binding, pin: entry.pin ? undefined : slot };
+            if (saveShortcuts(next)) showShortcutTools(index);
         };
-        const move = makeButton("Move", "Move " + name);
-        move.prepend(menuIcon("grip"));
-        move.disabled = entries.length < 2;
-        bindShortcutMove(move, entries, index);
-        const remove = makeButton("Remove", "Remove " + name);
+        const moveButton = (direction, target) => {
+            const button = makeButton("", "Move " + name + " " + direction);
+            button.append(menuIcon(direction));
+            button.disabled = target === undefined;
+            button.onclick = () => {
+                const next = [...entries];
+                [next[index], next[target]] = [next[target], next[index]];
+                if (saveShortcuts(next)) showShortcutTools(target);
+            };
+            return button;
+        };
+        const remove = makeButton("", "Remove " + name);
+        remove.append(menuIcon("trash"));
         remove.className = "danger-action";
-        remove.onclick = () => removeShortcut(entries, index);
-        tools.append(pin, move, remove);
+        const previous = group[position - 1];
+        const next = group[position + 1];
+        remove.onclick = () => removeShortcut(entries, index, next ?? previous);
+        tools.append(pin, moveButton("up", previous), moveButton("down", next), remove);
         row.append(tools);
-        return row;
-    });
+    }
+
+    if (editing) appendGroup(pins, "Pinned");
+    appendGroup(others, "Shortcuts");
     if (!entries.length) {
         const empty = document.createElement("p");
         empty.className = "menu-summary";
-        empty.textContent = "Add commands, spells or items for quick access during a game.";
+        empty.textContent = editing ? "No shortcuts." : "Add commands, spells or items for quick access during a game.";
         rows.push(empty);
     }
-    const add = makeButton("+ Add shortcut");
-    add.id = "add-shortcut";
-    add.onclick = () => showPanel("addShortcut", panelTrigger);
-    actionsScreen.replaceChildren(...rows, add);
+    actionsScreen.replaceChildren(...rows);
 }
 
 function shortcutGroupButton(panel, label) {
@@ -6649,7 +6636,6 @@ mapResize.observe(views.map.gridElement);
 views.map.viewport.addEventListener("scroll", draw, { passive: true });
 
 function requestBackgroundSave() {
-    finishShortcutDrag();
     cancelControlGesture();
     cancelMapSwipe();
     if (!worker || stopped || backgroundSaveRequested) return;
@@ -6665,10 +6651,7 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pagehide", requestBackgroundSave);
 window.addEventListener("blur", cancelMapSwipe);
-window.addEventListener("blur", () => {
-    finishShortcutDrag();
-    cancelControlGesture();
-});
+window.addEventListener("blur", cancelControlGesture);
 window.addEventListener("pageshow", () => {
     if (!document.hidden) backgroundSaveRequested = false;
 });

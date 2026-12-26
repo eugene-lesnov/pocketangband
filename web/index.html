@@ -492,6 +492,11 @@
             <section id="shortcut-sheet" aria-label="Shortcuts" hidden>
                 <h2 id="shortcut-title" hidden></h2>
                 <div id="shortcut-feedback" role="status" hidden></div>
+                <fieldset id="shortcut-actions" hidden>
+                    <button type="button" id="add-shortcut">+ Add shortcut</button>
+                    <button type="button" id="edit-shortcuts">Edit</button>
+                    <button type="button" id="finish-shortcuts" hidden>Done</button>
+                </fieldset>
             </section>
             <div class="game-controls-row">
                 <fieldset id="map-cell-actions" aria-label="Cell actions" disabled hidden>
@@ -624,8 +629,14 @@
         <svg data-icon="pin" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M8 3h8l-1 7 4 4v1H5v-1l4-4zM12 15v7"/>
         </svg>
-        <svg data-icon="grip" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M8 5h.2M15 5h.2M8 12h.2M15 12h.2M8 19h.2M15 19h.2" stroke-width="3"/>
+        <svg data-icon="trash" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>
+        </svg>
+        <svg data-icon="up" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 21V3m-7 7 7-7 7 7"/>
+        </svg>
+        <svg data-icon="down" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3v18m-7-7 7 7 7-7"/>
         </svg>
         <svg data-icon="commands" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 5h1m4 0h13M3 12h1m4 0h13M3 19h1m4 0h13"/>
