@@ -122,15 +122,17 @@ export class ExploreCamera {
         const marks = indices.map(index => cellRect(index % grid.columns, Math.floor(index / grid.columns)));
         const cells = [hero, ...marks];
         const lastIndex = indices.indexOf(this.lastRevealed);
-        const focus = lastIndex < 0 ? cells : [marks[lastIndex]];
+        const focus = lastIndex < 0 ? cells : [hero, marks[lastIndex]];
         if (!this.framed && focus.some(cell => !visible(cell, screen, boxes))) {
             const marginX = Math.ceil(width), marginY = Math.ceil(height);
             const padded = rect(marginX, marginY, screen.right - marginX, screen.bottom - marginY);
             const beforeX = viewport.scrollLeft, beforeY = viewport.scrollTop;
             const limits = rect(beforeX + screen.right - viewport.scrollWidth,
                 beforeY + screen.bottom - viewport.scrollHeight, beforeX, beforeY);
-            const offset = nearestOffset(focus, padded, boxes, limits) ?? nearestOffset(focus, screen, boxes, limits) ??
-                (lastIndex < 0 ? nearestOffset([hero], screen, boxes, limits) : undefined);
+            const frame = targets => nearestOffset(targets, padded, boxes, limits) ??
+                nearestOffset(targets, screen, boxes, limits);
+            const offset = frame(focus) ?? (lastIndex < 0 ? nearestOffset([hero], screen, boxes, limits) :
+                frame([marks[lastIndex]]));
             if (offset && (offset.x || offset.y)) {
                 viewport.scrollBy(-offset.x, -offset.y);
                 const dx = beforeX - viewport.scrollLeft, dy = beforeY - viewport.scrollTop;
