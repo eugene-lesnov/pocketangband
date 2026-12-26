@@ -1558,7 +1558,6 @@ main:has(#shortcut-sheet:not([hidden])) > #hud,
 #actions-screen .setting-choices button[aria-pressed="true"] {
     color: var(--accent);
 }
-.controls-help { margin: 0; padding: 0.25rem 0.625rem; font-size: 0.875rem; line-height: 1.45; }
 main:not(.inspection-expanded) .controls:has(#inspection-panel:not([hidden])) { max-height: 50%; }
 .controls:has(#inspection-panel:not([hidden])) .game-controls-row { flex: none; }
 #inspection-panel {
@@ -2322,6 +2321,8 @@ main.inscribing #text-title { font-size: 1rem; }
 #help-index { padding: 0; }
 #help-index a { min-height: 44px; align-content: center; padding-inline: 0.5rem; }
 #help-content { display: grid; gap: 0.75rem; }
+#help-content summary { min-height: 44px; padding: 0.5rem 0.625rem; }
+#help-content details p { margin: 0.5rem 0.625rem 0; font-size: 0.875rem; }
 #help-content h3, #help-content h4 { margin: 0.25rem 0 0; color: var(--accent); font-size: 1rem; }
 #help-content dl { display: grid; gap: 0.25rem; }
 #help-content dl > div {

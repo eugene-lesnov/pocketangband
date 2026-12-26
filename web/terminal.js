@@ -2669,33 +2669,55 @@ function controlsHelp() {
     const heading = document.createElement("h3");
     heading.textContent = "Touch controls";
     content.append(heading);
-    const instructions = [
-        "Drag on the map to preview one of eight directions. Lift your finger to take one step.",
-        "Keep your finger down to change direction. Return to the circle and lift to cancel without taking a turn.",
-        "Tap Actions → Run, then swipe in one of eight directions or tap Cancel. Tap Stop to end the run. Your next normal swipe takes one step.",
-        "Add Fire at nearest target to Shortcuts to fire with the first compatible ammunition in your quiver. Use Actions → Fire to aim manually.",
-        "Tap Shortcuts to add commands, spells or items. Tap a shortcut in the list to use it. Fire and Throw item shortcuts still let you aim.",
-        "Tap Edit or hold a shortcut to pin, move or remove shortcuts. Use ↑ or ↓ to move it one place. Undo restores a removed shortcut.",
-        "Pin up to two shortcuts. They appear in list order. Hold a pinned shortcut to edit it. Tap a dimmed shortcut to see why it is unavailable.",
-        "Tap Explore to start exploring. Tap Actions to walk to the nearest known staircase in either direction. On a staircase, use Actions to go up or down.",
-        "When asked for a direction, swipe on the map or use Here if available.",
-        "When aiming, tap a grid, swipe or use the arrows to move the cursor. Use ‹ and › to cycle through targets. Confirm to act, or choose the nearest target action to act immediately.",
-        "Choose Direction to aim along one of eight directions. Swipe, tap the map or tap an arrow, then confirm. Choose Cursor to return to grid selection.",
-        "Tap Target in the center of the direction pad for Monster or Location selection. Use Details to inspect a target, or Cancel to stop aiming.",
-        "In Look, drag to move the map, tap a grid to examine it and use Center to return to your character.",
-        "Drag with two fingers to move the map. Pinch to zoom.",
-        "Tap or hold a map cell to inspect it and see available actions. Use “Walk to” to follow a known route to that cell.",
-        "Tap Actions for available commands. Tap the message bar for Message recall.",
-        "Tap the eye icon to open the Monster list or Item list. Tap the three horizontal lines to open Menu.",
-        "Tap HP or SP, or open Menu → Character, to view your stats and active effects. Use the tabs to switch sections.",
-        "You can also change your name or save a character dump here.",
-        "Choose the side for map buttons in Menu → Controls."
+    const sections = [
+        ["Movement & exploration",
+            "Drag on the map to preview one of eight directions. Change direction while holding, then lift to step. Return to the circle and lift to cancel without taking a turn.",
+            "Tap Actions → Run, then swipe in a direction or tap Cancel. Tap Stop to end the run. Your next swipe takes one step.",
+            "Tap Explore to start exploring. Tap Actions to walk to the nearest known staircase in either direction. On a staircase, use Actions to go up or down."],
+        ["Map & zoom",
+            "Drag with two fingers to move the map. Pinch to zoom.",
+            "Tap or hold a map cell to inspect it and see available actions. Choose “Walk to” to follow a known route to that cell."],
+        ["Actions & commands",
+            "Tap Actions for available commands. Open Menu → Commands for the full list or Menu → Keyboard to enter keys on screen.",
+            "When asked for a direction, swipe on the map. To act on your own grid, tap Here when available. For a chest there, look for Open here or Disarm here.",
+            "Use Actions → Fire to aim manually. Add Fire at nearest target to Shortcuts to fire the first compatible ammunition in your quiver at the nearest target."],
+        ["Shortcuts",
+            "Tap Shortcuts → + Add shortcut to add a command, spell or item. Tap a shortcut to use it. Fire and Throw still let you aim. Tap a dimmed shortcut to see why it is unavailable.",
+            "The key beside an item or spell shows its base command. For example, r starts Read a scroll. Tap the shortcut to read that specific scroll.",
+            "Tap Edit or hold a shortcut, including a pinned one. Pin up to two shortcuts above the controls. They follow the list order.",
+            "Use ↑ or ↓ to move a shortcut one place. Tap the trash icon to remove it or Undo to restore it. Changes are saved automatically. Tap Done to finish."],
+        ["Targeting & looking",
+            "Aiming controls depend on the action. Tap a grid, swipe or use the arrows to move the cursor. Use ‹ and › to cycle through targets and Details to inspect one.",
+            "When available, choose Direction to aim with a swipe, a tap on the map or an arrow. Choose Cursor to return to grid selection.",
+            "For Monster or Location selection, tap Target in the center of the direction pad. Confirm to act or tap Cancel to stop aiming. Choosing the nearest target action acts immediately.",
+            "In Look, drag to move the map, tap a grid to examine it and use Center to return to your character."],
+        ["Character & effects",
+            "Open Menu → Character to review your character, change your name or save a character dump.",
+            "Choose the Effects tab to review your active effects."],
+        ["Monsters & items",
+            "Tap the eye icon to open the Monster list or Item list. In the Monster list, tap Sort by exp to sort by experience.",
+            "Tap an entry with a known location to center the map on it. When available, choose Details to inspect it or “Walk to” to follow a route there."],
+        ["Menus & navigation",
+            "Tap the three horizontal lines to open Menu. Tap the message bar for Message recall. Use the magnifying glass in Message recall or Knowledge to search.",
+            "Outlined rows are buttons. Dimmed actions are unavailable. An accent outline marks the current selection. A right arrow opens another page. Tap ⋯ for item actions.",
+            "Use the up and down arrows in a panel heading to expand or collapse it. Item and spell pickers, visible lists and map details remember their size."],
+        ["Interface settings",
+            "Open Menu → Controls to choose the side for map buttons. Use Theme to change the interface colors and Tiles to switch between ASCII and graphical tiles."],
+        ["Saves & transfers",
+            "Choose Menu → Save and quit before transferring a character. In Save slots, use Export save beside the character to save a copy.",
+            "On the other device, choose Import save, select the file and tap Import to new slot. Delete save permanently removes the selected save from this device."]
     ];
-    for (const text of instructions) {
-        const paragraph = document.createElement("p");
-        paragraph.className = "controls-help";
-        paragraph.textContent = text;
-        content.append(paragraph);
+    for (const [title, ...instructions] of sections) {
+        const section = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = title;
+        section.append(summary);
+        for (const text of instructions) {
+            const paragraph = document.createElement("p");
+            paragraph.textContent = text;
+            section.append(paragraph);
+        }
+        content.append(section);
     }
     return content;
 }
