@@ -1,0 +1,26 @@
+[changelog]
+header = "[Play PocketAngband](https://eugene-lesnov.github.io/pocketangband/)\n"
+body = """
+{% for group in ["💥 Breaking Changes", "✨ Features", "🛠️ Fixes", "⚡ Performance", "⏪ Reverts"] %}
+    {%- for commit in commits | filter(attribute="group", value=group) %}
+        {%- if loop.first %}{{ "\n" }}### {{ group }}{{ "\n" }}{% endif %}
+        - {{ commit.message | upper_first }}
+        {%- if loop.last %}{{ "\n" }}{% endif %}
+    {%- endfor %}
+{%- endfor %}
+"""
+trim = true
+
+[git]
+conventional_commits = true
+filter_unconventional = true
+sort_commits = "newest"
+tag_pattern = '^$'
+commit_parsers = [
+    { field = "breaking", pattern = "true", group = "💥 Breaking Changes" },
+    { message = '^feat\b', group = "✨ Features" },
+    { message = '^fix\b', group = "🛠️ Fixes" },
+    { message = '^perf\b', group = "⚡ Performance" },
+    { message = '^revert\b', group = "⏪ Reverts" },
+    { message = ".*", skip = true },
+]
