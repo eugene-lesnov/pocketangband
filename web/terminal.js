@@ -2673,7 +2673,8 @@ function controlsHelp() {
         ["Movement & exploration",
             "Drag on the map to preview one of eight directions. Change direction while holding, then lift to step. Return to the circle and lift to cancel without taking a turn.",
             "Tap Actions → Run, then swipe in a direction or tap Cancel. Tap Stop to end the run. Your next swipe takes one step.",
-            "Tap Explore to start exploring. Tap Actions to walk to the nearest known staircase in either direction. On a staircase, use Actions to go up or down."],
+            "Tap Explore to start exploring. Tap Actions to walk to the nearest known staircase in either direction. On a staircase, use Actions to go up or down.",
+            "To stop exploring, tap Stop, touch anywhere on the screen, or press Esc or a direction key. A swipe or direction key stops you without taking a step."],
         ["Map & zoom",
             "Drag with two fingers to move the map. Pinch to zoom.",
             "Tap or hold a map cell to inspect it and see available actions. Choose “Walk to” to follow a known route to that cell."],
@@ -4024,11 +4025,16 @@ document.addEventListener("pointerdown", (event) => {
     cancelControlGesture();
     if (!event.isPrimary) return;
     suppressPointerClick = false;
-    if (!shortcutTap) return;
-    const { x, y, time } = shortcutTap;
-    shortcutTap = undefined;
-    if (isTargeting() && !confirmTarget.contains(event.target) && !nearest.contains(event.target)) return;
-    if (event.timeStamp - time > 350 || Math.hypot(event.clientX - x, event.clientY - y) > 32) return;
+    if (exploring && event.button === 0 && !main.inert) {
+        interruptAction(stopAction);
+        shortcutTap = undefined;
+    } else {
+        if (!shortcutTap) return;
+        const { x, y, time } = shortcutTap;
+        shortcutTap = undefined;
+        if (isTargeting() && !confirmTarget.contains(event.target) && !nearest.contains(event.target)) return;
+        if (event.timeStamp - time > 350 || Math.hypot(event.clientX - x, event.clientY - y) > 32) return;
+    }
     suppressPointerClick = true;
     buttonPress = undefined;
     event.preventDefault();
@@ -6678,6 +6684,16 @@ window.addEventListener("pageshow", () => {
     if (!document.hidden) backgroundSaveRequested = false;
 });
 
+function directionForKey(key) {
+    return mapDirections.findIndex((entry, index) => entry && (entry.key === key ||
+        String(index) === key || (world?.roguelike && entry.roguelike === key)));
+}
+
+let exploreStopKey;
+document.addEventListener("keyup", event => {
+    if (event.key === exploreStopKey) exploreStopKey = undefined;
+});
+
 document.addEventListener("keydown", (event) => {
     if (main.inert) return;
     if (event.repeat && (event.key === "Escape" || event.key === "Enter") && !event.isComposing &&
@@ -6749,6 +6765,17 @@ document.addEventListener("keydown", (event) => {
             event.preventDefault();
             if (!event.repeat) sendInput({ type: "key", code: keyCode("Escape") });
         }
+        return;
+    }
+    if (event.repeat && event.key === exploreStopKey) {
+        event.preventDefault();
+        return;
+    }
+    if (exploring && !event.ctrlKey && !event.metaKey &&
+        event.key !== "5" && directionForKey(event.key) > 0) {
+        exploreStopKey = event.key;
+        interruptAction(stopAction);
+        event.preventDefault();
         return;
     }
     if (event.key === "Escape" && pendingInput !== undefined && (running || !stopAction.hidden)) {
@@ -6825,9 +6852,7 @@ document.addEventListener("keydown", (event) => {
     if (mapDirectionAction && event.key !== "Tab") {
         event.preventDefault();
         if (!event.repeat) {
-            const direction = mapDirections.findIndex((entry, index) => entry && (entry.key === event.key ||
-                String(index) === event.key || (world?.roguelike && entry.roguelike === event.key)));
-            chooseMapDirection(direction);
+            chooseMapDirection(directionForKey(event.key));
         }
         return;
     }
