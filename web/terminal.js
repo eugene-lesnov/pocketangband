@@ -4385,12 +4385,9 @@ function renderMapActions(state) {
         if (here && key === keyCode(restCommand[0])) footer.push(button);
         else buttons.push(button);
     }
-    if (here && state?.quickActions && !state.quickActions.commanding) {
-        if (state.quickActions.magic) buttons.push(makeActionCommand(spellCommands.cast, state.roguelike));
-        if (state.quickActions.launcher) {
-            buttons.push(makeActionCommand(fireCommand, state.roguelike));
-            buttons.push(makeActionCommand(fireNearestCommand, state.roguelike));
-        }
+    if (here && state?.quickActions?.launcher && !state.quickActions.commanding) {
+        buttons.push(makeActionCommand(fireCommand, state.roguelike));
+        buttons.push(makeActionCommand(fireNearestCommand, state.roguelike));
     }
     mapCellActions.setAttribute("aria-label", here ? "Actions" : "Cell actions");
     mapActionButtons.replaceChildren(...buttons);

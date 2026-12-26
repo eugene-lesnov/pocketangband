@@ -2508,6 +2508,11 @@ static unsigned staircase_actions(struct chunk *known, struct loc grid)
     return up | down;
 }
 
+static bool can_offer_cast(void)
+{
+    return player_can_cast(player, false) && has_action_item(obj_can_cast_from, USE_INVEN | USE_FLOOR);
+}
+
 static unsigned player_map_actions(struct loc grid, int object_count)
 {
     struct chunk *known = player->cave;
@@ -2533,6 +2538,7 @@ static unsigned player_map_actions(struct loc grid, int object_count)
     if (!player->timed[TMD_IMAGE] && count_feats(NULL, square_isdiggable, false))
         actions |= 1U << MAP_TUNNEL;
     if (player->upkeep->new_spells) actions |= 1U << MAP_STUDY;
+    if (can_offer_cast()) actions |= 1U << MAP_CAST;
     return actions;
 }
 
@@ -2616,7 +2622,7 @@ static unsigned map_actions(struct loc grid, struct monster *mon, struct object 
     }
     if ((mon && target_able(mon)) || (!mon && !quick && square_in_bounds_fully(cave, grid))) {
         if (player_can_fire(player, false)) actions |= 1U << MAP_FIRE;
-        if (player_can_cast(player, false)) actions |= 1U << MAP_CAST;
+        if (can_offer_cast()) actions |= 1U << MAP_CAST;
         actions |= 1U << MAP_THROW;
     }
     if (mon) return actions;
@@ -2735,7 +2741,8 @@ static bool queue_map_command(cmd_code command, struct loc grid)
         cmd_set_arg_direction(cmdq_peek(), "direction", motion_dir(player->grid, grid));
     } else if (command == CMD_PATHFIND) {
         cmd_set_arg_point(cmdq_peek(), "point", grid);
-    } else if (command == CMD_FIRE || command == CMD_CAST || command == CMD_THROW) {
+    } else if (!loc_eq(grid, player->grid) &&
+            (command == CMD_FIRE || command == CMD_CAST || command == CMD_THROW)) {
         cmd_set_arg_point(cmdq_peek(), "map target", grid);
     }
     return true;
