@@ -296,10 +296,11 @@ async function play(afterRun) {
         takeInput() {
             return input.shift();
         },
-        setCommandState(text, exploring, running) {
+        setCommandState(text, exploring, running, pathfinding) {
             if (runningRequest !== undefined && (!commandState || world || text !== commandState.text ||
-                exploring !== commandState.exploring || running !== commandState.running)) {
-                commandState = { text, exploring, running };
+                exploring !== commandState.exploring || running !== commandState.running ||
+                pathfinding !== commandState.pathfinding)) {
+                commandState = { text, exploring, running, pathfinding };
                 self.postMessage({ type: "command-state", ...commandState, request: runningRequest, world });
             }
             world = undefined;

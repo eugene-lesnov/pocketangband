@@ -534,6 +534,7 @@ let damageHighlightTimer;
 let lastDamageId;
 let saveNoticeTimer;
 let running = false;
+let runningByDirection = false;
 let mapSwipe;
 const mapSwipeDistance = 24;
 const mapSwipeCancelDistance = 16;
@@ -2753,9 +2754,9 @@ function controlsHelp() {
     const sections = [
         ["Movement & exploration",
             "Drag on the map to preview one of eight directions. Lift to walk or drag beyond the outer ring and lift to run. Pull back inside the ring to walk again. Change direction while holding. Return to the center circle and lift to cancel without taking a turn.",
-            "You can also choose Menu → Commands → Start running, then swipe in a direction or tap Cancel. Tap Stop to end the run.",
+            "You can also choose Menu → Commands → Start running, then swipe in a direction or tap Cancel.",
             "Tap Explore to start exploring. Tap Actions to walk to the nearest known staircase in either direction. On a staircase, use Actions to go up or down.",
-            "To stop exploring, tap Stop, touch anywhere on the screen, or press Esc or a direction key. A swipe or direction key stops you without taking a step."],
+            "To stop running or exploring, tap Stop, touch anywhere on the screen, or press Esc or a direction key. A swipe or direction key stops you without taking a step."],
         ["Map & zoom",
             "Drag with two fingers to move the map. Pinch to zoom.",
             "Tap or hold a map cell to inspect it and see available actions. Choose “Walk to” to follow a known route to that cell."],
@@ -3205,6 +3206,7 @@ function handleWorkerMessage({ data }) {
                 commandState = data.text;
                 if (!running && (data.exploring || data.running)) {
                     beginTravel(data.exploring);
+                    runningByDirection = data.running && !data.exploring && !data.pathfinding;
                     updateControls();
                     draw();
                 } else if (!running && stopTimer === undefined) {
@@ -3771,6 +3773,7 @@ function clearPendingInput() {
     pendingInput = undefined;
     checkpointFocus = undefined;
     running = false;
+    runningByDirection = false;
     exploring = false;
     walkingRoute = false;
     commandState = "";
@@ -3816,8 +3819,9 @@ function sendInput(input) {
     const explore = mode === "command" && input.type === "key" && input.code === keyCode("p");
     const route = input.type === "walk-to" || (input.type === "map-action" &&
         !!context.mapCell?.actions?.some(action => action.code === input.code && action.stairRoute));
-    running = (input.type === "quick-action" && input.run) ||
-        (mode === "run-direction" && input.type === "key" && input.code !== keyCode("Escape")) ||
+    runningByDirection = (input.type === "quick-action" && input.run) ||
+        (mode === "run-direction" && input.type === "key" && input.code !== keyCode("Escape"));
+    running = runningByDirection ||
         (movingToCell && world && Math.max(Math.abs(input.x - world.x), Math.abs(input.y - world.y)) > 1);
     if (explore || route) beginTravel(explore);
     playerActionsTrigger = undefined;
@@ -4107,7 +4111,7 @@ document.addEventListener("pointerdown", (event) => {
     cancelControlGesture();
     if (!event.isPrimary) return;
     suppressPointerClick = false;
-    if (exploring && event.button === 0 && !main.inert) {
+    if ((exploring || runningByDirection) && event.button === 0 && !main.inert) {
         interruptAction(stopAction);
         shortcutTap = undefined;
     } else {
@@ -6790,9 +6794,9 @@ function directionForKey(key) {
         String(index) === key || (world?.roguelike && entry.roguelike === key)));
 }
 
-let exploreStopKey;
+let travelStopKey;
 document.addEventListener("keyup", event => {
-    if (event.key === exploreStopKey) exploreStopKey = undefined;
+    if (event.key === travelStopKey) travelStopKey = undefined;
 });
 
 document.addEventListener("keydown", (event) => {
@@ -6868,13 +6872,13 @@ document.addEventListener("keydown", (event) => {
         }
         return;
     }
-    if (event.repeat && event.key === exploreStopKey) {
+    if (event.repeat && event.key === travelStopKey) {
         event.preventDefault();
         return;
     }
-    if (exploring && !event.ctrlKey && !event.metaKey &&
+    if ((exploring || runningByDirection) && !event.ctrlKey && !event.metaKey &&
         event.key !== "5" && directionForKey(event.key) > 0) {
-        exploreStopKey = event.key;
+        travelStopKey = event.key;
         interruptAction(stopAction);
         event.preventDefault();
         return;

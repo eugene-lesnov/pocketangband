@@ -2887,8 +2887,8 @@ EM_JS(bool, take_interrupt, (bool exploring), {
     return Module['takeInterrupt'](exploring);
 });
 
-EM_JS(void, publish_command_state, (const char *text, bool exploring, bool running), {
-    Module['setCommandState'](UTF8ToString(text), !!exploring, !!running);
+EM_JS(void, publish_command_state, (const char *text, bool exploring, bool running, bool pathfinding), {
+    Module['setCommandState'](UTF8ToString(text), !!exploring, !!running, !!pathfinding);
 });
 
 static const char *web_command_state(void)
@@ -2934,7 +2934,8 @@ void web_poll_interrupt(void)
         last_interrupt_poll = now;
         if (explore_rest_finished || (exploring && !loc_eq(player->grid, last_world_grid)))
             publish_world(false);
-        publish_command_state(explore_rest_finished ? "" : web_command_state(), exploring, running);
+        publish_command_state(explore_rest_finished ? "" : web_command_state(), exploring, running,
+                player->upkeep->steps != NULL);
         emscripten_sleep(delay);
     }
     if (take_interrupt(player->upkeep->exploring)) {
