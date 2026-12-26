@@ -1955,8 +1955,8 @@ function getCancelLabel() {
     if (mode === "locate" || isLooking()) return "Back";
     if (isFailedSaveQuit()) return "Try again";
     if (mode === "confirm") return isActionConfirmation() ? "Cancel" : "No";
-    if (openPanel) return "Back";
-    if (menu?.useItems !== undefined || menu?.pickup || (menu?.selectionTitle && menu.sections?.length && !menu.burden)) {
+    if (openPanel || menu?.useItems !== undefined) return "Back";
+    if (menu?.pickup || (menu?.selectionTitle && menu.sections?.length && !menu.burden)) {
         return "Cancel";
     }
     if (isTargeting() || isDirectionPrompt() ||
