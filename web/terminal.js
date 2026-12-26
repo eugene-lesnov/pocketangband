@@ -6739,6 +6739,8 @@ for (const type of ["gesturestart", "gesturechange"]) {
 }
 
 const viewResize = new ResizeObserver((entries) => {
+    const overlay = entries.find(entry => entry.target === mapOverlay);
+    if (overlay) mainView.style.setProperty("--map-overlay-height", `${overlay.contentRect.height}px`);
     if (activeView.viewport.hidden || !entries.some(({ target }) => target === activeView.viewport ||
         (activeView !== views.terminal && !mapSwipe?.prompt &&
             (target === viewBar || target === monsterHealth || target === mapOverlay)))) return;

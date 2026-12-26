@@ -761,7 +761,7 @@ dt { color: var(--muted); }
     flex-direction: column;
 }
 :is(.in-world, .inspecting-map)[data-map-button-side="right"] > .view > .view-bar { inset-inline: auto 0.375rem; }
-.in-world:not(.short-map) > .view { --map-tools-offset: 4rem; }
+.in-world:not(.short-map) > .view { --map-tools-offset: var(--map-overlay-height, 0px); }
 :is(.in-world, .inspecting-map) .view-bar #zoom { flex-direction: inherit; }
 .short-map:is(.in-world, .inspecting-map) > .view > .view-bar { flex-direction: row; --zoom-divider: 1px 100%; }
 
@@ -1343,7 +1343,7 @@ main .shop-view {
     & > * { flex: none; }
 }
 .in-world:not(.short-map) #map-overlay {
-    --overlay-limit: calc(var(--map-tools-offset) + 0.75rem);
+    --overlay-limit: calc(4rem + 0.75rem);
 }
 .in-world.short-map #map-overlay {
     --overlay-limit: calc(100% - 44px - 4.5rem);
