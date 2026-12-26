@@ -1955,7 +1955,6 @@ button kbd:not(.key-hint) {
 #target-title { color: var(--accent); font-size: 0.875rem; font-weight: 600; }
 #target-prepared { color: var(--text); font-size: 0.9375rem; }
 #target-description { color: var(--muted); }
-#target-navigation #nearest { color: var(--accent); border-color: var(--accent); }
 #target-navigation {
     display: grid;
     grid-template: repeat(3, var(--swipe-action-height)) / repeat(2, minmax(0, 1fr));
