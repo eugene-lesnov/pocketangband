@@ -749,7 +749,7 @@ dt { color: var(--muted); }
     grid-template:
         "prompt" auto
         "content" minmax(var(--map-min-height, 0px), 1fr)
-        "." 4px
+        "." var(--journal-gap, 4px)
         "journal" var(--journal-track, var(--journal-height))
         "save" auto
         "details" fit-content(45%)
@@ -820,8 +820,9 @@ dt { color: var(--muted); }
 main:is(.choosing, .inspecting-map, .swipe-message-pause, :has(#terminal-screen:not([hidden]))) > .view > #target-info {
     display: none;
 }
-main.choosing .view:not(:has(> :is(#message-row, #message-pause, #save-status):not([hidden]))) {
+:is(main.choosing .view, .view.looking):not(:has(> :is(#message-row, #message-pause, #save-status):not([hidden]))) {
     --journal-track: 0px;
+    &.looking { --journal-gap: 0px; }
 }
 :is(.in-world, .inspecting-map) #monster-health {
     position: absolute;
@@ -1151,10 +1152,24 @@ main #map { pointer-events: none; }
     height: 100%;
     padding: 0;
 }
-.fit-map :is(pre, canvas) {
+.fit-map > pre, .fit-map .map-grid > :is(pre, canvas, #map-surface) {
     position: absolute;
-    inset: 50% auto auto 50%;
+    inset: var(--fit-y, 50%) auto auto var(--fit-x, 50%);
     transform: translate(-50%, -50%) scale(var(--fit-scale, 1));
+}
+.fit-map #map-tiles { image-rendering: auto; }
+.fit-map #map-surface.mark-player::after {
+    content: "";
+    position: absolute;
+    left: var(--player-x);
+    top: var(--player-y);
+    width: 10px;
+    height: 10px;
+    transform: translate(-50%, -50%) scale(calc(1 / var(--fit-scale)));
+    border: 2px solid var(--map-cursor);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px var(--map);
+    pointer-events: none;
 }
 #map-surface, #map, #target {
     font-size: calc(var(--zoom, 1) * 0.9375rem);

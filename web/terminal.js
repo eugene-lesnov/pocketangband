@@ -565,6 +565,8 @@ let loadingTiles;
 let backgroundSaveRequested = false;
 let drawPending = false;
 let centerPending = false;
+let zoomBeforeLook;
+let lookZoomAnchor;
 let keyboardOpen = false;
 let keyboardLayer = 0;
 let shifted = false;
@@ -692,17 +694,23 @@ function draw() {
             }
             updateViewZoom(view);
             const recenter = centerPending || focusChanged || sizeChanged || graphicsChanged;
-            if (view.position && (!steadyMap || recenter || frameStop)) {
+            if (view.position && (view.fit || !steadyMap || recenter || frameStop)) {
                 view.gridElement.parentElement.style.removeProperty("padding-block");
             }
-            if (cell && !frameStop && recenter) {
+            if (!view.fit && isLooking() && lookZoomAnchor && !focusChanged) {
+                const { x, y, relativeX, relativeY } = lookZoomAnchor;
+                const bounds = view.gridElement.getBoundingClientRect();
+                view.viewport.scrollBy(bounds.left + relativeX * bounds.width - x,
+                    bounds.top + relativeY * bounds.height - y);
+            } else if (!view.fit && cell && !frameStop && recenter) {
                 const reading = !listDetailsScreen.hidden;
                 centerCell(view, selected?.actions ? selected : cell,
                     inspectionCell && reading ? player : undefined, inspectionCell && !reading);
             }
-            if (showDiscoveries && discoveries?.size) exploreCamera.update(view, discoveries);
+            lookZoomAnchor = undefined;
+            if (!view.fit && showDiscoveries && discoveries?.size) exploreCamera.update(view, discoveries);
             else discoveryArrow.hidden = true;
-            if (steadyMap) {
+            if (!view.fit && steadyMap) {
                 const tracked = !aimCell && showDiscoveries && !discoveries?.size && !monsterHealth.hidden ?
                     world?.monsterHealth?.cell : undefined;
                 keepMapPosition(view, player, aimCell, tracked, recenter || frameStop);
@@ -858,7 +866,48 @@ function zoomIndex(view) {
 }
 
 function canFitView(view) {
-    return (view === views.terminal && mode === "overview") || (view === views.target && mode === "locate");
+    return view === views.map || (view === views.terminal && mode === "overview") ||
+        (view === views.target && mode === "locate");
+}
+
+function fitWorldMap(view) {
+    const { viewport, gridElement, frame } = view;
+    const screen = viewport.getBoundingClientRect();
+    const tools = viewTitle.parentElement.getBoundingClientRect();
+    const width = gridElement.offsetWidth;
+    const height = gridElement.offsetHeight;
+    let bottom = screen.bottom;
+    for (const overlay of [monsterHealth, mapCellActions]) {
+        if (!overlay.hidden) bottom = Math.min(bottom, overlay.getBoundingClientRect().top);
+    }
+    const available = bottom > screen.top + 2 ? bottom - screen.top : screen.height;
+    const scale = (w, h) => Math.min((w - 2) / width, (h - 2) / height, mapScales[0]);
+    let x = screen.width / 2;
+    let y = available / 2;
+    view.fitScale = scale(screen.width, available);
+    if (tools.height && tools.top < bottom) {
+        const above = tools.top - screen.top - 4;
+        const left = tools.left - screen.left - 4;
+        const right = screen.right - tools.right - 4;
+        const beside = scale(Math.max(left, right), available);
+        const upper = scale(screen.width, above);
+        if (beside > 0 && beside > upper) {
+            view.fitScale = beside;
+            x = left > right ? left / 2 : screen.width - right / 2;
+        } else if (upper > 0) {
+            view.fitScale = upper;
+            y = Math.min(y, above - height * upper / 2 - 1);
+        }
+    }
+    viewport.style.setProperty("--fit-x", `${x}px`);
+    viewport.style.setProperty("--fit-y", `${y}px`);
+    viewport.style.setProperty("--fit-scale", view.fitScale);
+    const markPlayer = !!frame.player && width * view.fitScale / frame.width < 6;
+    gridElement.classList.toggle("mark-player", markPlayer);
+    if (markPlayer) {
+        gridElement.style.setProperty("--player-x", `${(frame.player.x + 0.5) / frame.width * 100}%`);
+        gridElement.style.setProperty("--player-y", `${(frame.player.y + 0.5) / frame.height * 100}%`);
+    }
 }
 
 function updateViewZoom(view) {
@@ -866,7 +915,7 @@ function updateViewZoom(view) {
     const levels = view === views.terminal ? scales : mapScales;
     const index = zoomIndex(view);
     const canFit = canFitView(view);
-    if (canFit) {
+    if (canFit && view !== views.map) {
         const { clientWidth, clientHeight } = viewport;
         if (clientWidth <= 1 || clientHeight <= 1) return;
         const key = `${clientWidth}/${clientHeight}/${grid.columns}/${grid.rows}/${gridElement.id}/${view.rendered.graphicsMode}`;
@@ -880,11 +929,11 @@ function updateViewZoom(view) {
         if (levels[index] <= view.fitScale) view.fit = true;
     }
     const fitted = canFit && view.fit;
-    const canOpenOverview = view === views.map && mode === "command" && messagePause.hidden;
     const zoomDisabled = mode === "overview";
     viewport.classList.toggle("fit-map", Boolean(fitted));
     viewport.style.setProperty("--zoom", fitted ? 1 : levels[index]);
-    zoomOut.disabled = zoomDisabled || fitted || (!canFit && index === 0 && !canOpenOverview);
+    if (fitted && view === views.map) fitWorldMap(view);
+    zoomOut.disabled = zoomDisabled || fitted || (!canFit && index === 0);
     zoomIn.disabled = zoomDisabled || (!fitted && index === levels.length - 1);
 }
 
@@ -893,7 +942,19 @@ function recenterView() {
     draw();
 }
 
-function changeZoom(step) {
+function lookAnchor(view, point) {
+    const bounds = view.gridElement.getBoundingClientRect();
+    const screen = view.viewport.getBoundingClientRect();
+    const x = point?.x ?? screen.left + screen.width / 2;
+    const y = point?.y ?? screen.top + screen.height / 2;
+    return {
+        x, y,
+        relativeX: Math.max(0, Math.min(1, (x - bounds.left) / bounds.width)),
+        relativeY: Math.max(0, Math.min(1, (y - bounds.top) / bounds.height)),
+    };
+}
+
+function changeZoom(step, point) {
     if (!messagePause.hidden && activeView === views.terminal) return false;
     if (messagePause.hidden && mode === "command" && (!mapLists.hidden || !keyboard.hidden)) closeInputPanel();
     if (mode === "overview") {
@@ -903,7 +964,7 @@ function changeZoom(step) {
     const fitted = canFit && activeView.fit;
     if (fitted && (step < 0 || activeView.fitScale === undefined)) return false;
     const levels = activeView === views.terminal ? scales : mapScales;
-    const minimum = canFit ? levels.findIndex((scale) => scale > activeView.fitScale) : 0;
+    const minimum = canFit && activeView !== views.map ? levels.findIndex((scale) => scale > activeView.fitScale) : 0;
     const index = fitted ? minimum - 1 : zoomIndex(activeView);
     if (canFit && index + step < minimum) {
         activeView.fit = true;
@@ -913,12 +974,14 @@ function changeZoom(step) {
     }
     const next = Math.max(0, Math.min(levels.length - 1, index + step));
     if (fitted || next !== index) {
+        if (activeView === views.map && isLooking() && (!fitted || point)) {
+            lookZoomAnchor = lookAnchor(activeView, point);
+        }
         activeView.fit = false;
         activeView.zoom = next;
         recenterView();
     }
-    return messagePause.hidden && activeView === views.map && index + step < 0 && mode === "command" && !keyboardOpen &&
-        sendInput({ type: "key", code: keyCode("M") });
+    return false;
 }
 
 function renderMonsterHealth(health) {
@@ -2383,9 +2446,9 @@ function updatePrompt() {
     const showJournal = !hud.hidden || showResult || mainView.classList.contains("shop-view");
     const journalParent = hud.hidden ? messageRow : messageRecall;
     if (journal.parentElement !== journalParent) journalParent.prepend(journal);
-    messageRecall.hidden = !commandPrompt.hidden;
+    messageRecall.hidden = isLooking() || !commandPrompt.hidden;
     const hasMessages = updateJournal();
-    journal.hidden = !commandPrompt.hidden || !characterPanel.hidden || !inspectionPanel.hidden || !showJournal || saveNotice ||
+    journal.hidden = messageRecall.hidden || !characterPanel.hidden || !inspectionPanel.hidden || !showJournal || saveNotice ||
         (isChoosing() && (!hasMessages || journalHistory)) ||
         (menu?.title === "Screen dump" && !hasMessages);
     messageRow.hidden = journal.hidden && commandPrompt.hidden;
@@ -2515,6 +2578,13 @@ new ResizeObserver(renderPausedJournal).observe(pausedRecall);
 function updateView(state = world, region = views.target.crop, returningToTarget = false) {
     const previousSpeed = world?.speed;
     world = state;
+    if (isLooking()) {
+        zoomBeforeLook ??= { zoom: views.map.zoom, fit: views.map.fit };
+    } else if (zoomBeforeLook && (mode === "command" || !playingGame)) {
+        Object.assign(views.map, zoomBeforeLook);
+        zoomBeforeLook = lookZoomAnchor = undefined;
+        centerPending = true;
+    }
     updateMenuSheet();
     if (!world?.mapStatus?.discoveries?.cells.size) exploreCamera.reset();
     const choosing = isChoosing();
@@ -2616,6 +2686,7 @@ function updateMainView(region, returningToTarget, inventory = false) {
     main.classList.toggle("in-game-panel", inGamePanel);
     main.classList.toggle("intro", intro);
     main.classList.toggle("in-store", !!menu?.store);
+    mainView.classList.toggle("looking", !!isLooking());
     mainView.classList.toggle("shop-view", !!menu?.store && !menu.store.home && !menu.store.inspectOnly);
     const visual = menu?.card?.visual ?? context.detail?.visual;
     renderHeading(viewTitle, getViewTitle({ character, outcome }), openPanel ? undefined : visual);
@@ -6645,7 +6716,7 @@ document.addEventListener("touchmove", (event) => {
     if (zoomDistance > 0) {
         const steps = Math.trunc(Math.log(distance / zoomDistance) / Math.log(zoomStepRatio));
         if (steps === 0 || (mapPanPosition && Math.abs(distance - zoomDistance) < 12)) return;
-        if (changeZoom(steps)) {
+        if (changeZoom(steps, mapPanPosition)) {
             zoomDistance = undefined;
             return;
         }
@@ -6681,7 +6752,8 @@ const viewResize = new ResizeObserver((entries) => {
     else recenterView();
 });
 for (const { viewport } of Object.values(views)) viewResize.observe(viewport);
-const mapResize = new ResizeObserver(() => {
+const mapResize = new ResizeObserver((entries) => {
+    if (isLooking() && entries.every(entry => entry.target === views.map.gridElement)) return;
     if (activeView === views.map && !hud.hidden && !hud.inert) recenterView();
 });
 mapResize.observe(document.documentElement);
