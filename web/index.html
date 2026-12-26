@@ -385,35 +385,37 @@
                 <a id="download-result" download target="_blank" rel="noopener" hidden>Download file</a>
             </section>
             <p id="input-prompt" role="status" hidden></p>
-            <div id="message-row" hidden>
+            <div id="map-overlay">
+                <p id="save-status" class="status" role="status" hidden></p>
                 <p id="command-prompt" hidden></p>
-                <span id="journal" hidden>
-                    <span class="journal-preview">
-                        <span id="earlier-messages" class="earlier-messages" hidden></span>
-                        <span id="latest-message" class="latest-message"></span>
+                <div id="message-row" hidden>
+                    <span id="journal" hidden>
+                        <span class="journal-preview">
+                            <span id="earlier-messages" class="earlier-messages" hidden></span>
+                            <span id="latest-message" class="latest-message"></span>
+                        </span>
                     </span>
-                </span>
-                <button id="message-recall" type="button" aria-label="Message recall" title="Message recall"
-                    aria-describedby="earlier-messages latest-message" aria-haspopup="dialog" aria-controls="message-dialog">
-                    <svg class="info-action-icon" width="24" height="24" viewBox="0 0 24 24" fill="none"
-                        stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M4 5h16M4 10h9M4 15h5"/>
-                        <circle cx="17" cy="16" r="5"/>
-                        <path d="M17 13v3l2 1"/>
-                    </svg>
-                </button>
-            </div>
-            <p id="save-status" class="status" role="status" hidden></p>
-            <div id="message-pause" hidden>
-                <button id="paused-recall" type="button" aria-label="Message recall" title="Message recall"
-                    aria-describedby="paused-message" aria-haspopup="dialog" aria-controls="message-dialog" hidden>
-                    <span id="paused-message" class="journal-preview" role="status">
-                        <span class="earlier-messages" hidden></span>
-                        <span class="latest-message"></span>
-                    </span>
-                </button>
-                <p id="paused-text" role="status" hidden></p>
-                <button id="continue-message" class="confirm-action" type="button" aria-describedby="paused-message">Continue</button>
+                    <button id="message-recall" type="button" aria-label="Message recall" title="Message recall"
+                        aria-describedby="earlier-messages latest-message" aria-haspopup="dialog" aria-controls="message-dialog">
+                        <svg class="info-action-icon" width="24" height="24" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M4 5h16M4 10h9M4 15h5"/>
+                            <circle cx="17" cy="16" r="5"/>
+                            <path d="M17 13v3l2 1"/>
+                        </svg>
+                    </button>
+                </div>
+                <div id="message-pause" hidden>
+                    <button id="paused-recall" type="button" aria-label="Message recall" title="Message recall"
+                        aria-describedby="paused-message" aria-haspopup="dialog" aria-controls="message-dialog" hidden>
+                        <span id="paused-message" class="journal-preview" role="status">
+                            <span class="earlier-messages" hidden></span>
+                            <span class="latest-message"></span>
+                        </span>
+                    </button>
+                    <p id="paused-text" role="status" hidden></p>
+                    <button id="continue-message" class="confirm-action" type="button" aria-describedby="paused-message">Continue</button>
+                </div>
             </div>
         </section>
 
@@ -456,10 +458,8 @@
             <fieldset id="keyboard" class="key-panel" aria-label="Angband on-screen keyboard" disabled hidden></fieldset>
             <fieldset id="target-controls" aria-label="Targeting" disabled hidden>
                 <div id="target-info">
-                    <div id="target-caption">
-                        <div id="target-heading"><span id="target-title"></span><span id="target-prepared"></span></div>
-                        <p id="target-description" role="status"></p>
-                    </div>
+                    <div id="target-heading"><span id="target-title"></span><span id="target-prepared"></span></div>
+                    <p id="target-description" role="status"></p>
                 </div>
                 <div id="target-pad">
                     <div id="target-navigation">

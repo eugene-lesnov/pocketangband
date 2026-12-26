@@ -34,6 +34,7 @@ const exportSaveIcon = document.querySelector("#export-save-icon");
 const exportSaveFilename = document.querySelector("#export-save-filename");
 const confirmExportSave = document.querySelector("#confirm-export-save");
 const viewTitle = document.querySelector("#view-title");
+const viewBar = viewTitle.parentElement;
 const monsterSort = document.querySelector("#monster-sort");
 const zoom = document.querySelector("#zoom");
 const zoomOut = document.querySelector("#zoom-out");
@@ -84,6 +85,7 @@ const defenseList = document.querySelector("#defense-list");
 const defenseToggle = document.querySelector("#defense-toggle");
 const characterProgress = document.querySelector("#character-progress");
 const journal = document.querySelector("#journal");
+const mapOverlay = document.querySelector("#map-overlay");
 const messageRow = document.querySelector("#message-row");
 const messageRecall = document.querySelector("#message-recall");
 const messages = document.querySelector("#messages");
@@ -159,14 +161,13 @@ const mapSwipeRay = document.querySelector("#map-swipe-ray");
 const mapSwipeLabel = document.querySelector("#map-swipe-label");
 const mapSwipeOrigin = document.querySelector("#map-swipe-origin");
 const exploreCamera = new ExploreCamera(discoveryArrow,
-    [monsterHealth, zoom, mapKeyboardToggle, openMenu, openMapLists, saveStatus], draw);
+    [monsterHealth, mapOverlay, zoom, mapKeyboardToggle, openMenu, openMapLists], draw);
 const stopAction = document.querySelector("#stop-action");
 const exploreAction = document.querySelector("#explore-action");
 const nearest = document.querySelector("#nearest");
 const targetMode = document.querySelector("#target-mode");
 const targetControls = document.querySelector("#target-controls");
 const targetInfo = document.querySelector("#target-info");
-const targetCaption = document.querySelector("#target-caption");
 const targetNavigation = document.querySelector("#target-navigation");
 const targetTitle = document.querySelector("#target-title");
 const targetPrepared = document.querySelector("#target-prepared");
@@ -755,11 +756,22 @@ function draw() {
     });
 }
 
+function mapArea(screen) {
+    let top = screen.top;
+    if (!monsterHealth.hidden) top = Math.max(top, monsterHealth.getBoundingClientRect().bottom);
+    if (main.classList.contains("short-map") && main.classList.contains("in-world") && zoom.parentElement === viewBar)
+        top = Math.max(top, viewBar.getBoundingClientRect().bottom);
+    const row = mapOverlay.getBoundingClientRect();
+    const bottom = row.height ? Math.min(screen.bottom, row.top) : screen.bottom;
+    return bottom > top + 2 ? { top, bottom, height: bottom - top } : screen;
+}
+
 function keepMapPosition(view, player, target, tracked, reset) {
     const { viewport, gridElement, grid } = view;
     const screen = viewport.getBoundingClientRect();
     const previous = reset ? undefined : view.position;
-    const resized = previous && (previous.height !== screen.height || previous.top !== screen.top);
+    const area = mapArea(screen);
+    const resized = previous && (previous.bottom !== area.bottom || previous.top !== area.top);
     const changed = target?.x !== previous?.target?.x || target?.y !== previous?.target?.y;
     const panned = previous && (viewport.scrollTop !== previous.scrollTop || viewport.scrollLeft !== previous.scrollLeft);
     if (mapPanPosition && panned && !resized) return;
@@ -780,21 +792,21 @@ function keepMapPosition(view, player, target, tracked, reset) {
             const margin = (mapDirectionAction || isGridDirection()) && end - start >= 3 * size ? size : 0;
             return Math.max(start + margin - first * size, Math.min(origin, end - margin - (last + 1) * size));
         };
-        const bottom = monsterHealth.hidden ? screen.bottom :
-            Math.min(screen.bottom, Math.max(monsterHealth.getBoundingClientRect().top, screen.top + height));
+        const bottom = Math.max(area.top + height, area.bottom);
         const fitView = resized || changed;
         let x = fitView && target ? fit(anchor.x, screen.left, screen.right, width, player.x, target.x) : anchor.x;
         let y = fitView && (target || anchor.playerVisible) ?
-            fit(anchor.y, screen.top, bottom, height, player.y, target?.y) : anchor.y;
+            fit(anchor.y, area.top, bottom, height, player.y, target?.y) : anchor.y;
         if (target || tracked || anchor.playerVisible) {
             const cell = point => {
                 const left = x + point.x * width, top = y + point.y * height;
                 return { left: Math.floor(left), top: Math.floor(top),
                     right: Math.ceil(left + width), bottom: Math.ceil(top + height) };
             };
-            const area = { left: screen.left, top: screen.top, right: screen.right, bottom };
-            const offset = avoidMapControls(cell(player), cell(target ?? tracked ?? player), area,
-                [zoom, openMapLists, openMenu, mapKeyboardToggle, mapCellActions], !!target || !mapCellActions.hidden);
+            const limits = { left: screen.left, top: area.top, right: screen.right, bottom };
+            const offset = avoidMapControls(cell(player), cell(target ?? tracked ?? player), limits,
+                [zoom, openMapLists, openMenu, mapKeyboardToggle, mapCellActions],
+                !!target || !mapCellActions.hidden);
             if (offset) {
                 x += offset.x;
                 y += offset.y;
@@ -807,7 +819,7 @@ function keepMapPosition(view, player, target, tracked, reset) {
         viewport.scrollBy(bounds.left - x, gridElement.getBoundingClientRect().top - y);
     }
     view.position = { x: anchor.x, y: anchor.y, playerVisible: anchor.playerVisible, target, tracked,
-        height: screen.height, top: screen.top, scrollTop: viewport.scrollTop, scrollLeft: viewport.scrollLeft };
+        bottom: area.bottom, top: area.top, scrollTop: viewport.scrollTop, scrollLeft: viewport.scrollLeft };
 }
 
 function visibleMapRegion({ viewport, gridElement, grid: { columns, rows } }) {
@@ -856,8 +868,8 @@ function centerCell(view, cell, companion, keepVisible) {
     }
     viewport.scrollLeft += bounds.left - screen.left - viewport.clientLeft +
         x * cellWidth - viewport.clientWidth / 2;
-    viewport.scrollTop += bounds.top - screen.top - viewport.clientTop +
-        y * cellHeight - viewport.clientHeight / 2;
+    const area = mapArea(screen);
+    viewport.scrollTop += bounds.top - area.top - viewport.clientTop + y * cellHeight - area.height / 2;
 }
 
 function zoomIndex(view) {
@@ -872,34 +884,34 @@ function canFitView(view) {
 function fitWorldMap(view) {
     const { viewport, gridElement, frame } = view;
     const screen = viewport.getBoundingClientRect();
-    const tools = viewTitle.parentElement.getBoundingClientRect();
+    const tools = viewBar.getBoundingClientRect();
     const width = gridElement.offsetWidth;
     const height = gridElement.offsetHeight;
-    let bottom = screen.bottom;
-    for (const overlay of [monsterHealth, mapCellActions]) {
-        if (!overlay.hidden) bottom = Math.min(bottom, overlay.getBoundingClientRect().top);
-    }
-    const available = bottom > screen.top + 2 ? bottom - screen.top : screen.height;
+    const area = mapArea(screen);
+    const bottom = mapCellActions.hidden ? area.bottom : Math.min(area.bottom, mapCellActions.getBoundingClientRect().top);
+    const available = bottom > area.top + 2 ? bottom - area.top : area.height;
     const scale = (w, h) => Math.min((w - 2) / width, (h - 2) / height, mapScales[0]);
     let x = screen.width / 2;
     let y = available / 2;
     view.fitScale = scale(screen.width, available);
-    if (tools.height && tools.top < bottom) {
-        const above = tools.top - screen.top - 4;
+    if (tools.height && tools.top < bottom && tools.bottom > area.top) {
+        const above = tools.top - area.top - 4;
+        const below = bottom - tools.bottom - 4;
         const left = tools.left - screen.left - 4;
         const right = screen.right - tools.right - 4;
         const beside = scale(Math.max(left, right), available);
-        const upper = scale(screen.width, above);
-        if (beside > 0 && beside > upper) {
+        const vertical = scale(screen.width, Math.max(above, below));
+        if (beside > 0 && beside > vertical) {
             view.fitScale = beside;
             x = left > right ? left / 2 : screen.width - right / 2;
-        } else if (upper > 0) {
-            view.fitScale = upper;
-            y = Math.min(y, above - height * upper / 2 - 1);
+        } else if (vertical > 0) {
+            view.fitScale = vertical;
+            const half = height * vertical / 2 + 1;
+            y = above >= below ? Math.min(y, above - half) : Math.max(y, available - below + half);
         }
     }
     viewport.style.setProperty("--fit-x", `${x}px`);
-    viewport.style.setProperty("--fit-y", `${y}px`);
+    viewport.style.setProperty("--fit-y", `${area.top - screen.top + y}px`);
     viewport.style.setProperty("--fit-scale", view.fitScale);
     const markPlayer = !!frame.player && width * view.fitScale / frame.width < 6;
     gridElement.classList.toggle("mark-player", markPlayer);
@@ -915,7 +927,11 @@ function updateViewZoom(view) {
     const index = zoomIndex(view);
     const canFit = canFitView(view);
     if (canFit && view !== views.map) {
-        const { clientWidth, clientHeight } = viewport;
+        const { clientWidth } = viewport;
+        const screen = viewport.getBoundingClientRect();
+        const area = view === views.target ? mapArea(screen) : screen;
+        const clientHeight = area.height;
+        if (view === views.target) viewport.style.setProperty("--fit-y", `${area.top - screen.top + clientHeight / 2}px`);
         if (clientWidth <= 1 || clientHeight <= 1) return;
         const key = `${clientWidth}/${clientHeight}/${grid.columns}/${grid.rows}/${gridElement.id}/${view.rendered.graphicsMode}`;
         if (key !== view.fitKey) {
@@ -984,7 +1000,7 @@ function changeZoom(step, point) {
 }
 
 function renderMonsterHealth(health) {
-    monsterHealth.hidden = hud.hidden || !health?.name;
+    monsterHealth.hidden = hud.hidden || !characterPanel.hidden || !health?.name;
     if (monsterHealth.hidden) return;
     const { name, segments, color } = health;
     monsterName.textContent = name;
@@ -2050,7 +2066,10 @@ function updateTargetControls(disabled, active) {
     setActions(targetControls, active, disabled);
     main.classList.toggle("targeting-controls", active);
     if (active && main.classList.contains("in-world")) {
-        if (targetInfo.parentElement !== mainView) mainView.append(targetInfo, targetPad);
+        if (targetInfo.parentElement !== mapOverlay) {
+            commandPrompt.before(targetInfo);
+            mainView.append(targetPad);
+        }
     } else if (targetInfo.parentElement !== targetControls) targetControls.prepend(targetInfo, targetPad);
     const keyboardParent = active ? targetControls : controls;
     if (keyboard.parentElement !== keyboardParent) {
@@ -2104,7 +2123,7 @@ function updateTargetControls(disabled, active) {
     }
     if (targetDescription.textContent !== description) {
         targetDescription.textContent = description;
-        targetCaption.scrollTop = targetInfo.scrollTop = 0;
+        targetInfo.scrollTop = 0;
     }
     targetDescription.hidden = !description;
     cancelTarget.firstChild.textContent = looking || locating ? "Back" : "Cancel";
@@ -2135,9 +2154,9 @@ function updateKeyboardControls(disabled, canOpenKeyboard, showKeyboard, stopVis
 }
 
 function updateAimKeyboard() {
-    const compactKeyboard = targetInfo.parentElement === mainView && shortScreen.matches && !keyboard.hidden;
+    const compactKeyboard = targetInfo.parentElement === mapOverlay && shortScreen.matches && !keyboard.hidden;
     main.classList.toggle("compact-aim", compactKeyboard);
-    const parent = compactKeyboard ? keyboard.lastElementChild : viewTitle.parentElement;
+    const parent = compactKeyboard ? keyboard.lastElementChild : viewBar;
     if (zoom.parentElement !== parent) {
         parent.append(zoom, openMapLists, mapKeyboardToggle, openMenu);
     }
@@ -2367,7 +2386,7 @@ function showMessagePause(data) {
     }
     if (!pausedControls.length) {
         const viewControls = [...mainView.children].flatMap(element =>
-            element === viewTitle.parentElement ? [...element.children] : [element]);
+            element === viewBar || element === mapOverlay ? [...element.children] : [element]);
         pausedControls = [...viewControls, hud, ...(swipeActions.hidden ? [controls] : controls.children)]
             .filter(element => element !== messagePause && element !== swipeActions && element !== zoom)
             .map(element => [element, element.inert]);
@@ -2420,13 +2439,13 @@ function updatePrompt() {
         text || "" : "";
     mapActionDescription.hidden = !actionText;
     setPromptText(mapActionDescription, actionText);
+    const saveNotice = !saveStatus.hidden && !saveStatus.classList.contains("error");
     const commandText = !actionText && !openPanel && !isChoosing() ?
         mapSwipe?.prompt || shortcutNotice || commandState || text || "" : "";
     commandPrompt.hidden = hud.hidden || !commandText;
     if (commandText && mapSwipe?.promptIcon) commandPrompt.dataset.swipeIcon = mapSwipe.promptIcon;
     else delete commandPrompt.dataset.swipeIcon;
     setPromptText(commandPrompt, commandText);
-    const saveNotice = !saveStatus.hidden && !saveStatus.classList.contains("error");
     const showResult = context.actionMessages?.length && !openPanel &&
         (context.newMessages || (!activeList.screen.hidden && (menu?.store || menu?.pickup)));
     const showJournal = !hud.hidden || showResult || mainView.classList.contains("shop-view");
@@ -2436,9 +2455,9 @@ function updatePrompt() {
     messageRecall.hidden = !commandPrompt.hidden || isLooking() || (selecting && !showResult);
     const hasMessages = updateJournal();
     journal.hidden = messageRecall.hidden || !characterPanel.hidden || !inspectionPanel.hidden || !showJournal || saveNotice ||
-        (isChoosing() && (!hasMessages || journalHistory)) ||
+        (!hud.hidden && !hasMessages) || (isChoosing() && (!hasMessages || journalHistory)) ||
         (menu?.title === "Screen dump" && !hasMessages);
-    messageRow.hidden = journal.hidden && commandPrompt.hidden;
+    messageRow.hidden = journal.hidden;
     if (journal.hidden && commandPrompt.hidden && messageDialog.open && messageRecallInput === undefined &&
         openPanel !== "menu") messageDialog.close();
 }
@@ -2638,7 +2657,7 @@ function updateHudVisibility() {
     if (hud.parentElement === messageDialog) return;
     const expanded = inspectionExpanded || (!picker.hidden && pickerExpanded);
     const showMapHud = inspectionPanel.hidden && main.classList.contains("in-world");
-    hud.inert = !menuBackdrop.hidden || isShortcutPanel();
+    hud.inert = !messagePause.hidden || !menuBackdrop.hidden || isShortcutPanel();
     hud.hidden = !world || !(showMapHud || (playingGame && (expanded || !characterPanel.hidden)));
     const owned = [];
     if (!picker.hidden && !hud.hidden && !hud.inert) owned.push(hud.id);
@@ -2761,7 +2780,7 @@ function controlsHelp() {
             "Tap the eye icon to open the Monster list or Item list. In the Monster list, tap Sort by exp to sort by experience.",
             "Tap an entry with a known location to center the map on it. When available, choose Details to inspect it or “Walk to” to follow a route there."],
         ["Menus & navigation",
-            "Tap the three horizontal lines to open Menu. Tap the message bar for Message recall. Use the magnifying glass in Message recall or Knowledge to search.",
+            "Tap the three horizontal lines to open Menu. Tap a message or choose Message recall from Menu. Use the magnifying glass in Message recall or Knowledge to search.",
             "Outlined rows are buttons. Dimmed actions are unavailable. An accent outline marks the current selection. A right arrow opens another page. Tap ⋯ for item actions.",
             "Use the up and down arrows in a panel heading to expand or collapse it. Item and spell pickers, visible lists and map details remember their size."],
         ["Interface settings",
@@ -6720,14 +6739,21 @@ for (const type of ["gesturestart", "gesturechange"]) {
 }
 
 const viewResize = new ResizeObserver((entries) => {
-    if (activeView.viewport.hidden || !entries.some(({ target }) => target === activeView.viewport)) return;
+    if (activeView.viewport.hidden || !entries.some(({ target }) => target === activeView.viewport ||
+        (activeView !== views.terminal && !mapSwipe?.prompt &&
+            (target === viewBar || target === monsterHealth || target === mapOverlay)))) return;
     const height = activeView.viewport.clientHeight;
-    main.classList.toggle("short-map", height < 244);
-    main.classList.toggle("tiny-map", height < 152);
+    const fontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    main.classList.toggle("short-map", height < (main.classList.contains("in-world") ? 232 + 7 * fontSize : 244));
+    const tiny = main.classList.toggle("tiny-map", height < 44 + 9 * fontSize);
+    if (tiny) monsterHealth.style.setProperty("--tools-width", `${viewBar.offsetWidth}px`);
     if (activeView === views.map && inspectionPanel.hidden) draw();
     else recenterView();
 });
 for (const { viewport } of Object.values(views)) viewResize.observe(viewport);
+viewResize.observe(viewBar);
+viewResize.observe(mapOverlay);
+viewResize.observe(monsterHealth);
 const mapResize = new ResizeObserver((entries) => {
     if (isLooking() && entries.every(entry => entry.target === views.map.gridElement)) return;
     if (activeView === views.map && !hud.hidden && !hud.inert) recenterView();
