@@ -1161,7 +1161,7 @@ const resultNumber = new Intl.NumberFormat("en");
 const resultDate = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
 const outcomeTitles = { dead: "Character died", retired: "Character retired", victory: "Victory summary" };
 
-function renderOutcome({ kind, name, race, className, level, depth, exp, gold, cause, timestamp }) {
+function renderOutcome({ kind, name, race, className, level, depth, exp, gold, cause, timestamp, savedAt }) {
     const identity = `${race} ${className} · Level ${level}`;
     const place = depth ? `Dungeon level ${depth} (${resultNumber.format(depth * 50)} ft)` : "Town";
     if (mode === "victory") {
@@ -1179,11 +1179,11 @@ function renderOutcome({ kind, name, race, className, level, depth, exp, gold, c
         { label: "Experience", value: resultNumber.format(exp) },
         { label: "Gold", value: resultNumber.format(gold) },
     ]));
-    outcomeDate.hidden = !timestamp;
-    if (timestamp) {
-        const date = new Date(timestamp * 1000);
+    outcomeDate.hidden = !timestamp && !savedAt;
+    if (!outcomeDate.hidden) {
+        const date = new Date((timestamp || savedAt) * 1000);
         outcomeDate.dateTime = date.toISOString();
-        outcomeDate.textContent = resultDate.format(date);
+        outcomeDate.textContent = timestamp ? resultDate.format(date) : `File modified ${resultDate.format(date)}`;
     }
 }
 

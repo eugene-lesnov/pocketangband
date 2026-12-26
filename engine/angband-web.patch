@@ -360,7 +360,7 @@ index 317a820..a0f9798 100644
 +		calc_bonuses(player, &player->known_state, true, false);
 +		event_signal(EVENT_LEAVE_INIT);
 +		event_signal(EVENT_ENTER_GAME);
-+		death_screen(true);
++		death_screen(loadpath);
 +		web_finish_run(play_again);
 +		quit(NULL);
 +	}
@@ -672,7 +672,7 @@ index 317a820..a0f9798 100644
  		death_knowledge(player);
 +#ifndef __EMSCRIPTEN__
 -		death_screen();
-+		death_screen(false);
++		death_screen(NULL);
 +#endif
  
  		/* Save dead player */
@@ -690,7 +690,7 @@ index 317a820..a0f9798 100644
  			}
  		}
 +#ifdef __EMSCRIPTEN__
-+		death_screen(false);
++		death_screen(NULL);
 +#endif
  	} else {
  		/* Save the game */
@@ -1927,7 +1927,7 @@ index 956ef26..e7e9d6c 100644
 +void web_finish_run(bool new_game);
 +void web_set_outcome(const char *kind, const char *name, const char *race,
 +	const char *class_name, int level, int depth, int32_t exp, int32_t gold,
-+	const char *cause, double timestamp);
++	const char *cause, double timestamp, double saved_at);
 +void web_set_results_list(const char *title);
 +void web_add_results_section(const char *title);
 +void web_add_results_entry(const char *text, const char *detail, bool highlighted);
@@ -7860,11 +7860,12 @@ diff --git a/src/ui-death.c b/src/ui-death.c
 index 695b0ce..92b1e3c 100644
 --- a/src/ui-death.c
 +++ b/src/ui-death.c
-@@ -22,6 +22,10 @@
+@@ -22,6 +22,11 @@
  #include "init.h"
  #include "obj-desc.h"
  #include "obj-info.h"
 +#ifdef __EMSCRIPTEN__
++#include <sys/stat.h>
 +#include "obj-util.h"
 +#include "score.h"
 +#endif
@@ -7879,12 +7880,13 @@ index 695b0ce..92b1e3c 100644
  /**
   * Write formatted string `fmt` on line `y`, centred between points x1 and x2.
   */
-@@ -156,11 +162,63 @@ static void display_winner(void)
+@@ -156,11 +163,64 @@ static void display_winner(void)
  }
  
  
 +#else
 +static time_t outcome_time;
++static time_t outcome_saved_at;
 +
 +static void web_exit_summary(void)
 +{
@@ -7892,7 +7894,7 @@ index 695b0ce..92b1e3c 100644
 +		streq(player->died_from, "Retiring") ? "retired" : "dead";
 +	web_set_outcome(kind, player->full_name, player->race->name,
 +		player->class->name, player->lev, player->depth, player->exp,
-+		player->au, player->died_from, outcome_time);
++		player->au, player->died_from, outcome_time, outcome_saved_at);
 +}
 +
 +static void web_results_item(const struct object *object, const char *slot)
@@ -8078,17 +8080,19 @@ index 695b0ce..92b1e3c 100644
  /**
   * Handle character death
   */
-@@ -374,9 +506,20 @@
+@@ -374,9 +508,22 @@
 -void death_screen(void)
-+void death_screen(bool saved)
++void death_screen(const char *saved_path)
  {
  	struct menu *death_menu;
  	bool done = false;
  	const region area = { 51, 2, 0, N_ELEMENTS(death_actions) };
  
 +#ifdef __EMSCRIPTEN__
-+	outcome_time = saved ? 0 : time(NULL);
-+	if (player->total_winner && !saved) {
++	struct stat st;
++	outcome_time = saved_path ? 0 : time(NULL);
++	outcome_saved_at = saved_path && stat(saved_path, &st) == 0 ? st.st_mtime : 0;
++	if (player->total_winner && !saved_path) {
 +		enum web_input_mode previous = web_set_input_mode(WEB_INPUT_VICTORY);
 +		web_exit_summary();
 +		event_signal(EVENT_INPUT_FLUSH);
@@ -8141,7 +8145,7 @@ diff --git a/src/ui-death.h b/src/ui-death.h
  #define UI_DEATH_H
  
 -extern void death_screen(void);
-+extern void death_screen(bool saved);
++extern void death_screen(const char *saved_path);
  
  #endif /* !UI_DEATH_H */
 diff --git a/src/ui-player.h b/src/ui-player.h
@@ -9975,6 +9979,18 @@ diff --git a/src/load.c b/src/load.c
  
  	/* More info */
  	rd_byte(&tmp8u);
+@@ -1514,6 +1520,10 @@ int rd_dungeon(void)
+ 	/* Only if the player's alive */
+-	if (player->is_dead)
++	if (player->is_dead) {
++#ifdef __EMSCRIPTEN__
++		if (depth < z_info->max_depth) player->depth = depth;
++#endif
+ 		return 0;
++	}
+ 
+ 	/* Ignore illegal dungeons */
+ 	if (depth >= z_info->max_depth) {
 diff --git a/src/save.c b/src/save.c
 --- a/src/save.c
 +++ b/src/save.c

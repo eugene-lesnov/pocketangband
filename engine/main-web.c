@@ -893,11 +893,11 @@ void web_cancel_birth(void)
 
 EM_JS(void, web_set_outcome, (const char *kind, const char *name, const char *race,
         const char *class_name, int level, int depth, int32_t exp, int32_t gold,
-        const char *cause, double timestamp), {
+        const char *cause, double timestamp, double saved_at), {
     Module['inputContext'] = { outcome: {
         kind: UTF8ToString(kind), name: UTF8ToString(name), race: UTF8ToString(race),
         className: UTF8ToString(class_name), level, depth, exp, gold,
-        cause: UTF8ToString(cause), timestamp,
+        cause: UTF8ToString(cause), timestamp, savedAt: saved_at,
     } };
 });
 
