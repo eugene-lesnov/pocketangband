@@ -1412,10 +1412,8 @@ main:not(.in-world) :is(.view:has(#journal:not([hidden])), .shop-view) #message-
     overflow-wrap: anywhere;
     color: var(--accent);
 }
-#continue-message {
-    min-height: 36px;
-    padding-inline: 0.625rem;
-}
+#message-pause:has(> #continue-message) { min-height: calc(var(--swipe-action-height) + 4px); }
+#continue-message { padding-inline: 0.625rem; }
 .in-world #message-pause {
     position: static;
     height: var(--journal-height);
@@ -2047,10 +2045,11 @@ main:has(#help-screen:not([hidden])) #terminal-keys > [hidden] {
     flex: 1;
     min-width: 0;
 }
-:is(#terminal-keys, #target-footer, #menu-actions, #shortcut-actions, #map-action-footer, #keyboard-utilities, .key-row) > button {
+#monster-sort, #continue-message, :is(#quantity, #rest) button:has(> .key-hint),
+:is(#terminal-keys, #target-footer, #menu-actions, #shortcut-actions, #map-action-footer, #keyboard-utilities,
+    .key-row, form[method="dialog"]) > button {
     min-height: var(--swipe-action-height);
 }
-#swipe-actions > #continue-message { min-height: var(--swipe-action-height); }
 #swipe-actions > #terminal-keys > [hidden] { display: none !important; }
 #swipe-actions > #terminal-keys > #keyboard-toggle { flex: 0 0 var(--swipe-action-height); }
 main.swipe-response .game-controls-row { display: none; }
