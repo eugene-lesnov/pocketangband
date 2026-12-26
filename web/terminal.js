@@ -2446,7 +2446,8 @@ function updatePrompt() {
     const showJournal = !hud.hidden || showResult || mainView.classList.contains("shop-view");
     const journalParent = hud.hidden ? messageRow : messageRecall;
     if (journal.parentElement !== journalParent) journalParent.prepend(journal);
-    messageRecall.hidden = isLooking() || !commandPrompt.hidden;
+    const selecting = isTargeting() || isGridDirection() || !!mapDirectionAction;
+    messageRecall.hidden = !commandPrompt.hidden || isLooking() || (selecting && !showResult);
     const hasMessages = updateJournal();
     journal.hidden = messageRecall.hidden || !characterPanel.hidden || !inspectionPanel.hidden || !showJournal || saveNotice ||
         (isChoosing() && (!hasMessages || journalHistory)) ||
@@ -2686,7 +2687,6 @@ function updateMainView(region, returningToTarget, inventory = false) {
     main.classList.toggle("in-game-panel", inGamePanel);
     main.classList.toggle("intro", intro);
     main.classList.toggle("in-store", !!menu?.store);
-    mainView.classList.toggle("looking", !!isLooking());
     mainView.classList.toggle("shop-view", !!menu?.store && !menu.store.home && !menu.store.inspectOnly);
     const visual = menu?.card?.visual ?? context.detail?.visual;
     renderHeading(viewTitle, getViewTitle({ character, outcome }), openPanel ? undefined : visual);

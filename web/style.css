@@ -820,9 +820,8 @@ dt { color: var(--muted); }
 main:is(.choosing, .inspecting-map, .swipe-message-pause, :has(#terminal-screen:not([hidden]))) > .view > #target-info {
     display: none;
 }
-:is(main.choosing .view, .view.looking):not(:has(> :is(#message-row, #message-pause, #save-status):not([hidden]))) {
+main.choosing .view:not(:has(> :is(#message-row, #message-pause, #save-status):not([hidden]))) {
     --journal-track: 0px;
-    &.looking { --journal-gap: 0px; }
 }
 :is(.in-world, .inspecting-map) #monster-health {
     position: absolute;
@@ -1995,6 +1994,10 @@ main:not(.in-world) #target-pad:has(#direction-pad:not([hidden])) { padding-bloc
 main.in-world.targeting-controls > .view {
     --map-min-height: 3rem;
     min-height: calc(var(--journal-height) + 2 * var(--map-button-size) + var(--map-min-height) + 0.5rem);
+    &:not(:has(> :is(#message-row, #message-pause, #save-status):not([hidden]))) {
+        --journal-height: 0px;
+        --journal-gap: 0px;
+    }
 }
 .in-world:not(.compact-aim) #target-info { display: contents; }
 .in-world:not(.compact-aim) #target-caption, .compact-aim #target-info {
@@ -2022,7 +2025,7 @@ main.targeting-controls .game-controls-row { display: none; }
 @media (max-height: 680px) {
     .in-world.targeting-controls:has(#direction-pad:not([hidden])) {
         --swipe-action-height: 44px;
-        .view:has(#message-row[hidden], #journal:not([hidden]) #latest-message:empty) {
+        .view:has(#journal:not([hidden]) #latest-message:empty):not(:has(#message-pause:not([hidden]))) {
             --journal-track: 0px;
             #message-row { display: none; }
         }
