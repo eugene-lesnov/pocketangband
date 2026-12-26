@@ -2281,11 +2281,13 @@ diff --git a/src/ui-store.c b/src/ui-store.c
  /*
   * Sell an object, or drop if it we're in the home.
   */
-@@ -492,7 +502,9 @@ static bool store_sell(struct store_context *ctx)
+@@ -492,7 +502,11 @@ static bool store_sell(struct store_context *ctx)
  	struct object object_type_body = OBJECT_NULL;
  	struct object *temp_obj = &object_type_body;
  
-+#ifndef __EMSCRIPTEN__
++#ifdef __EMSCRIPTEN__
++	get_mode |= WEB_STORE_TRADE;
++#else
  	char o_name[120];
 +#endif
  
@@ -2315,7 +2317,7 @@ diff --git a/src/ui-store.c b/src/ui-store.c
  
  	/* Allow user abort */
  	if (amt <= 0) return false;
-@@ -546,12 +566,12 @@ static bool store_sell(struct store_context *ctx)
+@@ -546,12 +568,21 @@ static bool store_sell(struct store_context *ctx)
  		return false;
  	}
  
@@ -2323,6 +2325,15 @@ diff --git a/src/ui-store.c b/src/ui-store.c
 -	object_desc(o_name, sizeof(o_name), temp_obj,
 -		ODESC_PREFIX | ODESC_FULL, player);
 -
++#ifdef __EMSCRIPTEN__
++	int keymap = OPT(player, rogue_like_commands) ? KEYMAP_MODE_ROGUE : KEYMAP_MODE_ORIG;
++	cmd_code action = store->feat == FEAT_HOME ? CMD_STASH : CMD_SELL;
++	if (!get_item_allow(temp_obj, cmd_lookup_key(CMD_DROP, keymap), action, false)) {
++		object_wipe(temp_obj);
++		return false;
++	}
++#endif
++
  	/* Real store */
  	if (store->feat != FEAT_HOME) {
 +#ifndef __EMSCRIPTEN__
@@ -4519,12 +4530,13 @@ diff --git a/src/ui-menu.h b/src/ui-menu.h
 diff --git a/src/game-input.h b/src/game-input.h
 --- a/src/game-input.h
 +++ b/src/game-input.h
-@@ -37,6 +37,9 @@
+@@ -37,6 +37,10 @@
  #define QUIVER_TAGS   0x0200	/* 0-9 are quiver slots when selecting */
  #define SHOW_RECHARGE 0x0400	/* Show item recharge failure in item lists */
  #define SHOW_THROWING 0x0800	/* Show inventory/quiver/floor throwables*/
 +#ifdef __EMSCRIPTEN__
 +#define WEB_EXAMINE   0x1000
++#define WEB_STORE_TRADE 0x2000
 +#endif
  
  
@@ -4606,7 +4618,21 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  
  		items[num_obj].object = NULL;
  		num_obj++;
-@@ -958,6 +961,15 @@ static bool get_item_action(struct menu *menu, const ui_event *event, int oid)
+@@ -663,3 +666,6 @@ bool get_item_allow(const struct object *obj, unsigned char ch, cmd_code cmd,
+ 		const char *verb = cmd_verb(cmd);
++#ifdef __EMSCRIPTEN__
++		if (cmd == CMD_SELL && OPT(player, birth_no_selling)) verb = "give";
++#endif
+ 		if (!verb)
+ 			verb = "do that with";
+@@ -957,7 +963,22 @@ static bool get_item_action(struct menu *menu, const ui_event *event, int oid)
+ 	if (event->type == EVT_SELECT) {
++#ifdef __EMSCRIPTEN__
++		if (item_mode & WEB_STORE_TRADE) {
++			selection = choice[oid].object;
++			return false;
++		}
++#endif
  		if (choice[oid].object && get_item_allow(choice[oid].object, cmd_lookup_key(item_cmd, mode),
  						   item_cmd, is_harmless))
  			selection = choice[oid].object;
