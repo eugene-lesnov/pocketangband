@@ -1901,7 +1901,7 @@ index 956ef26..e7e9d6c 100644
 +void web_show_object_details(struct loc grid, struct object *obj);
 +void web_show_monster_details(const struct monster *mon, const struct monster_lore *lore);
 +enum { WEB_MAP_TERM = 6 };
-+enum web_map_gesture { WEB_MAP_HOLD = 1, WEB_MAP_WALK_TO, WEB_MAP_TAP,
++enum web_map_gesture { WEB_MAP_MENU = 1, WEB_MAP_WALK_TO,
 +	WEB_MAP_MOUSE_TAP, WEB_MAP_MOUSE_REPEAT };
 +bool web_map_cell(int x, int y, int gesture);
 +bool web_act_on_map_cell(int x, int y, int action);
@@ -2898,22 +2898,16 @@ index 4aa25c8..6c13c78 100644
  
  				/*
  				 * Now that the user's done with the display
-@@ -1269,7 +1316,14 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1268,3 +1315,8 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+
  	int wid, hgt, help_prompt_loc;
- 
- 	bool done = false;
 +#ifdef __EMSCRIPTEN__
 +	bool selected = false;
 +	struct monster *tracked = player->upkeep->health_who;
 +	struct monster_race *race = player->upkeep->monster_race;
-+	bool show_interesting = !(mode & TARGET_LOOK);
-+#else
- 	bool show_interesting = true;
 +#endif
- 	bool help = false;
- 	keycode_t ignore_key = cmd_lookup_key(CMD_IGNORE,
- 		(OPT(player, rogue_like_commands)) ?
-@@ -1304,6 +1358,12 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+
+@@ -1304,6 +1356,12 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  	/* Prepare the target set */
  	struct point_set *targets = target_get_monsters(mode, NULL, true);
  	int target_index = 0;
@@ -2926,7 +2920,7 @@ index 4aa25c8..6c13c78 100644
  
  	/* Interact */
  	while (!done) {
-@@ -1341,8 +1401,25 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1341,8 +1399,25 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  					player->grid.y, player->grid.x);
  
  		/* Describe and Prompt */
@@ -2952,7 +2946,7 @@ index 4aa25c8..6c13c78 100644
  
  		/* Remove the path */
  		if (path_drawn) load_path(path_n, path_g, path_char, path_attr);
-@@ -1373,5 +1450,8 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1373,5 +1448,8 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  				}
  			}
 +#ifdef __EMSCRIPTEN__
@@ -2961,7 +2955,7 @@ index 4aa25c8..6c13c78 100644
 
  		} else if (allow_pathfinding
  				&& event_is_mouse_m(press, 2, KC_MOD_ALT)) {
-@@ -1389,13 +1469,28 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1389,13 +1467,28 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  				/* Free/kill mode: Clicked current location, set target */
  				target_set_location(y, x);
 +#ifdef __EMSCRIPTEN__
@@ -2991,7 +2985,7 @@ index 4aa25c8..6c13c78 100644
  			/* If they clicked on an edge of the map, drag the cursor further
  			   to trigger a panel scroll */
  			if (press.mouse.y <= 1) {
-@@ -1407,6 +1502,7 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1407,6 +1500,7 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  			} else if (press.mouse.x >= Term->wid - 2) {
  				x++;
  			}
@@ -2999,17 +2993,17 @@ index 4aa25c8..6c13c78 100644
  
  			/* Restrict cursor to inbounds */
  			x = MAX(0, MIN(x, cave->width - 1));
-@@ -1418,6 +1514,9 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1418,6 +1512,9 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  			 */
  			adjust_panel_help(y, x, help, player, mode, &targets,
  				&show_interesting, &target_index);
 +#ifdef __EMSCRIPTEN__
-+			if (use_free_mode || (mode & TARGET_LOOK)) show_interesting = false;
++			if (use_free_mode && !(mode & TARGET_LOOK)) show_interesting = false;
 +#endif
  
  		} else if (event_is_key(press, ESCAPE) || event_is_key(press, 'q')) {
  			/* Cancel */
-@@ -1425,12 +1524,26 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1425,12 +1522,26 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  
  		} else if (event_is_key(press, ' ') || event_is_key(press, '*')
  				|| event_is_key(press, '+')) {
@@ -3036,7 +3030,7 @@ index 4aa25c8..6c13c78 100644
  			/* Cycle interesting target backwards */
  			if (use_interesting_mode && target_index-- == 0) {
  				target_index = point_set_size(targets) - 1;
-@@ -1471,5 +1584,10 @@
+@@ -1471,5 +1582,10 @@
  				|| event_is_key(press, '0') || event_is_key(press, '.')) {
  			/* Set a target and done */
 +#ifdef __EMSCRIPTEN__
@@ -3047,7 +3041,7 @@ index 4aa25c8..6c13c78 100644
 +#endif
  				struct monster *m_local = square_monster(cave, loc(x, y));
  
-@@ -1484,5 +1602,8 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1484,5 +1600,8 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  				target_set_location(y, x);
  				done = true;
  			}
@@ -3056,7 +3050,7 @@ index 4aa25c8..6c13c78 100644
 +#endif
 
  		} else if (allow_pathfinding && event_is_key(press, 'g')) {
-@@ -1658,4 +1779,11 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1658,4 +1777,11 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  	allow_animations();
 
 +#ifdef __EMSCRIPTEN__
@@ -9958,8 +9952,8 @@ diff --git a/lib/help/symbols.txt b/lib/help/symbols.txt
 -
 -
 +@ represents your character. A symbol can have several meanings.
-+Tap a grid to inspect it, or use Identify symbol ('/') to look up
-+a symbol in ASCII mode.
++Use Look to inspect a grid, or use Identify symbol ('/') to look
++up a symbol in ASCII mode.
 
  Features that do not block line of sight
  ----------------------------------------

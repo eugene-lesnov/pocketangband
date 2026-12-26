@@ -118,6 +118,8 @@ self.addEventListener("message", ({ data }) => {
         if (waiting.mode === "details") {
             const row = waiting.context.list?.[data.code];
             if (row?.object) cell = row.cell;
+        } else if (waiting.mode === "target" && waiting.context.looking) {
+            cell = waiting.context.target;
         } else if (waiting.mode === "command" && waiting.context.worldView) {
             cell = waiting.context.mapCell;
         }
@@ -141,12 +143,12 @@ self.addEventListener("message", ({ data }) => {
                     data.x = selected.x;
                     data.y = selected.y;
                 }
-            } else {
+            } else if (data.openMenu === true) {
+                data.code = 1;
+            } else if (data.mouse === true) {
                 const repeat = selected?.canRoute && data.x === selected.x && data.y === selected.y;
-                if (data.openMenu === true) data.code = 1;
-                else if (data.mouse === true) data.code = repeat ? 5 : 4;
-                else data.code = 3;
-            }
+                data.code = repeat ? 4 : 3;
+            } else return;
         }
         const { region } = waiting;
         if (!region || !Number.isInteger(data.x) || !Number.isInteger(data.y) ||

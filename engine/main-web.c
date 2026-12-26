@@ -77,6 +77,8 @@ static int aim_beam_length;
 static bool aim_strike;
 static struct command *effect_spell;
 static bool web_has_overhead_map(void);
+static bool walk_destination(struct loc grid);
+static struct monster *obvious_map_monster(struct loc grid);
 static bool background_save;
 static bool store_changed;
 static bool checkpoint_dirty;
@@ -619,16 +621,19 @@ void web_set_direction_center(bool available)
 }
 
 EM_JS(void, publish_target_options, (bool free_aim, bool can_select,
-        bool can_inspect, bool attack, bool looking), {
+        bool can_inspect, bool attack, bool looking, bool walk_to), {
     Module['targetOptions'] = { ...Module['inputContext'], freeAim: !!free_aim,
         canSelect: !!can_select, canInspect: !!can_inspect, attack: !!attack, looking: !!looking };
+    if (walk_to) Module['targetOptions'].target.walkTo = true;
 });
 
 void web_set_target_options(bool free_aim, int count, bool can_select,
         bool can_inspect, bool attack, bool looking, int x, int y)
 {
-    web_set_aim_options(loc(x, y), count, free_aim);
-    publish_target_options(free_aim, can_select, can_inspect, attack, looking);
+    struct loc grid = loc(x, y);
+    web_set_aim_options(grid, count, free_aim);
+    publish_target_options(free_aim, can_select, can_inspect, attack, looking,
+        looking && walk_destination(grid) && !obvious_map_monster(grid));
 }
 
 EM_JS(void, web_set_monster_sort, (bool by_exp), {
@@ -2785,11 +2790,10 @@ bool web_map_cell(int x, int y, int gesture)
     struct map_action_cell nearby[DIR_NE + 1] = { 0 };
     unsigned actions = map_actions(grid, mon, objects, count, mouse, nearby);
     bool walk_to = !mouse && !adjacent && !mon && walk_destination(grid);
-    bool menu = gesture == WEB_MAP_HOLD || here || walk_to || (actions && (!mouse || adjacent || mon));
-    bool can_move = direct_move && !menu && square_in_bounds_fully(cave, grid);
+    bool can_move = direct_move && !here && !(actions && (adjacent || mon)) && square_in_bounds_fully(cave, grid);
     if (can_move && gesture == WEB_MAP_MOUSE_REPEAT)
         return queue_map_command(adjacent ? CMD_WALK : CMD_PATHFIND, grid);
-    describe_map_cell(x, y, grid, menu, actions, mon, objects, count, nearby);
+    describe_map_cell(x, y, grid, gesture == WEB_MAP_MENU, actions, mon, objects, count, nearby);
     if (walk_to) enable_walk_to();
     if (can_move) enable_map_route();
     return false;
@@ -2837,7 +2841,7 @@ bool web_act_on_map_cell(int x, int y, int action)
     if (!(actions & (1U << action))) return false;
     if (action == MAP_RETURN_TO_NORMAL) {
         player_resume_normal_shape(player);
-        web_map_cell(x, y, WEB_MAP_HOLD);
+        web_map_cell(x, y, WEB_MAP_MENU);
         return false;
     }
     if (action == MAP_REST) {
@@ -2849,7 +2853,7 @@ bool web_act_on_map_cell(int x, int y, int action)
         if (action == MAP_DETAILS) web_show_monster_details(mon, get_lore(mon->race));
         else if (action == MAP_FLOOR) web_inspect_floor(player, grid, objects, count);
         else web_show_object_details(grid, objects[0]);
-        web_map_cell(x, y, WEB_MAP_HOLD);
+        web_map_cell(x, y, WEB_MAP_MENU);
         return false;
     }
     cmd_code command = map_action_commands[action];
@@ -3235,7 +3239,7 @@ static errr queue_input(void)
 
     if (type == EVT_NONE) return 1;
     bool opening_player_actions = type == EVT_WEB_MAP_CELL && player &&
-        code == WEB_MAP_HOLD && loc_eq(web_map_grid(x, y), player->grid);
+        code == WEB_MAP_MENU && loc_eq(web_map_grid(x, y), player->grid);
     if (type != EVT_WEB_TILES && !opening_player_actions) {
         if (input_mode == WEB_INPUT_MORE) web_mark_messages_displayed();
         web_clear_displayed_messages();
@@ -3248,8 +3252,9 @@ static errr queue_input(void)
         case EVT_WEB_MAP_CELL:
         case EVT_WEB_MAP_ACTION:
         case EVT_WEB_TARGET_CELL: {
-            if (type == EVT_WEB_MAP_CELL && input_mode == WEB_INPUT_DETAILS && code == WEB_MAP_WALK_TO) {
-                queue_walk_to(web_map_grid(x, y));
+            if (type == EVT_WEB_MAP_CELL && code == WEB_MAP_WALK_TO &&
+                    (input_mode == WEB_INPUT_DETAILS || input_mode == WEB_INPUT_TARGET)) {
+                queue_walk_to(input_mode == WEB_INPUT_TARGET ? web_target_grid(x, y) : web_map_grid(x, y));
                 return Term_keypress(ESCAPE, 0);
             }
             const ui_event action = { .mouse = { .type = type, .x = x, .y = y,

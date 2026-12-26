@@ -181,6 +181,7 @@ const nextTarget = document.querySelector("#next-target");
 const confirmTarget = document.querySelector("#confirm-target");
 const targetInspect = document.querySelector("#target-inspect");
 const lookCenter = document.querySelector("#look-center");
+const lookWalkTo = document.querySelector("#look-walk-to");
 const inputPrompt = document.querySelector("#input-prompt");
 const commandPrompt = document.querySelector("#command-prompt");
 const pickerPrompt = document.querySelector("#picker-prompt");
@@ -1871,11 +1872,12 @@ function updateMenuControls(disabled, choosing, showKeyboard) {
 }
 
 function updateDirectionPad(disabled, confirmLabel) {
-    const showPad = !!confirmLabel || mode === "locate" || (isGridDirection() && !context.worldView);
+    const showPad = !!confirmLabel || (isLooking() && !keyboardOpen) || mode === "locate" ||
+        (isGridDirection() && !context.worldView);
     views.target.viewport.classList.toggle("selectable", showPad && mode !== "locate");
     setActions(directionPad, showPad, disabled);
     directionPad.classList.toggle("run-direction", mode === "run-direction");
-    directionPad.setAttribute("aria-label", isTargeting() ? "Adjust target selection" :
+    directionPad.setAttribute("aria-label", isLooking() ? "Move the cursor" : isTargeting() ? "Adjust target selection" :
         isGridDirection() ? "Choose a direction" : "Direction pad");
     const hereLabel = mode === "direction" ? context.centerLabel : mapDirectionAction?.centerLabel;
     targetHere.hidden = showPad || !hereLabel;
@@ -1974,8 +1976,8 @@ function getConfirmAction(closesScreen) {
 }
 
 function getCancelLabel() {
-    if (openPanel === "menu" || openPanel === "shortcuts") return "Close";
-    if (mode === "locate" || isLooking()) return "Back";
+    if (openPanel === "menu" || openPanel === "shortcuts" || isLooking()) return "Close";
+    if (mode === "locate") return "Back";
     if (isFailedSaveQuit()) return "Try again";
     if (mode === "confirm") return isActionConfirmation() ? "Cancel" : "No";
     if (openPanel || menu?.useItems !== undefined) return "Back";
@@ -2091,19 +2093,31 @@ function updateTargetControls(disabled, active) {
     const looking = isLooking();
     const locating = mode === "locate";
     const selecting = isTargeting() && !looking;
-    targetNavigation.hidden = !selecting;
-    const inspectParent = selecting ? targetNavigation : targetFooter;
+    const lookPad = looking && !keyboardOpen;
+    targetNavigation.hidden = !selecting && !lookPad;
+    directionCenter.hidden = lookPad;
+    if (lookPad && lookCenter.parentElement !== directionPad) directionCenter.before(lookCenter);
+    if (!lookPad && lookCenter.parentElement !== targetFooter) lookWalkTo.before(lookCenter);
+    const inspectParent = targetNavigation.hidden ? targetFooter : targetNavigation;
     if (targetInspect.parentElement !== inspectParent) {
-        if (selecting) nextTarget.after(targetInspect);
-        else confirmTarget.before(targetInspect);
+        if (targetNavigation.hidden) confirmTarget.before(targetInspect);
+        else nextTarget.after(targetInspect);
     }
-    setActions(targetInspect, selecting || (looking && context.canInspect), disabled || !context.canInspect);
-    lookCenter.disabled = disabled;
-    lookCenter.hidden = !looking;
-    previousTarget.disabled = nextTarget.disabled = disabled || !context.targetCount;
+    setActions(targetInspect, !targetNavigation.hidden || (looking && context.canInspect), disabled || !context.canInspect);
+    setActions(lookCenter, looking, disabled);
+    setActions(lookWalkTo, looking, disabled || !context.target?.walkTo);
+    const canCycle = looking ? !context.freeAim && context.targetCount > 1 : context.targetCount > 0;
+    previousTarget.disabled = nextTarget.disabled = disabled || !canCycle;
+    previousTarget.setAttribute("aria-label", looking ? "Previous interesting location" : "Previous target");
+    nextTarget.setAttribute("aria-label", looking ? "Next interesting location" : "Next target");
     setActions(nearest, aiming && !context.locationOnly, disabled || !context.targetCount);
-    setActions(targetMode, selecting && !aiming && !context.monsterOnly, disabled || (context.freeAim && !context.targetCount));
-    if (aiming) {
+    setActions(targetMode, lookPad || (selecting && !aiming && !context.monsterOnly),
+        disabled || (context.freeAim && !context.targetCount));
+    if (lookPad) {
+        updateKeyButton(targetMode, context.freeAim ? "Interesting" : "Free", context.freeAim ? "m" : "o");
+        targetMode.setAttribute("aria-label", context.freeAim ?
+            "Interesting, move between interesting locations" : "Free, move one grid at a time");
+    } else if (aiming) {
         updateKeyButton(nearest, `${context.verb} nearest`);
         nearest.setAttribute("aria-label", `${context.verb} ${context.verb === "Use" ? "on" : "at"} nearest target`);
     } else if (selecting) {
@@ -2133,7 +2147,8 @@ function updateTargetControls(disabled, active) {
         targetInfo.scrollTop = 0;
     }
     targetDescription.hidden = !description;
-    cancelTarget.firstChild.textContent = looking || locating ? "Back" : "Cancel";
+    cancelTarget.disabled = disabled;
+    cancelTarget.firstChild.textContent = mapDirectionAction ? "Cancel" : getCancelLabel();
     const confirmLabel = selecting ? targetActionLabel() : "";
     setActions(confirmTarget, selecting, disabled || !context.canSelect);
     if (selecting) updateKeyButton(confirmTarget, confirmLabel, aiming ? "5" : "t");
@@ -2764,8 +2779,7 @@ function controlsHelp() {
             "Tap Explore to start exploring. Tap Actions to walk to the nearest known staircase in either direction. On a staircase, use Actions to go up or down.",
             "To stop running or exploring, tap Stop, touch anywhere on the screen, or press Esc or a direction key. A swipe or direction key stops you without taking a step."],
         ["Map & zoom",
-            "Drag with two fingers to move the map. Pinch to zoom.",
-            "Tap or hold a map cell to inspect it and see available actions. Choose “Walk to” to follow a known route to that cell."],
+            "Drag with two fingers to move the map. Pinch to zoom."],
         ["Actions & commands",
             "Tap Actions for available commands. Open Menu → Commands for the full list or Menu → Keyboard to enter keys on screen.",
             "When asked for a direction, swipe on the map. To act on your own grid, tap Here when available. For a chest there, look for Open here or Disarm here.",
@@ -2779,7 +2793,10 @@ function controlsHelp() {
             "Tap a monster or use ‹ and › to target it. Use Details to inspect it.",
             "Tap an empty grid to target it. Swipe or tap an arrow to move one grid at a time and target that location, even under a monster. If the action requires a monster, the cursor must be on one.",
             "Confirm to act or tap Cancel to stop aiming. Choosing the nearest target action acts immediately.",
-            "In Look, drag to move the map, tap a grid to examine it and use Center to return to your character."],
+            "In Look, use ‹ and › to cycle through interesting locations or tap an arrow to find one in that direction.",
+            "Choose Free to move one grid at a time. Choose Interesting to return to the nearest interesting location. Center returns to your character in free mode.",
+            "Drag to move the map. Tap a grid to examine it. Tapping an interesting location switches to interesting mode. Other grids switch to free mode.",
+            "Choose “Walk to” to follow a known route to the selected grid."],
         ["Character & effects",
             "Open Menu → Character to review your character, change your name or save a character dump.",
             "Choose the Effects tab to review your active effects."],
@@ -3832,7 +3849,8 @@ function sendInput(input) {
     if (explore || route) beginTravel(explore);
     playerActionsTrigger = undefined;
     discoveryArrow.hidden = true;
-    if (input.type === "walk-to" && context.list) {
+    if (input.type === "walk-to" && (context.list || isLooking())) {
+        keyboardOpen = false;
         mode = "command";
         context = { worldView: true };
         centerPending = true;
@@ -6547,10 +6565,8 @@ document.addEventListener("pointerdown", (event) => {
 
 for (const view of [views.map, views.target]) {
     let tap;
-    let holdTimer;
 
     function cancelTap() {
-        clearTimeout(holdTimer);
         tap = undefined;
     }
 
@@ -6561,7 +6577,8 @@ for (const view of [views.map, views.target]) {
 
     function selectCell({ x, y, request: pressedRequest, pointerType }, openMenu = false) {
         const type = mode === "target" ? "target-cell" : mode === "aim" ? "aim-cell" :
-            view === views.map && mode === "command" && !mapDirectionAction ? "map-cell" : undefined;
+            view === views.map && mode === "command" && !mapDirectionAction &&
+                (openMenu || pointerType === "mouse") ? "map-cell" : undefined;
         const source = view === views.map ? view.frame : views.terminal.frame;
         if (request === undefined || pressedRequest !== request || activeView !== view ||
             !type || !view.grid || !view.gridElement.contains(document.elementFromPoint(x, y)) ||
@@ -6591,15 +6608,6 @@ for (const view of [views.map, views.target]) {
             mapSwipe = { ...tap, aim: isTargeting(), directional, commanding, canRun, activated: false };
             view.viewport.setPointerCapture(event.pointerId);
         }
-        if (view === views.map && mode === "command" && !mapDirectionAction && event.pointerType === "touch" &&
-            view.gridElement?.contains(event.target)) {
-            holdTimer = setTimeout(() => {
-                const held = tap;
-                cancelTap();
-                cancelMapSwipe();
-                if (held) selectCell(held, true);
-            }, 425);
-        }
     });
     view.viewport.addEventListener("pointermove", (event) => {
         if (tap?.pointer === event.pointerId &&
@@ -6607,7 +6615,6 @@ for (const view of [views.map, views.target]) {
         if (view === views.map) moveMapSwipe(event);
     });
     view.viewport.addEventListener("pointerup", (event) => {
-        clearTimeout(holdTimer);
         if (view !== views.map || mapSwipe?.pointer !== event.pointerId) return;
         moveMapSwipe(event);
         const swipe = mapSwipe;
@@ -6643,7 +6650,8 @@ for (const view of [views.map, views.target]) {
             if (!view.gridElement?.contains(event.target)) return;
             event.preventDefault();
             cancelTap();
-            if (mode === "command" && event.button === 2 && event.pointerType !== "touch")
+            if (mode === "command" && event.button === 2 &&
+                (event.pointerType === "mouse" || (!event.pointerType && finePointer.matches)))
                 selectCell({ x: event.clientX, y: event.clientY, request }, true);
         });
         view.viewport.addEventListener("scroll", cancelTap);
