@@ -1811,16 +1811,21 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     box-shadow: var(--button-edge);
     font-size: clamp(0.75rem, 3.5vw, 0.875rem);
 }
-.compact-controls #pad-actions #hero-actions, .compact-controls #play-keys #open-shortcuts { background: var(--button); }
+.compact-controls :is(#quick-actions, #pad-actions, #play-keys) button:enabled:active {
+    background: var(--pressed);
+}
 .compact-controls :is(#open-shortcuts, #hero-actions)[aria-expanded="true"] {
+    background: var(--pressed);
     box-shadow: inset 0 -2px var(--accent);
 }
 .compact-controls :is(#open-shortcuts, #pad-actions > #hero-actions) {
+    color: inherit;
     grid-template-rows: 1fr 1rem;
     gap: 0;
     padding-block-end: 0.25rem;
     line-height: 1.05;
 }
+.compact-controls :is(#open-shortcuts, #hero-actions)::after { color: var(--accent); }
 .compact-controls .key-hint {
     justify-self: center;
     line-height: 1rem;
