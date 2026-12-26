@@ -423,7 +423,7 @@ async function play(afterRun) {
                 return 0;
             }
         },
-        async persistProfile(saved, outcome, automatic, loreSaved) {
+        async persistProfile(saved, outcome, automatic, loreSaved, quitting) {
             let ok = false;
             if (saved) {
                 if (!retryingCheckpoint) self.postMessage({ type: "saving", outcome, automatic });
@@ -442,13 +442,13 @@ async function play(afterRun) {
                         console.error(error);
                     }
                 }
-                ok = (await game.syncProfile()) && loreSaved;
+                ok = await game.syncProfile();
                 if (ok) {
                     backgroundSavePending = false;
                     if (!outcome) preferredSaveSlot = game.saveSlot;
                 }
             }
-            self.postMessage({ type: "saved", ok, outcome, automatic, slot: game.saveSlot,
+            self.postMessage({ type: "saved", ok, outcome, automatic, quitting, loreSaved: ok && loreSaved, slot: game.saveSlot,
                 characterId: ok ? characterId : undefined });
             return ok;
         },

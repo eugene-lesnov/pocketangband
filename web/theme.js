@@ -23,9 +23,15 @@ const atlasTheme = (() => {
     apply();
 
     return {
-        toggle() {
-            choice = document.documentElement.dataset.theme === "light" ? "dark" : "light";
-            try { localStorage.setItem(key, choice); } catch {}
+        get choice() {
+            return choice === "light" || choice === "dark" ? choice : "system";
+        },
+        set(value) {
+            choice = value === "system" ? null : value;
+            try {
+                if (choice === null) localStorage.removeItem(key);
+                else localStorage.setItem(key, choice);
+            } catch {}
             apply();
         },
     };
