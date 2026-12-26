@@ -150,8 +150,20 @@
                 </div>
             </div>
             <div id="map-swipe" role="status" aria-live="polite" hidden>
-                <div id="map-swipe-origin" aria-hidden="true"></div>
-                <div id="map-swipe-ray" aria-hidden="true" hidden></div>
+                <div id="map-swipe-origin" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 10h14m-5-5 5 5-5 5"/>
+                        <path class="run-chevron" d="m6 5 5 5-5 5"/>
+                    </svg>
+                </div>
+                <div id="map-swipe-ray" aria-hidden="true" hidden>
+                    <svg width="100%" height="16" fill="none" stroke="currentColor"
+                         stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                        <line x2="100%" y1="8" y2="8" transform="translate(-2 0)"/>
+                        <path d="M-17 2l6 6-6 6M-8 2l6 6-6 6"/>
+                    </svg>
+                </div>
                 <span id="map-swipe-label"></span>
             </div>
             <button id="discovery-arrow" type="button" aria-label="Show Explore discovery" aria-controls="map-screen" hidden>

@@ -537,6 +537,8 @@ let running = false;
 let mapSwipe;
 const mapSwipeDistance = 24;
 const mapSwipeCancelDistance = 16;
+const mapSwipeRunDistance = 100;
+const mapSwipeWalkDistance = 80;
 let exploring = false;
 let walkingRoute = false;
 let playerActionsTrigger;
@@ -2369,8 +2371,11 @@ function updatePrompt() {
         text || "" : "";
     mapActionDescription.hidden = !actionText;
     setPromptText(mapActionDescription, actionText);
-    const commandText = !actionText && !openPanel && !isChoosing() ? shortcutNotice || commandState || text || "" : "";
+    const commandText = !actionText && !openPanel && !isChoosing() ?
+        mapSwipe?.prompt || shortcutNotice || commandState || text || "" : "";
     commandPrompt.hidden = hud.hidden || !commandText;
+    if (commandText && mapSwipe?.promptIcon) commandPrompt.dataset.swipeIcon = mapSwipe.promptIcon;
+    else delete commandPrompt.dataset.swipeIcon;
     setPromptText(commandPrompt, commandText);
     const saveNotice = !saveStatus.hidden && !saveStatus.classList.contains("error");
     const showResult = context.actionMessages?.length && !openPanel &&
@@ -2671,8 +2676,8 @@ function controlsHelp() {
     content.append(heading);
     const sections = [
         ["Movement & exploration",
-            "Drag on the map to preview one of eight directions. Change direction while holding, then lift to step. Return to the circle and lift to cancel without taking a turn.",
-            "Tap Actions → Run, then swipe in a direction or tap Cancel. Tap Stop to end the run. Your next swipe takes one step.",
+            "Drag on the map to preview one of eight directions. Lift to walk or drag beyond the outer ring and lift to run. Pull back inside the ring to walk again. Change direction while holding. Return to the center circle and lift to cancel without taking a turn.",
+            "You can also choose Menu → Commands → Start running, then swipe in a direction or tap Cancel. Tap Stop to end the run.",
             "Tap Explore to start exploring. Tap Actions to walk to the nearest known staircase in either direction. On a staircase, use Actions to go up or down.",
             "To stop exploring, tap Stop, touch anywhere on the screen, or press Esc or a direction key. A swipe or direction key stops you without taking a step."],
         ["Map & zoom",
@@ -3735,7 +3740,8 @@ function sendInput(input) {
     const explore = mode === "command" && input.type === "key" && input.code === keyCode("p");
     const route = input.type === "walk-to" || (input.type === "map-action" &&
         !!context.mapCell?.actions?.some(action => action.code === input.code && action.stairRoute));
-    running = (mode === "run-direction" && input.type === "key" && input.code !== keyCode("Escape")) ||
+    running = (input.type === "quick-action" && input.run) ||
+        (mode === "run-direction" && input.type === "key" && input.code !== keyCode("Escape")) ||
         (movingToCell && world && Math.max(Math.abs(input.x - world.x), Math.abs(input.y - world.y)) > 1);
     if (explore || route) beginTravel(explore);
     playerActionsTrigger = undefined;
@@ -4327,7 +4333,6 @@ function renderMapActions(state) {
             buttons.push(makeActionCommand(fireCommand, state.roguelike));
             buttons.push(makeActionCommand(fireNearestCommand, state.roguelike));
         }
-        footer.unshift(makeActionCommand(runCommand, state.roguelike));
     }
     mapCellActions.setAttribute("aria-label", here ? "Actions" : "Cell actions");
     mapActionButtons.replaceChildren(...buttons);
@@ -6349,6 +6354,7 @@ function cancelMapSwipe() {
     mapSwipeIndicator.hidden = true;
     mapSwipeCell.hidden = true;
     if (!swipe) return;
+    if (swipe.prompt) updatePrompt();
     if (views.map.viewport.hasPointerCapture(swipe.pointer))
         views.map.viewport.releasePointerCapture(swipe.pointer);
 }
@@ -6380,6 +6386,10 @@ function moveMapSwipe(event) {
     else if (distance >= mapSwipeDistance) swipe.direction = mapDirection(dx, dy, swipe.direction);
     if (!swipe.activated && !swipe.direction) return;
     swipe.activated = true;
+    if (swipe.canRun) {
+        swipe.run = swipe.run ? distance >= mapSwipeWalkDistance :
+            distance >= mapSwipeRunDistance && event.type !== "pointerup";
+    }
     renderMapSwipe();
 }
 
@@ -6389,10 +6399,20 @@ function renderMapSwipe() {
     const view = views.map;
     const direction = !mapDirectionAction || mapDirectionAction.targets.some(cell => cell.direction === swipe.direction) ?
         mapDirections[swipe.direction] : undefined;
-    const action = swipe.aim ? "Aim" : swipe.directional ? targetActionLabel() : "Walk";
+    const action = swipe.aim ? "Aim" : swipe.directional ? targetActionLabel() : swipe.run ? "Run" : "Walk";
     const label = direction ? `${action} ${direction.name}` : "Cancel";
     if (mapSwipeLabel.textContent !== label) mapSwipeLabel.textContent = label;
-    mapSwipeIndicator.classList.toggle("run-direction", mode === "run-direction");
+    if (swipe.canRun) {
+        const prompt = direction ? action : "Cancel";
+        const icon = direction?.arrow ?? "×";
+        if (swipe.prompt !== prompt || swipe.promptIcon !== icon) {
+            swipe.prompt = prompt;
+            swipe.promptIcon = icon;
+            updatePrompt();
+        }
+    }
+    mapSwipeIndicator.classList.toggle("walk-run", swipe.canRun && !!direction);
+    mapSwipeIndicator.classList.toggle("run-direction", mode === "run-direction" || !!swipe.run);
     mapSwipeIndicator.classList.toggle("cancelled", !direction);
     const bounds = view.viewport.getBoundingClientRect();
     mapSwipeIndicator.style.left = `${bounds.left}px`;
@@ -6409,6 +6429,10 @@ function renderMapSwipe() {
     const dy = swipe.clientY - swipe.y;
     const distance = Math.hypot(dx, dy);
     const angle = Math.atan2(dy, dx);
+    if (swipe.canRun && direction) {
+        mapSwipeOrigin.style.setProperty("--direction-angle", `${sectorDirections.indexOf(swipe.direction) * 45}deg`);
+        mapSwipeOrigin.style.setProperty("--ring-size", `${2 * (swipe.run ? mapSwipeWalkDistance : mapSwipeRunDistance)}px`);
+    }
     const start = mapSwipeCancelDistance + 2;
     mapSwipeRay.hidden = distance <= start;
     if (!mapSwipeRay.hidden) {
@@ -6487,7 +6511,8 @@ for (const view of [views.map, views.target]) {
         if (view === views.map && (directional || event.pointerType === "touch") && !multiTouch &&
             request !== undefined && !running && mapSwipeEnabled()) {
             const commanding = mode === "command" && !!world?.quickActions?.commanding;
-            mapSwipe = { ...tap, aim: isTargeting(), directional, commanding, activated: false };
+            const canRun = mode === "command" && !directional && !commanding;
+            mapSwipe = { ...tap, aim: isTargeting(), directional, commanding, canRun, activated: false };
             view.viewport.setPointerCapture(event.pointerId);
         }
         if (view === views.map && mode === "command" && !mapDirectionAction && event.pointerType === "touch" &&
@@ -6519,7 +6544,7 @@ for (const view of [views.map, views.target]) {
             return;
         }
         sendInput(swipe.directional || swipe.aim ? { type: "key", code: keyCode(String(swipe.direction)) } :
-            { type: "quick-action", code: keyCode(String(swipe.direction)) });
+            { type: "quick-action", code: keyCode(String(swipe.direction)), run: swipe.run });
     });
     view.viewport.addEventListener("pointercancel", () => {
         cancelTap();

@@ -1969,7 +1969,7 @@ static bool resolve_shortcut(const char *id, struct web_shortcut *result)
     return found;
 }
 
-enum { WEB_SHORTCUT = 128 };
+enum { WEB_SHORTCUT = 128, WEB_RUN = 256 };
 
 static bool queue_shortcut(void)
 {
@@ -2865,10 +2865,12 @@ bool web_act_on_map_cell(int x, int y, int action)
 bool web_quick_action(int key)
 {
     if (key == WEB_SHORTCUT) return queue_shortcut();
-    int direction = key - '0';
+    bool run = (key & WEB_RUN) != 0;
+    int direction = (key & ~WEB_RUN) - '0';
     cmd_code command;
     if (direction >= DIR_SW && direction <= DIR_NE) {
-        command = direction == DIR_TARGET ? CMD_HOLD : CMD_WALK;
+        if (run && (direction == DIR_TARGET || player->timed[TMD_COMMAND])) return false;
+        command = run ? CMD_RUN : direction == DIR_TARGET ? CMD_HOLD : CMD_WALK;
     } else if (player->timed[TMD_COMMAND]) {
         if (key == 'r') command = CMD_READ_SCROLL;
         else if (key == 'm') command = CMD_CAST;
@@ -2877,7 +2879,7 @@ bool web_quick_action(int key)
     } else return false;
     int keymap = OPT(player, rogue_like_commands) ? KEYMAP_MODE_ROGUE : KEYMAP_MODE_ORIG;
     if (!key_confirm_command(cmd_lookup_key(command, keymap)) || cmdq_push(command)) return false;
-    if (command == CMD_WALK) cmd_set_arg_direction(cmdq_peek(), "direction", direction);
+    if (command == CMD_WALK || command == CMD_RUN) cmd_set_arg_direction(cmdq_peek(), "direction", direction);
     return true;
 }
 
@@ -2950,7 +2952,7 @@ void web_poll_interrupt(void)
 EM_JS(int, take_input, (int *code, int *x, int *y, int row, int preview, int section,
         int store_action, int aim_cell, int target_cell, int map_cell, int map_action,
         int buy_stat, int sell_stat, int tiles_event, int name_event,
-        int text_event, int delete_event, int character_event, int new_game, int quick_action, int shortcut, int button,
+        int text_event, int delete_event, int character_event, int new_game, int quick_action, int shortcut, int run_flag, int button,
         int transfer_event), {
     const event = Module['takeInput']();
     if (!event) return 0;
@@ -2970,7 +2972,9 @@ EM_JS(int, take_input, (int *code, int *x, int *y, int row, int preview, int sec
             Module['selectedShortcut'] = event.id;
             HEAP32[code >>> 2] = shortcut;
             return quick_action;
-        case "quick-action": return quick_action;
+        case "quick-action":
+            if (event.run) HEAP32[code >>> 2] |= run_flag;
+            return quick_action;
         case "open-character": return character_event;
         case "submit-name":
             Module['submittedText'] = event;
@@ -3226,7 +3230,7 @@ static errr queue_input(void)
         EVT_WEB_MENU_SECTION, EVT_WEB_STORE_ACTION, EVT_WEB_AIM_CELL, EVT_WEB_TARGET_CELL,
         EVT_WEB_MAP_CELL, EVT_WEB_MAP_ACTION, EVT_WEB_BUY_STAT, EVT_WEB_SELL_STAT, EVT_WEB_TILES,
         EVT_WEB_NAME, EVT_WEB_TEXT, EVT_WEB_DELETE,
-        EVT_WEB_CHARACTER, EVT_WEB_NEW_GAME, EVT_WEB_QUICK_ACTION, WEB_SHORTCUT, EVT_BUTTON, EVT_WEB_TRANSFER);
+        EVT_WEB_CHARACTER, EVT_WEB_NEW_GAME, EVT_WEB_QUICK_ACTION, WEB_SHORTCUT, WEB_RUN, EVT_BUTTON, EVT_WEB_TRANSFER);
 
     if (type == EVT_NONE) return 1;
     bool opening_player_actions = type == EVT_WEB_MAP_CELL && player &&

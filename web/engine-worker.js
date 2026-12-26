@@ -99,7 +99,8 @@ self.addEventListener("message", ({ data }) => {
     } else if (data.type === "quick-action") {
         if (waiting?.mode !== "command" || data.request !== waiting.request ||
             !Number.isInteger(data.code) || data.code < 0 || data.code >= 128 ||
-            !"123456789dmr".includes(String.fromCharCode(data.code))) return;
+            !(data.run ? "12346789" : "123456789dmr").includes(String.fromCharCode(data.code)) ||
+            (data.run && (!waiting.playing || waiting.quickActions?.commanding))) return;
     } else if (data.type === "submit-name") {
         const renaming = waiting?.mode === "character" && waiting.playing && waiting.context.nameMaxBytes !== undefined;
         const birth = ["birth-stats", "birth-roll"].includes(waiting?.mode);
