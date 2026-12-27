@@ -1899,11 +1899,12 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     if (standStillAction.parentElement !== standParent) standParent.append(standStillAction);
     setActions(standStillAction, showQuickActions || showPlayActions, disabled || stopVisible);
     const playerMenu = inspectingCell && context.mapCell.here && !commanding;
-    setActions(quickActionKeys, showQuickActions, disabled || stopVisible);
+    const commandsDisabled = disabled || stopVisible || playerMenu || isShortcutPanel();
+    setActions(quickActionKeys, showQuickActions, commandsDisabled);
     setActions(heroActions, showQuickActions, disabled || stopVisible || !context.worldView);
-    setActions(repeatAction, showQuickActions, disabled || stopVisible);
+    setActions(repeatAction, showQuickActions, commandsDisabled);
     setActions(monsterCommands, showPlayActions && commanding, disabled);
-    setActions(exploreAction, showPlayActions && !commanding, disabled);
+    setActions(exploreAction, showPlayActions && !commanding, commandsDisabled);
     setActions(openShortcuts, showQuickActions, disabled || stopVisible);
     openShortcuts.setAttribute("aria-expanded", String(isShortcutPanel()));
     updatePinnedVisibility();
@@ -4244,7 +4245,6 @@ main.addEventListener("click", (event) => {
     if (!button || button.matches(":disabled, [aria-disabled=true]:not([data-shortcut])") || button.closest("[inert]") || (event.detail !== 0 &&
         (buttonPress?.button !== button || buttonPress.request !== request))) return;
 
-    if (isShortcutPanel() && controlRow.contains(button)) showPanel();
     if (button.hasAttribute("data-shortcut")) {
         const fromList = actionsScreen.contains(button);
         if (request === undefined || mode !== "command" || !world?.quickActions || world.quickActions.commanding ||
@@ -4474,6 +4474,7 @@ main.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary) return;
     dismissedMapActionsOnPress = false;
     if (mapCellActions.hidden || mapCellActions.contains(event.target) || heroActions.contains(event.target)) return;
+    if (controlRow.contains(event.target) && event.target.closest("button:disabled")) return;
     const onMap = views.map.viewport.contains(event.target);
     dismissedMapActionsOnPress = onMap;
     mapDirectionAction = undefined;
@@ -4664,7 +4665,7 @@ function refreshShortcutBindings() {
 }
 
 function updatePinnedVisibility() {
-    pinnedShortcuts.hidden = quickActionKeys.hidden || !pinnedShortcuts.childElementCount;
+    setActions(pinnedShortcuts, !quickActionKeys.hidden && pinnedShortcuts.childElementCount > 0, quickActionKeys.disabled);
 }
 
 function renderQuickActions({ roguelike }) {
