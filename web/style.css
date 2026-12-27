@@ -756,7 +756,7 @@ dt { color: var(--muted); }
     flex-direction: column;
 }
 :is(.in-world, .inspecting-map)[data-map-button-side="right"] > .view > .view-bar { inset-inline: auto 0.375rem; }
-.in-world:not(.short-map) > .view { --map-tools-offset: var(--map-overlay-height, 0px); }
+.in-world:not(.short-map) > .view { --map-tools-offset: var(--map-overlay-offset, 0px); }
 :is(.in-world, .inspecting-map) .view-bar #zoom { flex-direction: inherit; }
 .short-map:is(.in-world, .inspecting-map) > .view > .view-bar { flex-direction: row; --zoom-divider: 1px 100%; }
 
@@ -1023,7 +1023,6 @@ main.choosing .view:not(:has(:is(#message-row, #message-pause, #save-status):not
     overflow-anchor: none;
     scrollbar-width: none;
 }
-:where(#map-screen, #target-screen) { outline: 1px solid var(--border); outline-offset: -1px; }
 main:has(:is(#shortcut-sheet, #map-cell-actions):not([hidden])) {
     #map-screen { outline: none; }
     > .view > .view-bar { visibility: hidden; }
@@ -1322,6 +1321,22 @@ main .shop-view {
 .shop-view #paused-text { max-height: var(--journal-text-height); overscroll-behavior: contain; }
 
 #map-overlay { display: contents; }
+.in-world > .view:has(#map-overlay > :not([hidden])) {
+    --map-overlay-gap: 4px;
+    --map-overlay-offset: calc(var(--map-overlay-height, 0px) + 2px + var(--map-overlay-gap));
+    &:has(> #map-screen:not([hidden]))::after {
+        content: "";
+        position: absolute;
+        grid-area: content;
+        inset: auto 0 var(--map-overlay-offset);
+        height: 0.4375rem;
+        border-radius: 0 0 0.4375rem 0.4375rem;
+        box-shadow: 0 0 0 0.4375rem var(--page);
+        clip-path: inset(0 0 calc(-1 * var(--map-overlay-gap)));
+        pointer-events: none;
+        z-index: 1;
+    }
+}
 .in-world #map-overlay:has(> :not([hidden])) {
     position: absolute;
     grid-area: content;
@@ -1329,7 +1344,7 @@ main .shop-view {
     z-index: 1;
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     box-shadow: 0 0 0 0.4375rem var(--page);
     clip-path: inset(0);
     max-height: var(--overlay-limit);
