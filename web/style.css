@@ -36,7 +36,7 @@
     --overlay-radius: 0.75rem;
     --button-min-height: 44px;
     --swipe-action-height: 48px;
-    --disabled-button: color-mix(in srgb, var(--button) 32%, var(--panel));
+    --disabled-ink: #72808b;
     --divider: color-mix(in srgb, var(--border) 75%, var(--panel));
     --list-divider: 1px solid var(--divider);
     --overlay-border: 1px solid var(--border);
@@ -85,6 +85,7 @@
     --muted: #595b53;
     --accent: #805219;
     --button: #ece6d7;
+    --disabled-ink: #90928c;
     --pressed: #dfd4bc;
     --track: #d9d4c4;
     --hp-color: #486528;
@@ -756,11 +757,6 @@ dt { color: var(--muted); }
 :is(.in-world, .inspecting-map) .view-bar #zoom { flex-direction: inherit; }
 .short-map:is(.in-world, .inspecting-map) > .view > .view-bar { flex-direction: row; --zoom-divider: 1px 100%; }
 
-:is(.in-world, .inspecting-map) :is(#zoom button, #open-map-lists, #map-keyboard-toggle, #open-menu):is(:disabled, [inert]) {
-    opacity: 1;
-    background: var(--disabled-button);
-    color: color-mix(in srgb, var(--text) 45%, transparent);
-}
 @media (max-height: 560px) {
     .inspecting-map > .view > .view-bar { flex-direction: row; --zoom-divider: 1px 100%; }
 }
@@ -1436,7 +1432,6 @@ main.swipe-message-pause #message-pause:has(#paused-recall:not([hidden])) { heig
     flex-direction: column;
     gap: var(--panel-gap);
 }
-.controls[inert] { opacity: 0.65; }
 #command-prompt {
     display: grid;
     align-content: safe center;
@@ -1495,7 +1490,6 @@ main:has(#shortcut-sheet:not([hidden])) > #hud,
     font-size: 0.75rem;
     font-weight: 500;
 }
-#actions-screen[inert] button { opacity: 0.55; }
 #shortcut-sheet #actions-screen { min-height: 0; padding: 0; border-top: 0; overflow-anchor: none; }
 #shortcut-sheet #actions-screen:has(> .shortcut-option) { border-top: var(--list-divider); }
 #shortcut-sheet #terminal-keys { flex: none; margin-block-start: var(--panel-gap); }
@@ -1570,7 +1564,6 @@ main:has(#shortcut-sheet:not([hidden])) > #hud,
     color: var(--muted);
 }
 #actions-screen .shortcut-tools svg { width: 1.25rem; height: 1.25rem; color: inherit; }
-#actions-screen .shortcut-tools button:disabled { opacity: 0.4; }
 #actions-screen .shortcut-tools .unpin { color: var(--accent); }
 #actions-screen .shortcut-tools .unpin svg { fill: currentColor; }
 #actions-screen .shortcut-tools .danger-action { color: var(--alert); }
@@ -1596,7 +1589,6 @@ main:has(#shortcut-sheet:not([hidden])) > #hud,
 #actions-screen .shortcut-run[data-input] > kbd, #actions-screen .shortcut-run > kbd.unavailable { color: var(--muted); }
 #actions-screen .shortcut-run > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #actions-screen .shortcut-run small { flex: none; max-width: 35%; font-size: 0.8125rem; text-align: end; }
-#actions-screen .shortcut-run[aria-disabled="true"] { color: var(--muted); }
 #actions-screen .shortcut-warning, #pinned-shortcuts .shortcut-warning { color: var(--alert); }
 #actions-screen .shortcut-choice { overflow-wrap: anywhere; }
 #actions-screen.menu-rows .shortcut-option {
@@ -1841,7 +1833,6 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     display: grid !important;
     pointer-events: none;
 }
-.compact-controls .sliding :is(#quick-actions, #pinned-shortcuts) button { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) {
     .compact-controls .has-pins::after { transition: background-color 140ms, box-shadow 140ms; }
 }
@@ -1934,8 +1925,8 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     overflow-wrap: anywhere;
     text-wrap: balance;
 }
+#play-keys #pinned-shortcuts button { background: var(--panel); }
 #play-keys #pinned-shortcuts button[aria-disabled="false"] {
-    background: var(--panel);
     color: var(--accent);
     font-weight: 600;
 }
@@ -1946,11 +1937,6 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 #pinned-shortcuts .shortcut-cost { display: block; margin: 0.125rem 0 0; }
 #play-keys #pinned-shortcuts button:enabled:active { background: var(--pressed); }
 #pinned-shortcuts small span { white-space: nowrap; }
-#play-keys #pinned-shortcuts button[aria-disabled="true"] {
-    opacity: 1;
-    color: var(--muted);
-    background: var(--disabled-button);
-}
 #monster-commands {
     display: grid;
     grid-row: 1 / -1;
@@ -2055,7 +2041,7 @@ button kbd:not(.key-hint) {
     width: 9.5rem;
     min-width: 0;
 }
-#target-navigation button { min-width: 44px; background: var(--panel); }
+#target-navigation button { min-width: 44px; }
 #target-navigation #target-inspect { grid-area: 2 / 1 / 3 / -1; }
 #target-navigation :is(#aim-mode, #target-mode) { grid-area: 3 / 1 / 4 / -1; }
 #target-footer #look-center {
@@ -2155,6 +2141,9 @@ main:has(#help-screen:not([hidden])) #terminal-keys > [hidden] {
         }
     }
 }
+:is(#target-navigation, .direction-pad, #target-footer, #swipe-actions > #terminal-keys) {
+    --action-background: var(--panel);
+}
 :where(.menu-open, .choosing, #shortcut-sheet) #terminal-keys:not(:has(> :is(.confirm-action, .danger-action):not([hidden]))),
 :is(#shortcut-actions, #map-action-footer):has(> button:not([hidden])) {
     --action-background: var(--panel);
@@ -2174,7 +2163,7 @@ main.menu-open:has(#terminal-keys:not([hidden])),
         --footer-spacing: var(--overlay-inset);
     }
 }
-:root[data-theme="light"] :is(#menu-actions, #target-footer, #keyboard-utilities, #keyboard .keyboard-row, #message-dialog form) {
+:root[data-theme="light"] :is(#menu-actions, #keyboard-utilities, #keyboard .keyboard-row, #message-dialog form) {
     --action-background: var(--panel);
 }
 #monster-sort, #continue-message, :is(#quantity, #rest) button:has(> .key-hint),
@@ -2603,7 +2592,6 @@ main.inscribing #text-title { font-size: 1rem; }
     background-position: left center;
     background-size: 3px calc(100% - 1rem);
 }
-.menu-rows button:is(:disabled, [aria-disabled="true"]) { opacity: 1; }
 :is(.menu-rows, #map-list-actions, #map-action-buttons, #map-action-footer, .visible-list-row, .defense-rows) :is(button:enabled, a, summary):active {
     background: color-mix(in srgb, var(--pressed) 80%, var(--text));
     border-radius: var(--control-radius);
@@ -2624,7 +2612,6 @@ main.inscribing #text-title { font-size: 1rem; }
 }
 #actions-screen .run-distance h3 { margin-block: 0; }
 #actions-screen .run-distance button { min-height: 44px; padding-inline: var(--row-inset); }
-#actions-screen .run-distance button:disabled { opacity: 0.5; }
 #actions-screen input[type="range"] {
     width: calc(100% - 2 * var(--row-inset));
     margin: 0 var(--row-inset);
@@ -2699,7 +2686,6 @@ main.inscribing #text-title { font-size: 1rem; }
 }
 :is(#details-screen, #picker-description) .detail-shortcut:enabled:active { background: var(--pressed); }
 #picker .described-choice .detail-shortcut { background: transparent; box-shadow: none; }
-#picker .described-choice .detail-shortcut:disabled { color: var(--muted); }
 #picker .described-choice .detail-shortcut:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 .described-choice p {
     margin: 0;
@@ -2867,11 +2853,9 @@ h2 > .visible-list-symbol,
 .menu-rows small { display: block; color: var(--muted); }
 .menu-rows .price { color: var(--accent); text-align: end; }
 .menu-rows .price.unaffordable { color: var(--muted); }
-.menu-rows button:disabled { color: var(--muted); }
 :root:not([data-theme="light"]) .menu-rows button:enabled:is([aria-current="true"], [aria-pressed="true"]) kbd {
     color: var(--text);
 }
-.menu-rows button:is(:disabled, [aria-disabled="true"]) kbd { color: var(--muted); }
 .birth-menu .menu-rows button { font-size: 0.9375rem; }
 #menu-actions:is(.birth-actions, .save-slot-actions) { flex-wrap: nowrap; }
 #menu-actions.save-slot-actions [data-input="new-game"] { color: var(--accent); }
@@ -3018,7 +3002,6 @@ main:not(.starting, .menu-open):has(:is(#birth-stats, #name-screen, #text-screen
     vertical-align: middle;
 }
 .birth-attributes button:enabled { color: var(--accent); }
-.birth-attributes button:disabled { color: var(--muted); }
 .birth-attributes [data-input="sell-stat"] { margin-inline-end: var(--stat-gap); }
 .birth-attributes [data-input="buy-stat"] { margin-inline-start: var(--stat-gap); }
 #birth-history-value { font: 1rem/1.4 system-ui, sans-serif; resize: vertical; }
@@ -3064,7 +3047,13 @@ button:enabled:active:not(:where([aria-pressed], [aria-expanded])) { background:
 #confirm-key.danger-action .key-hint { color: inherit; }
 :is(#quantity, #option-digits, #rest, #keyboard) button { font-variant-numeric: tabular-nums; }
 #unavailable-screen { padding: 1rem; line-height: 1.5; color: var(--muted); }
-button:disabled, button[aria-disabled="true"] { opacity: 0.5; }
+button:is(:disabled, [aria-disabled="true"], [inert], .controls[inert] *, .controls > [inert] *,
+    #actions-screen[inert] *, .view[inert] .view-bar *):not(.sliding *, .read-only, .error, #pad-actions > #stop-action) {
+    color: var(--disabled-ink);
+    & :is(kbd, svg, .setting-value, small:not(.shortcut-warning)), &::after { color: inherit; }
+    &.confirm-action, &#confirm-key.danger-action { background: var(--action-background, var(--button)); }
+}
+#actions-screen[inert] button::after { border-color: currentColor; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 main.choosing .view { min-height: 0; }
