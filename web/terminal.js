@@ -539,8 +539,9 @@ let runningByDirection = false;
 let mapSwipe;
 const mapSwipeDistance = 24;
 const mapSwipeCancelDistance = 16;
-const mapSwipeRunDistance = 100;
-const mapSwipeWalkDistance = 80;
+const runDistanceRange = { min: 50, max: 150, step: 5 };
+const defaultRunDistance = 100;
+const runPreview = document.querySelector("#run-preview");
 let exploring = false;
 let walkingRoute = false;
 let playerActionsTrigger;
@@ -609,7 +610,8 @@ for (const saved of Object.values(preferences.shortcuts)) {
 
 function loadPreferences() {
     const defaults = {
-        mapButtonSide: "left", tiles: 0, lastSave: "", useCategories: {}, shortcuts: {}, expandedMenus: {},
+        mapButtonSide: "left", runDistance: defaultRunDistance, tiles: 0, lastSave: "",
+        useCategories: {}, shortcuts: {}, expandedMenus: {},
     };
     try {
         const saved = JSON.parse(localStorage.getItem(preferencesKey));
@@ -623,6 +625,9 @@ function loadPreferences() {
         for (const [key, fallback] of Object.entries(defaults)) {
             if (typeof saved[key] !== typeof fallback) saved[key] = fallback;
         }
+        const { min, max, step } = runDistanceRange;
+        if (saved.runDistance < min || saved.runDistance > max || (saved.runDistance - min) % step !== 0)
+            saved.runDistance = defaults.runDistance;
         if (!graphicsModes.has(saved.tiles)) saved.tiles = defaults.tiles;
         if (!saved.useCategories || Array.isArray(saved.useCategories)) saved.useCategories = {};
         if (!saved.shortcuts || Array.isArray(saved.shortcuts)) saved.shortcuts = {};
@@ -2811,7 +2816,8 @@ function controlsHelp() {
             "Tap a menu row to select it. The current selection is highlighted. Dimmed actions are unavailable. A right arrow opens another page. Tap ⋯ for item actions.",
             "Use the up and down arrows in a panel heading to expand or collapse it. Item and spell pickers, visible lists and map details remember their size."],
         ["Interface settings",
-            "Open Menu → Controls to choose the side for map buttons. Use Theme to change the interface colors and Tiles to switch between ASCII and graphical tiles."],
+            `Open Menu → Controls to choose the side for map buttons. Adjust Run swipe radius to change how far you drag to start running. Tap Reset to restore ${defaultRunDistance} px.`,
+            "Use Theme to change the interface colors and Tiles to switch between ASCII and graphical tiles."],
         ["Saves & transfers",
             "Choose Menu → Save and quit before transferring a character. In Save slots, use Export save beside the character to save a copy.",
             "On the other device, choose Import save, select the file and tap Import to new slot. Delete save permanently removes the selected save from this device."]
@@ -5299,6 +5305,49 @@ function renderActionsPanel() {
             choices.append(button);
         }
         actionsScreen.replaceChildren(label, choices);
+        if (!theme) {
+            const row = document.createElement("div");
+            row.className = "run-distance";
+            const heading = document.createElement("h3");
+            const reset = makeButton("Reset", `Reset run swipe radius to ${defaultRunDistance} px`);
+            row.append(heading, reset);
+            const slider = document.createElement("input");
+            Object.assign(slider, { type: "range", ...runDistanceRange, value: preferences.runDistance });
+            slider.setAttribute("aria-label", "Run swipe radius");
+            const updateDistance = () => {
+                heading.textContent = `Run swipe radius · ${slider.value} px`;
+                slider.setAttribute("aria-valuetext", `${slider.value} px`);
+                reset.disabled = slider.valueAsNumber === defaultRunDistance;
+            };
+            const saveDistance = () => {
+                preferences.runDistance = slider.valueAsNumber;
+                savePreferences();
+            };
+            let previewTimer;
+            const showPreview = () => {
+                clearTimeout(previewTimer);
+                updateDistance();
+                runPreview.style.setProperty("--radius", `${slider.value}px`);
+                runPreview.style.setProperty("--fraction", slider.valueAsNumber / runDistanceRange.max);
+                slider.classList.add("previewing-run");
+            };
+            const scheduleFade = () => {
+                clearTimeout(previewTimer);
+                previewTimer = setTimeout(() => slider.classList.remove("previewing-run"), 500);
+            };
+            slider.oninput = showPreview;
+            slider.onpointerup = slider.onpointercancel = slider.onlostpointercapture = scheduleFade;
+            slider.onkeyup = slider.onblur = scheduleFade;
+            slider.onchange = saveDistance;
+            reset.onclick = () => {
+                slider.value = defaultRunDistance;
+                showPreview();
+                scheduleFade();
+                saveDistance();
+            };
+            updateDistance();
+            actionsScreen.append(row, slider);
+        }
         return;
     }
     const currentGraphics = views.map.frame?.graphicsMode ?? 0;
@@ -6642,6 +6691,10 @@ function mapDirection(dx, dy, previous) {
     return sectorDirections[(Math.round(angle / (Math.PI / 4)) + 8) % 8];
 }
 
+function mapSwipeThreshold(swipe) {
+    return swipe.run ? preferences.runDistance * 0.8 : preferences.runDistance;
+}
+
 function moveMapSwipe(event) {
     const swipe = mapSwipe;
     if (!swipe || swipe.pointer !== event.pointerId) return;
@@ -6659,8 +6712,7 @@ function moveMapSwipe(event) {
     if (!swipe.activated && !swipe.direction) return;
     swipe.activated = true;
     if (swipe.canRun) {
-        swipe.run = swipe.run ? distance >= mapSwipeWalkDistance :
-            distance >= mapSwipeRunDistance && event.type !== "pointerup";
+        swipe.run = distance >= mapSwipeThreshold(swipe) && (swipe.run || event.type !== "pointerup");
     }
     renderMapSwipe();
 }
@@ -6703,14 +6755,15 @@ function renderMapSwipe() {
     const angle = Math.atan2(dy, dx);
     if (swipe.canRun && direction) {
         mapSwipeOrigin.style.setProperty("--direction-angle", `${sectorDirections.indexOf(swipe.direction) * 45}deg`);
-        mapSwipeOrigin.style.setProperty("--ring-size", `${2 * (swipe.run ? mapSwipeWalkDistance : mapSwipeRunDistance)}px`);
+        mapSwipeOrigin.style.setProperty("--ring-size", `${2 * mapSwipeThreshold(swipe)}px`);
     }
     const start = mapSwipeCancelDistance + 2;
     mapSwipeRay.hidden = distance <= start;
     if (!mapSwipeRay.hidden) {
         mapSwipeRay.style.left = `${x + Math.cos(angle) * start}px`;
         mapSwipeRay.style.top = `${y + Math.sin(angle) * start}px`;
-        mapSwipeRay.style.width = `${Math.min(106, distance) - start}px`;
+        const limit = swipe.canRun ? preferences.runDistance + 6 : 106;
+        mapSwipeRay.style.width = `${Math.min(limit, distance) - start}px`;
         mapSwipeRay.style.transform = `translateY(-50%) rotate(${angle}rad)`;
     }
     const origin = mode === "target" && !context.freeAim ? undefined :
