@@ -3148,7 +3148,7 @@ main.picker-expanded .controls, .choosing .controls:has(#stat-method-character:n
 @media (prefers-reduced-motion: no-preference) {
     #journal-dialog[open] { animation: expand-journal 150ms ease-out; }
     @keyframes expand-journal {
-        from { clip-path: inset(34% 0 round var(--panel-radius)); }
+        from { clip-path: inset(calc(100% - var(--journal-preview-height)) 0 0 round var(--panel-radius)); }
         to { clip-path: inset(0 round var(--overlay-radius)); }
     }
 }

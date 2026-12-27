@@ -6722,9 +6722,9 @@ function positionJournalDialog() {
     journalDialog.style.width = rect.width + "px";
     const top = visualViewport?.offsetTop ?? 0;
     const bottom = top + (visualViewport?.height ?? innerHeight);
-    const height = journalDialog.offsetHeight;
-    const centered = rect.top + (rect.height - height) / 2;
-    journalDialog.style.top = Math.max(top, Math.min(centered, bottom - height)) + "px";
+    const height = journalDialog.getBoundingClientRect().height;
+    journalDialog.style.top = Math.max(top, Math.min(rect.bottom, bottom) - height) + "px";
+    journalDialog.style.setProperty("--journal-preview-height", rect.height + "px");
 }
 
 messageRecall.addEventListener("click", () => {
