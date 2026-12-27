@@ -64,13 +64,15 @@ export function renderDescription(element, description) {
     if (element.renderedDescription === description) return;
     element.renderedDescription = description;
     if (typeof description === "string") {
-        element.textContent = description;
+        element.textContent = description.trimEnd();
     } else {
         const { codepoints, attributes, graphicsMode, palette } = description;
         const colors = textColors(palette);
         const tiles = graphicsModes.get(graphicsMode);
         const fragment = document.createDocumentFragment();
-        for (let start = 0; start < codepoints.length;) {
+        let length = codepoints.length;
+        while (length && codepoints[length - 1] === 10 && !(attributes[length - 1] & 0x80)) length--;
+        for (let start = 0; start < length;) {
             const attr = attributes[start];
             const span = document.createElement("span");
             let end = start + 1;
@@ -79,7 +81,7 @@ export function renderDescription(element, description) {
                 if (tile) styleTerminalTile(span, tiles, tile);
                 span.setAttribute("aria-hidden", "true");
             } else {
-                while (end < codepoints.length && attributes[end] === attr && end - start < 4096) end++;
+                while (end < length && attributes[end] === attr && end - start < 4096) end++;
                 span.textContent = String.fromCodePoint(...codepoints.subarray(start, end));
                 span.style.color = readableInk(colors[attr]);
             }

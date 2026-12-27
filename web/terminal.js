@@ -2477,10 +2477,9 @@ function updatePrompt() {
     if (journal.parentElement !== journalParent) journalParent.prepend(journal);
     const selecting = isTargeting() || isGridDirection() || !!mapDirectionAction;
     messageRecall.hidden = !commandPrompt.hidden || isLooking() || (selecting && !showResult);
-    const hasMessages = updateJournal();
+    const hasMessages = updateJournal(showJournal);
     journal.hidden = messageRecall.hidden || !characterPanel.hidden || !inspectionPanel.hidden || !showJournal || saveNotice ||
-        (!hud.hidden && !hasMessages) || (isChoosing() && (!hasMessages || journalHistory)) ||
-        (menu?.title === "Screen dump" && !hasMessages);
+        !hasMessages || (isChoosing() && journalHistory);
     messageRow.hidden = journal.hidden;
     if (journal.hidden && commandPrompt.hidden && messageDialog.open && messageRecallInput === undefined &&
         openPanel !== "menu") messageDialog.close();
@@ -2582,13 +2581,13 @@ function renderJournalPreview(panel, entries, { reason, history = false } = {}) 
     }
 }
 
-function updateJournal() {
+function updateJournal(showHistory) {
     let entries = context.actionMessages?.length ? context.actionMessages : undefined;
     let exploreStop = mode === "command" && context.exploreStop?.message ? context.exploreStop : undefined;
     if (!playingGame) lastJournal = undefined;
     else if (entries || exploreStop) lastJournal = { entries, exploreStop };
     else if (!lastJournal && world?.lastMessage) lastJournal = { entries: [world.lastMessage] };
-    const history = !hud.hidden && !entries && !exploreStop && !!lastJournal &&
+    const history = showHistory && !entries && !exploreStop && !!lastJournal &&
         !isTargeting() && !isDirectionPrompt() && !mapDirectionAction;
     if (history) ({ entries, exploreStop } = lastJournal);
     if (entries !== journalEntries || exploreStop !== journalExploreStop || history !== journalHistory) {

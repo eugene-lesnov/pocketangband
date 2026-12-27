@@ -1296,10 +1296,7 @@ main:not(.in-world) #message-recall { grid-area: 1 / 2; margin: 0.25rem 0.25rem 
 }
 .latest-message.paired-preview .journal-text { -webkit-line-clamp: 1; }
 .journal-repeat { flex: none; margin-inline-start: 0.5rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.shop-view {
-    --journal-track: var(--journal-height);
-}
-main .shop-view {
+.shop-view:has(:is(#message-row, #message-pause):not([hidden])) {
     --journal-track: calc(var(--journal-height) + 0.5rem + 1px);
 }
 .shop-view :is(#message-row, #message-pause) {
@@ -1374,7 +1371,7 @@ main .shop-view {
 .in-world #journal.notice .journal-entry.warning .journal-text { display: block; color: var(--accent); font-weight: 600; }
 .journal-entry.summary .journal-text { color: var(--muted); }
 .in-world #journal:not(.history) #latest-message > .secondary:not(:last-child) { opacity: 0.75; }
-.in-world #journal.history :is(#earlier-messages, .journal-text, .journal-repeat) { color: var(--muted); }
+#journal.history :is(#earlier-messages, .journal-text, .journal-repeat) { color: var(--muted); }
 .in-world #message-recall:active #journal { background: var(--pressed); }
 
 #message-pause {
