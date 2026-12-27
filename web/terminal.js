@@ -2216,7 +2216,7 @@ updateApp.addEventListener("click", async () => {
             if (!availableUpdate) updateStatus.textContent = "You’re up to date.";
         } catch {
             updateStatus.classList.add("error");
-            updateStatus.textContent = "Could not check for updates. Check your connection and try again.";
+            updateStatus.textContent = "Update check failed. Try again.";
         } finally {
             checkingUpdate = false;
             renderAppUpdate();

@@ -108,7 +108,7 @@ export async function applyOfflineUpdate(update, reportProgress) {
         worker = await installWorker(workerUrl(update.version), reportProgress);
     } catch (error) {
         console.error(error);
-        throw new Error("Could not download the update. Check your connection and try again.");
+        throw new Error("Download failed. Try again.");
     }
     if (navigator.serviceWorker.controller !== worker) await activateWorker(worker);
 }
