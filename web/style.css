@@ -1504,7 +1504,7 @@ main:has(#shortcut-sheet:not([hidden])) > #hud,
     --dock-height: 0px;
     bottom: 0;
 }
-#shortcut-sheet.editing:not([hidden]) + .game-controls-row { display: none; }
+#shortcut-sheet.editing:not([hidden]) + .game-controls-row { visibility: hidden; }
 #shortcut-sheet.editing #actions-screen { gap: 0.5rem; }
 #shortcut-sheet.editing #actions-screen h3 {
     display: flex;
