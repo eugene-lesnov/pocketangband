@@ -344,6 +344,7 @@ window.addEventListener("atlas-theme-change", () => {
     }
 });
 const tilesStatus = document.createElement("p");
+tilesStatus.id = "tiles-status";
 tilesStatus.setAttribute("role", "status");
 const quantity = document.querySelector("#quantity");
 const optionDigits = document.querySelector("#option-digits");
@@ -4331,7 +4332,7 @@ main.addEventListener("click", (event) => {
         if (!binding) return;
         if (button.getAttribute("aria-disabled") === "true") {
             if (fromList) {
-                shortcutError(button.title);
+                showShortcutFeedback(button.title);
                 return;
             }
             shortcutNotice = button.title;
@@ -4854,9 +4855,9 @@ function shortcutGroupName(action) {
     return shortcutCommands.get(shortcutGroups.get(action))?.[1];
 }
 
-function shortcutError(message) {
+function showShortcutFeedback(message, error = false) {
     shortcutFeedback.hidden = false;
-    shortcutFeedback.classList.add("error");
+    shortcutFeedback.classList.toggle("error", error);
     shortcutFeedback.replaceChildren(message);
 }
 
@@ -4885,6 +4886,7 @@ function detailShortcutButton(choice) {
     button.className = "detail-shortcut";
     function update() {
         const saved = shortcutEntries().some(entry => entry.binding.id === choice.id);
+        button.classList.remove("error");
         button.disabled = saved;
         button.textContent = (saved ? "Added" : "+ Add shortcut") + " · " + choice.action;
         button.setAttribute("aria-label", (saved ? "Added " : "Add shortcut for ") + choice.label);
@@ -4897,6 +4899,7 @@ function detailShortcutButton(choice) {
         if (button.disabled) return;
         const error = storeShortcuts([...shortcutEntries(), { binding: savedShortcut(choice) }]);
         if (error) {
+            button.classList.add("error");
             button.textContent = error;
             button.setAttribute("aria-label", error);
         } else update();
@@ -4908,7 +4911,7 @@ function saveShortcuts(entries) {
     if (request === undefined || mode !== "command" || !isShortcutPanel() || actionsScreen.hidden) return false;
     const error = storeShortcuts(entries);
     if (error) {
-        shortcutError(error);
+        showShortcutFeedback(error, true);
         return false;
     }
     shortcutFeedback.hidden = true;
@@ -4980,15 +4983,14 @@ function removeShortcut(entries, index, neighbor) {
     undo.onclick = () => {
         if (!shortcutUndo || characterShortcuts() !== shortcutUndo.saved ||
             JSON.stringify(loadPreferences().shortcuts) !== JSON.stringify(preferences.shortcuts)) {
-            shortcutError("Shortcuts changed. Cannot undo removal.");
+            showShortcutFeedback("Shortcuts changed. Cannot undo removal.", true);
             return;
         }
         const { entries, index } = shortcutUndo;
         if (saveShortcuts(entries)) showShortcutTools(index);
     };
-    shortcutFeedback.classList.remove("error");
-    shortcutFeedback.replaceChildren("Shortcut removed.", undo);
-    shortcutFeedback.hidden = false;
+    showShortcutFeedback("Shortcut removed.");
+    shortcutFeedback.append(undo);
 }
 
 function freePin(entries) {
@@ -5135,9 +5137,7 @@ function renderShortcutCommands() {
                 pinShortcut.setAttribute("aria-label", "Add and pin " + command[1]);
                 assignShortcut.textContent = "Add";
                 assignShortcut.setAttribute("aria-label", "Add " + command[1]);
-                shortcutFeedback.classList.remove("error");
-                shortcutFeedback.hidden = false;
-                shortcutFeedback.replaceChildren(command[1]);
+                showShortcutFeedback(command[1]);
                 button.scrollIntoView({ block: "nearest" });
             };
             buttons.push(button);
@@ -5357,7 +5357,7 @@ function renderActionsPanel() {
             if (id === currentGraphics) button.setAttribute("aria-current", "true");
             return button;
         });
-        tilesStatus.textContent = "";
+        setTilesStatus("");
         actionsScreen.replaceChildren(...rows, tilesStatus);
         return;
     }
@@ -5467,6 +5467,11 @@ function activatePanelShortcut(event) {
     if (!event.repeat) button.click();
 }
 
+function setTilesStatus(message, error = false) {
+    tilesStatus.classList.toggle("error", error);
+    tilesStatus.textContent = message;
+}
+
 async function chooseTiles(input, button) {
     if (input.code === views.map.frame?.graphicsMode) {
         showPanel();
@@ -5475,12 +5480,12 @@ async function chooseTiles(input, button) {
     const selectionRequest = request;
     const stillChoosing = () => openPanel === "tiles" && actionsScreen.contains(button);
     loadingTiles = button;
-    tilesStatus.textContent = "Loading tiles…";
+    setTilesStatus("Loading tiles…");
     updateControls();
     try {
         await loadTiles(input.code);
         if (stillChoosing()) {
-            tilesStatus.textContent = "";
+            setTilesStatus("");
             if (request === selectionRequest && sendInput(input)) {
                 preferences.tiles = input.code;
                 savePreferences();
@@ -5489,7 +5494,7 @@ async function chooseTiles(input, button) {
         }
     } catch (error) {
         console.error(error);
-        if (stillChoosing()) tilesStatus.textContent = "Could not load tiles. Try again.";
+        if (stillChoosing()) setTilesStatus("Could not load tiles. Try again.", true);
     } finally {
         if (loadingTiles === button) loadingTiles = undefined;
         updateControls();
@@ -5740,10 +5745,11 @@ function renderStoreSummary(summary, { store, rows }, stockIndex) {
 
 function renderMenuLabel(button, row, label, birth = false) {
     const description = document.createElement("span");
+    const spell = row.spellInfo !== undefined;
     description.textContent = label;
     if (row.unaffordable) description.style.color = "var(--muted)";
-    else if (row.color) description.style.color = gameTextColor(row.color);
-    if (row.spellInfo !== undefined) button.classList.add("spell-choice");
+    else if (row.color && (!spell || !button.disabled)) description.style.color = gameTextColor(row.color);
+    if (spell) button.classList.add("spell-choice");
     if (row.detail) {
         const detail = document.createElement("small");
         detail.textContent = row.detail;
