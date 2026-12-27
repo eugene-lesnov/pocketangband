@@ -165,6 +165,7 @@ const exploreCamera = new ExploreCamera(discoveryArrow,
 const stopAction = document.querySelector("#stop-action");
 const exploreAction = document.querySelector("#explore-action");
 const nearest = document.querySelector("#nearest");
+const aimMode = document.querySelector("#aim-mode");
 const targetMode = document.querySelector("#target-mode");
 const targetControls = document.querySelector("#target-controls");
 const targetInfo = document.querySelector("#target-info");
@@ -670,7 +671,8 @@ function draw() {
         const inspectionCell = map ? context.mapDetail?.cell ?? context.listSelection?.cell : undefined;
         const selected = inspectionCell ?? target ?? (map ? context.mapCell : undefined);
         const cursor = selected ? selected.y * source.width + selected.x : source.cursor;
-        const path = target && !isLooking() ? context.aimPath : undefined;
+        const path = (target && !isLooking()) || (mode === "aim" && context.aimDirection > 0) ?
+            context.aimPath : undefined;
         const marks = map && !exploring && world?.mapStatus?.discoveries;
         const player = source.player;
         const discoveries = marks && player && player.depth === world.depth &&
@@ -1885,7 +1887,8 @@ function updateDirectionPad(disabled, confirmLabel) {
     views.target.viewport.classList.toggle("selectable", showPad && mode !== "locate");
     setActions(directionPad, showPad, disabled);
     directionPad.classList.toggle("run-direction", mode === "run-direction");
-    directionPad.setAttribute("aria-label", isLooking() ? "Move the cursor" : isTargeting() ? "Adjust target selection" :
+    directionPad.setAttribute("aria-label", isLooking() ? "Move the cursor" :
+        mode === "aim" && context.aimDirection >= 0 ? "Choose a direction" : isTargeting() ? "Adjust target selection" :
         isGridDirection() ? "Choose a direction" : "Direction pad");
     const hereLabel = mode === "direction" ? context.centerLabel : mapDirectionAction?.centerLabel;
     targetHere.hidden = showPad || !hereLabel;
@@ -2098,6 +2101,9 @@ function updateTargetControls(disabled, active) {
         return;
     }
     const aiming = mode === "aim";
+    const directional = aiming && context.aimDirection >= 0;
+    setActions(aimMode, aiming && !context.locationOnly && !context.monsterOnly, disabled);
+    if (!aimMode.hidden) updateKeyButton(aimMode, directional ? "Location" : "Direction");
     const looking = isLooking();
     const locating = mode === "locate";
     const selecting = isTargeting() && !looking;
@@ -2143,6 +2149,9 @@ function updateTargetControls(disabled, active) {
         description = context.worldView ? "Swipe to choose a direction." : "Choose a direction.";
     } else if (context.targetsPlayer) {
         description = "You are the target.";
+    } else if (directional) {
+        const direction = mapDirections[context.aimDirection];
+        description = direction ? `Direction ${direction.arrow} ${direction.name}` : "Swipe or tap an arrow to choose a direction.";
     } else if (selecting && context.monsterOnly && !context.canSelect) {
         description = context.targetCount ? "Choose a monster." : "No available target.";
     } else if (aiming) {
@@ -2801,6 +2810,7 @@ function controlsHelp() {
         ["Targeting & looking",
             "Tap a monster or use ‹ and › to target it. Use Details to inspect it.",
             "Tap an empty grid to target it. Swipe or tap an arrow to move one grid at a time and target that location, even under a monster. If the action requires a monster, the cursor must be on one.",
+            "Choose Direction to aim from your character. Swipe or tap an arrow to set the direction. Choose Location to return to the previous grid, or tap the map to select a new one.",
             "Confirm to act or tap Cancel to stop aiming. Choosing the nearest target action acts immediately.",
             "In Look, use ‹ and › to cycle through interesting locations or tap an arrow to find one in that direction.",
             "Choose Free to move one grid at a time. Choose Interesting to return to the nearest interesting location. Center returns to your character in free mode.",
@@ -4652,7 +4662,7 @@ mapListActions.replaceChildren(...visibleListCommands.map(([key, announcement, ,
 
 for (const button of document.querySelectorAll(
     "#play-keys [data-key], #pad-actions [data-key], #target-navigation [data-key], #terminal-keys [data-key], " +
-    "#birth-roll-actions [data-key], #name-fields [data-key], #text-fields [data-key], #reset-stats, #target-here, #confirm-target"
+    "#birth-roll-actions [data-key], #name-fields [data-key], #text-fields [data-key], #reset-stats, #target-here, #nearest, #confirm-target"
 )) {
     setKeyHint(button);
 }
