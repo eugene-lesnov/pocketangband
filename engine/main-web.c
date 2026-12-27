@@ -316,9 +316,10 @@ EM_JS(void, append_action_message, (const char *message, int type, const char *c
         recent.pop();
     }
     recent.push(entry);
-    if (recent.length > 3) {
+    const recentLimit = 30;
+    if (recent.length > recentLimit) {
         const start = Module['turnStart'] || 0;
-        const keep = new Set(recent.slice(-3));
+        const keep = new Set(recent.slice(-recentLimit));
         for (const key of ["warning", "incomingHit", "recovery", "attack", "exploreStop"]) {
             keep.add(recent.findLast(item => item.id > start && item[key]));
         }

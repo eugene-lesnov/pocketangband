@@ -30,6 +30,7 @@
     --overlay-inset: 0.375rem;
     --row-inset: 0.5rem;
     --content-inset: 0.625rem;
+    --journal-font-size: 0.875rem;
     --section-gap: 0.75rem;
     --control-radius: 0.375rem;
     --panel-radius: 0.5rem;
@@ -583,7 +584,6 @@ dt { color: var(--muted); }
     --map-button-size: 44px;
     --message-row-height: max(48px, 2.5rem);
     --journal-lines: 2;
-    --journal-font-size: 0.875rem;
     --journal-text-height: calc(var(--journal-lines) * 1.25 * var(--journal-font-size));
     --journal-height: max(var(--map-button-size), calc(var(--journal-text-height) + 0.5rem));
     position: relative;
@@ -1373,10 +1373,12 @@ main:not(.in-world) #message-recall { grid-area: 1 / 2; margin: 0.25rem 0.25rem 
     max-height: calc(var(--journal-lines) * 1lh);
     overflow-y: auto;
     overscroll-behavior: contain;
+    scrollbar-width: none;
+    &::-webkit-scrollbar { display: none; }
 }
-.in-world #journal .journal-entry.warning:not(.history) .journal-text { color: var(--accent); font-weight: 600; }
-.in-world #journal .journal-entry.history { opacity: 0.75; }
-:root[data-theme="light"] .in-world #journal .journal-entry.history { opacity: 0.88; }
+:is(.in-world #journal, #recent-messages) .journal-entry.warning:not(.history) .journal-text { color: var(--accent); font-weight: 600; }
+:is(.in-world #journal, #recent-messages) .journal-entry.history { opacity: 0.75; }
+:root[data-theme="light"] :is(.in-world #journal, #recent-messages) .journal-entry.history { opacity: 0.88; }
 .journal-entry.summary .journal-text, .journal-entry.history .journal-text,
 #journal.history :is(#earlier-messages, .journal-text, .journal-repeat) { color: var(--muted); }
 .in-world #message-recall:active #journal { background: var(--pressed); }
@@ -3103,6 +3105,54 @@ main.picker-expanded .controls, .choosing .controls:has(#stat-method-character:n
 .picker-expanded #picker-list { flex: 1; }
 #picker-description { max-height: none; }
 .picker-expanded #picker-list:not([hidden]) ~ #picker-description { max-height: 50%; }
+#journal-dialog {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    max-width: 100%;
+    max-height: var(--visible-viewport-height, 100dvh);
+    padding: 0;
+    overflow: hidden;
+    border: var(--overlay-border);
+    border-radius: var(--overlay-radius);
+    background: var(--panel);
+    color: inherit;
+    font: var(--journal-font-size)/1.4 system-ui, sans-serif;
+}
+#journal-dialog[open] {
+    display: grid;
+    grid-template: "bar bar" auto ". ." auto / minmax(0, 1fr) calc(3px + var(--panel-gap));
+    padding-bottom: var(--overlay-inset);
+    align-items: start;
+}
+#journal-dialog::backdrop { background: rgb(0 0 0 / 20%); }
+#recent-messages {
+    height: 6lh;
+    margin: 0.5rem var(--content-inset) 0.125rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+    outline-offset: 2px;
+    scrollbar-width: none;
+    &::-webkit-scrollbar { display: none; }
+}
+#journal-scroll-thumb {
+    margin-top: 0.5rem;
+    width: 3px;
+    background: var(--muted);
+    border-radius: 2px;
+    pointer-events: none;
+}
+#journal-dialog .view-bar { padding-block: var(--panel-gap); }
+@media (prefers-reduced-motion: no-preference) {
+    #journal-dialog[open] { animation: expand-journal 150ms ease-out; }
+    @keyframes expand-journal {
+        from { clip-path: inset(34% 0 round var(--panel-radius)); }
+        to { clip-path: inset(0 round var(--overlay-radius)); }
+    }
+}
+
 :root:has(#message-dialog[open]) { overflow: hidden; }
 #message-dialog {
     position: fixed;
@@ -3119,13 +3169,13 @@ main.picker-expanded .controls, .choosing .controls:has(#stat-method-character:n
 #message-dialog[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 #message-dialog[open]:has(> #hud) { grid-template-rows: auto minmax(0, 1fr) auto; }
 #message-dialog::backdrop { background: rgb(0 0 0 / 65%); }
-#message-dialog .view-bar { border-bottom: var(--list-divider); }
-.view-bar:has(> :is(#message-search-toggle, #knowledge-search-toggle):not([hidden])) {
+:is(#journal-dialog, #message-dialog) .view-bar { border-bottom: var(--list-divider); }
+.view-bar:has(> :is(#expand-journal, #message-search-toggle, #knowledge-search-toggle):not([hidden])) {
     grid-template-columns: [title] minmax(0, 1fr) auto;
     gap: 0.375rem;
     padding-inline: var(--content-inset);
 }
-:is(#knowledge-search-toggle, #message-search-toggle) { display: grid; place-items: center; min-width: 44px; color: var(--accent); }
+:is(#knowledge-search-toggle, #message-search-toggle, #expand-journal) { display: grid; place-items: center; min-width: 44px; color: var(--accent); }
 :is(#knowledge-search-toggle, #message-search-toggle)[aria-expanded="false"] svg > path,
 :is(#knowledge-search-toggle, #message-search-toggle)[aria-expanded="true"] svg > g { display: none; }
 #knowledge-search, #message-search, #message-search-status { grid-column: 1 / -1; }
@@ -3220,7 +3270,7 @@ main.menu-open:has(> .controls > #option-digits:not([hidden])) {
     height: auto;
     > .view, > .controls { flex-basis: auto; }
 }
-#message-dialog .view-bar h2, .view-bar:has(#knowledge-search-toggle:not([hidden])) h2,
+:is(#journal-dialog, #message-dialog) .view-bar h2, .view-bar:has(#knowledge-search-toggle:not([hidden])) h2,
 .menu-open .view-bar h2, .picker-bar h2 {
     color: var(--text);
     font-size: 1.125rem;

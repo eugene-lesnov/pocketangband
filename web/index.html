@@ -566,6 +566,20 @@
             <fieldset id="swipe-actions" aria-label="Current actions" disabled hidden></fieldset>
         </div>
     </main>
+    <dialog id="journal-dialog" aria-labelledby="journal-dialog-title">
+        <header class="view-bar">
+            <h2 id="journal-dialog-title">Recent messages</h2>
+            <button id="expand-journal" type="button" aria-label="Message recall" title="Message recall"
+                aria-haspopup="dialog" aria-controls="message-dialog">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/>
+                </svg>
+            </button>
+        </header>
+        <div id="recent-messages" tabindex="0" autofocus></div>
+        <span id="journal-scroll-thumb" aria-hidden="true" hidden></span>
+    </dialog>
     <dialog id="message-dialog" aria-labelledby="message-dialog-title">
         <section class="view">
             <header class="view-bar">

@@ -187,6 +187,9 @@ const inputPrompt = document.querySelector("#input-prompt");
 const commandPrompt = document.querySelector("#command-prompt");
 const pickerPrompt = document.querySelector("#picker-prompt");
 const pickerWarning = document.querySelector("#picker-warning");
+const journalDialog = document.querySelector("#journal-dialog");
+const recentMessages = document.querySelector("#recent-messages");
+const journalScrollThumb = document.querySelector("#journal-scroll-thumb");
 const messageDialog = document.querySelector("#message-dialog");
 const hudPlaceholder = document.createElement("div");
 const messageDialogTitle = document.querySelector("#message-dialog-title");
@@ -2404,6 +2407,7 @@ function showMessagePause(data) {
     discoveryArrow.hidden = true;
 
     if (messagePause.hidden) messagePauseTrigger = document.activeElement;
+    journalDialog.close();
     if (messageDialog.open) messageDialog.close();
     mainView.inert = false;
     if (menu?.store && data.menu?.id === menu.id) {
@@ -2497,6 +2501,11 @@ function updatePrompt() {
     journal.hidden = messageRecall.hidden || !characterPanel.hidden || !inspectionPanel.hidden || !showJournal || saveNotice ||
         !hasMessages || (isChoosing() && journalHistory);
     messageRow.hidden = journal.hidden;
+    const expandable = canExpandJournal();
+    messageRecall.setAttribute("aria-controls", expandable ? "journal-dialog" : "message-dialog");
+    messageRecall.title = expandable ? "Recent messages" : "Message recall";
+    messageRecall.setAttribute("aria-label", messageRecall.title);
+    if (!expandable) journalDialog.close();
     if (journal.hidden && commandPrompt.hidden && messageDialog.open && messageRecallInput === undefined &&
         openPanel !== "menu") messageDialog.close();
 }
@@ -2529,10 +2538,24 @@ function renderJournal() {
     let entries = journalEntries ?? [];
     if (reason && !entries.includes(reason)) entries = [reason, ...entries];
     renderJournalPreview(journal, entries, { reason, history: journalHistory, turnStart: journalTurnStart });
+    if (journalDialog.open) {
+        const start = journalHistory ? Infinity : journalTurnStart ?? 0;
+        recentMessages.replaceChildren(...entries.map(entry => mapMessageRow(entry, (entry.id ?? 1) <= start)));
+        recentMessages.scrollTop = recentMessages.scrollHeight;
+        updateJournalScroll();
+    }
 }
 
 function renderPausedJournal() {
     if (pausedEntries?.length) renderJournalPreview(pausedRecall, pausedEntries);
+}
+
+function mapMessageRow(entry, muted, stop = false) {
+    const row = journalEntry({ ...entry, count: entry.count + (entry.previousCount ?? 0),
+        color: muted ? undefined : entry.color, summary: isMessageSummary(entry) });
+    row.classList.toggle("history", muted);
+    if (!muted && (entry.notice || entry.warning || stop || entry.exploreStop)) row.classList.add("notice");
+    return row;
 }
 
 function renderMapMessages(latest, entries, reason, turnStart) {
@@ -2545,19 +2568,11 @@ function renderMapMessages(latest, entries, reason, turnStart) {
         previous.findLast(entry => entry.recovery) || previous.findLast(entry => entry.attack) ||
         previous.findLast(entry => entry.incomingHit);
 
-    function messageRow(entry, muted) {
-        const row = journalEntry({ ...entry, count: entry.count + (entry.previousCount ?? 0),
-            color: muted ? undefined : entry.color, summary: isMessageSummary(entry) });
-        row.classList.toggle("history", muted);
-        if (!muted && (entry.notice || entry.warning || entry === reason || entry.exploreStop)) row.classList.add("notice");
-        return row;
-    }
-
     const style = getComputedStyle(latest);
     const lines = Number(style.getPropertyValue("--journal-lines"));
     const preview = entries.slice(-lines);
     if (important && !preview.includes(important)) preview[0] = important;
-    const rows = preview.map(entry => messageRow(entry, !current.includes(entry)));
+    const rows = preview.map(entry => mapMessageRow(entry, !current.includes(entry), entry === reason));
     latest.replaceChildren(...rows);
     const lineHeight = parseFloat(style.lineHeight);
     const heights = rows.map(row => Math.max(1, Math.round(row.getBoundingClientRect().height / lineHeight)));
@@ -2868,7 +2883,7 @@ function controlsHelp() {
             "Tap the eye icon to open the Monster list or Item list. In the Monster list, tap Sort by exp to sort by experience.",
             "Tap an entry with a known location to center the map on it. When available, choose Details to inspect it or “Walk to” to follow a route there."],
         ["Menus & navigation",
-            "Tap the three horizontal lines to open Menu. Tap a message or choose Message recall from Menu. Use the magnifying glass in Message recall or Knowledge to search.",
+            "Tap the three horizontal lines to open Menu. Tap a map message to see recent messages. Tap the expand icon or choose Message recall from Menu. Use the magnifying glass in Message recall or Knowledge to search.",
             "The map shows up to three lines of messages, newest at the bottom. Messages dim after your next turn, even during automatic movement. ×N counts consecutive repeats.",
             "Tap a menu row to select it. The current selection is highlighted. Dimmed actions are unavailable. A right arrow opens another page. Tap ⋯ for item actions.",
             "Use the up and down arrows in a panel heading to expand or collapse it. Item and spell pickers, visible lists and map details remember their size."],
@@ -3268,6 +3283,7 @@ function stop(message, failed) {
     playingGame = inspectingChoice = false;
     inventoryView = undefined;
     request = mode = undefined;
+    journalDialog.close();
     if (messageDialog.open) messageDialog.close();
     world = menu = undefined;
     context = {};
@@ -3799,6 +3815,7 @@ function handleWorkerMessage({ data }) {
             shortcutSerials = new WeakMap();
             shortcutPreview = undefined;
             request = mode = world = menu = undefined;
+            journalDialog.close();
             if (messageDialog.open) messageDialog.close();
             context = {};
             mapDirectionAction = undefined;
@@ -6681,7 +6698,61 @@ function openMessageRecall(inputRequest, postmortem = false) {
     worker.postMessage({ type: "message-recall", recall: ++messageRecallRequest });
 }
 
-messageRecall.addEventListener("click", () => openMessageRecall());
+function canExpandJournal() {
+    return !journal.hidden && journal.parentElement === messageRecall && main.classList.contains("in-world") &&
+        (journalExploreStop?.message || journalEntries?.some(entry => entry.text.trim()));
+}
+
+function updateJournalScroll() {
+    const { clientHeight, scrollHeight, scrollTop } = recentMessages;
+    const overflow = scrollHeight - clientHeight;
+    journalScrollThumb.hidden = overflow <= 0;
+    if (journalScrollThumb.hidden) return;
+    const height = Math.max(12, clientHeight * clientHeight / scrollHeight);
+    const progress = Math.max(0, Math.min(1, scrollTop / overflow));
+    journalScrollThumb.style.height = height + "px";
+    journalScrollThumb.style.transform = `translateY(${progress * (clientHeight - height)}px)`;
+}
+recentMessages.addEventListener("scroll", updateJournalScroll);
+
+function positionJournalDialog() {
+    if (!journalDialog.open) return;
+    const rect = journal.getBoundingClientRect();
+    journalDialog.style.left = rect.left + "px";
+    journalDialog.style.width = rect.width + "px";
+    const top = visualViewport?.offsetTop ?? 0;
+    const bottom = top + (visualViewport?.height ?? innerHeight);
+    const height = journalDialog.offsetHeight;
+    const centered = rect.top + (rect.height - height) / 2;
+    journalDialog.style.top = Math.max(top, Math.min(centered, bottom - height)) + "px";
+}
+
+messageRecall.addEventListener("click", () => {
+    if (!canExpandJournal()) return openMessageRecall();
+    journalDialog.showModal();
+    positionJournalDialog();
+    renderJournal();
+});
+let journalTap;
+journalDialog.addEventListener("pointerdown", event => {
+    journalTap = event.isPrimary && event.button === 0 ? { x: event.clientX, y: event.clientY } : undefined;
+});
+journalDialog.addEventListener("pointermove", event => {
+    if (journalTap && Math.hypot(event.clientX - journalTap.x, event.clientY - journalTap.y) > 8) {
+        journalTap = undefined;
+    }
+});
+journalDialog.addEventListener("pointercancel", () => {
+    journalTap = undefined;
+});
+journalDialog.addEventListener("click", event => {
+    if (event.detail && !journalTap) return;
+    journalTap = undefined;
+    journalDialog.close();
+    if (event.target.closest("#expand-journal")) openMessageRecall();
+});
+window.addEventListener("resize", positionJournalDialog);
+visualViewport?.addEventListener("resize", positionJournalDialog);
 pausedRecall.addEventListener("click", () => {
     if (!continueMessage.disabled) openMessageRecall();
 });
@@ -6724,7 +6795,7 @@ function usesMapSwipe() {
 function mapSwipeEnabled() {
     return usesMapSwipe() && activeView === views.map && !views.map.viewport.hidden && !openPanel && !menu &&
         mapCellActions.hidden && mapLists.hidden && !keyboardOpen &&
-        messagePause.hidden && !messageDialog.open && !document.hidden &&
+        messagePause.hidden && !journalDialog.open && !messageDialog.open && !document.hidden &&
         !saving && !deletingSave && !stopped && !applyingUpdate;
 }
 
@@ -7110,7 +7181,7 @@ document.addEventListener("keydown", (event) => {
         return;
     }
     cancelMapSwipe();
-    if (deleteSaveDialog.open || importSaveDialog.open || exportSaveDialog.open || messageDialog.open) return;
+    if (deleteSaveDialog.open || importSaveDialog.open || exportSaveDialog.open || journalDialog.open || messageDialog.open) return;
     if (menu?.search || event.target === knowledgeSearch) {
         if (event.isComposing) return;
         if (event.key === "Escape") {
