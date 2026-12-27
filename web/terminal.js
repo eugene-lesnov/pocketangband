@@ -4408,7 +4408,7 @@ function makeActionCommand(command, roguelike) {
 }
 
 function renderMapActions(state) {
-    const { actions, here, walkTo } = context.mapCell;
+    const { actions, here, walkTo, canFire, canFireNearest } = context.mapCell;
     const buttons = [];
     if (walkTo) buttons.push(makeInput("walk-to", 0, "Walk to"));
     const footer = [closeMapCellActions];
@@ -4427,9 +4427,9 @@ function renderMapActions(state) {
         if (here && key === keyCode(restCommand[0])) footer.push(button);
         else buttons.push(button);
     }
-    if (here && state?.quickActions?.launcher && !state.quickActions.commanding) {
+    if (canFire && state) {
         buttons.push(makeActionCommand(fireCommand, state.roguelike));
-        buttons.push(makeActionCommand(fireNearestCommand, state.roguelike));
+        if (canFireNearest) buttons.push(makeActionCommand(fireNearestCommand, state.roguelike));
     }
     mapCellActions.setAttribute("aria-label", here ? "Actions" : "Cell actions");
     mapActionButtons.replaceChildren(...buttons);

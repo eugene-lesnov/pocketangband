@@ -1678,9 +1678,9 @@ EM_JS(void, web_merge_shortcut, (unsigned from, unsigned to), {
     Module['shortcutMerges'].push({ from, to });
 });
 
-EM_JS(void, send_quick_actions, (bool commanding, int commanded_x, int commanded_y, bool magic, bool launcher), {
+EM_JS(void, send_quick_actions, (bool commanding, int commanded_x, int commanded_y, bool magic), {
     Module['worldQuickActions'] = {
-        commanding: !!commanding, magic: !!magic, launcher: !!launcher,
+        commanding: !!commanding, magic: !!magic,
         commandedMonster: commanded_x >= 0 && commanded_y >= 0 ? { x: commanded_x, y: commanded_y } : undefined,
         shortcuts: [],
     };
@@ -2126,7 +2126,7 @@ static void publish_quick_actions(void)
     if (controlled && monster_is_obvious(controlled) && !player->timed[TMD_IMAGE])
         commanded_cell = overhead_cell(controlled->grid);
     send_quick_actions(player->timed[TMD_COMMAND] != 0, commanded_cell.x, commanded_cell.y,
-        player->class->magic.total_spells > 0, player_can_fire(player, false));
+        player->class->magic.total_spells > 0);
     if (!player->timed[TMD_COMMAND]) publish_shortcuts();
 }
 
@@ -2606,17 +2606,25 @@ static bool can_offer_cast(void)
     return player_can_cast(player, false) && has_action_item(obj_can_cast_from, USE_INVEN | USE_FLOOR);
 }
 
+static bool has_fire_target(void)
+{
+    struct point_set *targets = target_get_monsters(TARGET_KILL, NULL, false);
+    bool available = point_set_size(targets) > 0;
+    point_set_dispose(targets);
+    return available;
+}
+
 static unsigned player_map_actions(struct loc grid, int object_count)
 {
     struct chunk *known = player->cave;
     struct object *light = equipped_item_by_slot_name(player, "light");
-    const int pack_and_floor = USE_INVEN | USE_FLOOR;
-    const int supplies = pack_and_floor | USE_QUIVER;
-    int food_locations = player_is_shapechanged(player) ? USE_FLOOR : pack_and_floor;
+    const int supplies = USE_INVEN | USE_FLOOR | USE_QUIVER;
     unsigned actions = (1U << MAP_REST) | staircase_actions(known, grid);
 
-    if (player_is_shapechanged(player)) actions |= 1U << MAP_RETURN_TO_NORMAL;
-    if (has_action_item(tval_is_edible, food_locations)) actions |= 1U << MAP_EAT;
+    if (player_is_shapechanged(player)) {
+        actions |= 1U << MAP_RETURN_TO_NORMAL;
+        if (has_action_item(tval_is_edible, USE_FLOOR)) actions |= 1U << MAP_EAT;
+    }
     if (player_can_refuel(player, false) && has_action_item(obj_can_refill, supplies))
         actions |= 1U << MAP_REFILL;
     if (!player_has(player, PF_UNLIGHT) && player->state.cur_light <= 0 &&
@@ -2630,7 +2638,8 @@ static unsigned player_map_actions(struct loc grid, int object_count)
     }
     if (!player->timed[TMD_IMAGE] && count_feats(NULL, square_isdiggable, false))
         actions |= 1U << MAP_TUNNEL;
-    if (player->upkeep->new_spells) actions |= 1U << MAP_STUDY;
+    if (player_can_study(player, false) && has_action_item(obj_can_study, USE_INVEN | USE_FLOOR))
+        actions |= 1U << MAP_STUDY;
     if (can_offer_cast()) actions |= 1U << MAP_CAST;
     return actions;
 }
@@ -2747,6 +2756,11 @@ EM_JS(void, enable_walk_to, (void), {
     Module['inputContext'].mapCell.walkTo = true;
 });
 
+EM_JS(void, enable_fire_actions, (bool nearest), {
+    Module['inputContext'].mapCell.canFire = true;
+    Module['inputContext'].mapCell.canFireNearest = !!nearest;
+});
+
 EM_JS(void, add_map_action, (int x, int y, int direction, int code, const char *label, int key,
         const char *keySequence, const char *detail, bool stair_route, const char *center_label), {
     const actions = Module['inputContext'].mapCell.actions;
@@ -2817,6 +2831,11 @@ static void describe_map_cell(int x, int y, struct loc grid, bool menu, unsigned
     unsigned untargeted = actions & ~nearby[DIR_TARGET].actions;
     describe_map_actions(x, y, 0, untargeted);
     if (here) {
+        if (!player->timed[TMD_COMMAND] && player_can_fire(player, false)) {
+            bool quiver_ammo = has_action_item(obj_can_fire, USE_QUIVER);
+            if (quiver_ammo || has_action_item(obj_can_fire, USE_INVEN | USE_FLOOR))
+                enable_fire_actions(quiver_ammo && has_fire_target());
+        }
         for (int dir = DIR_SW; dir <= DIR_NE; dir++) {
             const struct map_action_cell *cell = &nearby[dir];
             unsigned targeted = cell->actions & ~untargeted;

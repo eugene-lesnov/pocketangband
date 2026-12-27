@@ -7442,21 +7442,49 @@ diff --git a/src/ui-options.c b/src/ui-options.c
  	menu_set_cursor_x_offset(menu, 1); /* Place cursor in brackets. */
  	menu_select(menu, 0, false);
  
-@@ -1998,6 +2267,21 @@ static const menu_iter options_item_iter =
+@@ -1998,6 +2267,49 @@ static const menu_iter options_item_iter =
  	NULL
  };
  
 +#ifdef __EMSCRIPTEN__
++static bool web_has_ego_ignore_choices(void)
++{
++	for (int i = 0; i < z_info->e_max; i++) {
++		struct ego_item *ego = &e_info[i];
++		if (!ego->name || !ego->everseen) continue;
++		for (int type = ITYPE_NONE + 1; type < ITYPE_MAX; type++) {
++			if (ego_has_ignore_type(ego, type)) return true;
++		}
++	}
++	return false;
++}
++
 +static void web_render_item_options(struct menu *m)
 +{
++	bool available[TV_MAX] = { false };
++
++	for (int i = 1; i < z_info->k_max; i++) {
++		struct object_kind *kind = &k_info[i];
++		if (kind->name && (!kind->aware || tval_is_money_k(kind) ||
++				(kind->everseen && !kf_has(kind->kind_flags, KF_INSTA_ART))))
++			available[kind->tval] = true;
++	}
++
 +	web_set_menu(m, m->cursor, NULL);
 +	web_set_menu_title(m->title);
 +	for (int i = 0; i < m->count; i++) {
 +		if (!valid_options_item(m, i)) continue;
-+		const char *name = i < N_ELEMENTS(sval_dependent) ?
-+			sval_dependent[i].desc :
-+			extra_item_options[i - N_ELEMENTS(sval_dependent) - 1].name;
-+		web_add_menu_row(i, name, NULL, NULL, tag_options_item(m, i), true);
++		const char *name;
++		bool enabled;
++		if (i < N_ELEMENTS(sval_dependent)) {
++			name = sval_dependent[i].desc;
++			enabled = available[sval_dependent[i].tval];
++		} else {
++			int extra = i - N_ELEMENTS(sval_dependent) - 1;
++			name = extra_item_options[extra].name;
++			enabled = extra_item_options[extra].action != ego_menu || web_has_ego_ignore_choices();
++		}
++		web_add_menu_row(i, name, NULL, NULL, tag_options_item(m, i), enabled);
 +	}
 +}
 +#endif
@@ -7464,7 +7492,7 @@ diff --git a/src/ui-options.c b/src/ui-options.c
  
  /**
   * Display and handle the main ignoring menu.
-@@ -2011,6 +2295,10 @@ void do_cmd_options_item(const char *title, int row)
+@@ -2011,6 +2323,10 @@ void do_cmd_options_item(const char *title, int row)
  				 N_ELEMENTS(extra_item_options) + 1, NULL);
  
  	menu.title = title;
@@ -7475,7 +7503,7 @@ diff --git a/src/ui-options.c b/src/ui-options.c
  	menu_layout(&menu, &SCREEN_REGION);
  
  	screen_save();
-@@ -2030,20 +2318,104 @@ void do_cmd_options_item(const char *title, int row)
+@@ -2030,20 +2346,104 @@ void do_cmd_options_item(const char *title, int row)
   * Main menu definitions and display
   * ------------------------------------------------------------------------ */
  
@@ -7580,7 +7608,7 @@ diff --git a/src/ui-options.c b/src/ui-options.c
  	{ 0, 0, NULL, NULL },
  	{ 0, 's', "Save subwindow setup to pref file", do_dump_options },
  	{ 0, 't', "Save autoinscriptions to pref file", do_dump_autoinsc },
-@@ -2053,9 +2425,31 @@ static menu_action option_actions[] =
+@@ -2053,9 +2453,31 @@ static menu_action option_actions[] =
  	{ 0, 'e', "Edit keymaps (advanced)", do_cmd_keymaps },
  	{ 0, 'c', "Edit colours (advanced)", do_cmd_colors },
  	{ 0, 'v', "Save visuals (advanced)", do_cmd_visuals },
@@ -7612,7 +7640,7 @@ diff --git a/src/ui-options.c b/src/ui-options.c
  /**
   * Display the options main menu.
   */
-@@ -2068,6 +2462,10 @@ void do_cmd_options(void)
+@@ -2068,6 +2490,10 @@ void do_cmd_options(void)
  
  		option_menu->title = "Options Menu";
  		option_menu->flags = MN_CASELESS_TAGS;
@@ -7623,7 +7651,7 @@ diff --git a/src/ui-options.c b/src/ui-options.c
  	}
  
  	screen_save();
-@@ -2081,8 +2479,10 @@ void do_cmd_options(void)
+@@ -2081,8 +2507,10 @@ void do_cmd_options(void)
  
  void cleanup_options(void)
  {
