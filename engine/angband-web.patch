@@ -1915,7 +1915,7 @@ index 956ef26..e7e9d6c 100644
 +void web_set_list_entry(wchar_t symbol, int symbol_attr, int race, int object);
 +void web_set_list_row_cell(int dx, int dy);
 +struct textblock;
-+struct keypress web_show_details(struct textblock *tb, const char *header, int browse_key);
++struct keypress web_show_details(struct textblock *tb, const char *header, int browse_key, struct object *obj);
 +void web_show_monster_lore(struct textblock *tb, const char *name, uint8_t attr, wchar_t symbol);
 +void web_set_overview(int width, int height);
 +void web_set_history(const char *text);
@@ -2007,7 +2007,7 @@ index 956ef26..e7e9d6c 100644
 +void web_add_menu_row(int index, const char *name, const char *detail,
 +	const char *price, char key, bool enabled);
 +void web_set_menu_row_color(int attr, bool unaffordable);
-+void web_set_menu_spell(const char *info, int attr);
++void web_set_menu_spell(const char *info, int attr, int index);
 +struct class_spell;
 +int web_spell_cost(char *detail, size_t len, const struct class_spell *spell);
 +const char *web_spell_detail(int index, char *detail, size_t len,
@@ -2426,7 +2426,7 @@ diff --git a/src/ui-store.c b/src/ui-store.c
 +		int keymap = OPT(player, rogue_like_commands) ? KEYMAP_MODE_ROGUE : KEYMAP_MODE_ORIG;
 +		browse_key = cmd_lookup_key(CMD_BROWSE_SPELL, keymap);
 +	}
-+	struct keypress choice = web_show_details(tb, header, browse_key);
++	struct keypress choice = web_show_details(tb, header, browse_key, NULL);
 +	bool browse = browse_key && choice.code == browse_key;
 +#else
 +	region area = { 0, 0, 0, 0 };
@@ -4305,6 +4305,18 @@ index 372be5a..469c78c 100644
  	cmdkey = cmd_lookup_key(selected, mode);
  
  	switch (selected) {
+@@ -816,7 +840,11 @@ int context_menu_object(struct object *obj)
+ 			object_desc(header, sizeof(header), obj,
+ 				ODESC_PREFIX | ODESC_FULL, player);
+ 
++#ifdef __EMSCRIPTEN__
++			web_show_details(tb, header, 0, obj);
++#else
+ 			textui_textblock_show(tb, area, format("%s", header));
++#endif
+ 			textblock_free(tb);
+ 			return 2;
+ 
 @@ -1153,10 +1157,47 @@ static void cmd_sub_entry(struct menu *menu, int oid, bool cursor, int row,
  	}
  }
@@ -4778,7 +4790,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  	/* Require at least one legal choice */
  	if (allow_inven || allow_equip || allow_quiver || allow_floor) {
  		/* Use throwing menu if at all possible */
-@@ -1654,7 +1757,7 @@ void display_object_recall_interactive(struct object *obj)
+@@ -1654,12 +1757,16 @@ void display_object_recall_interactive(struct object *obj)
  	char header_buf[120];
  	textblock *tb;
  
@@ -4787,7 +4799,16 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  
  	tb = object_info(obj, OINFO_NONE);
  	object_desc(header_buf, sizeof(header_buf), obj,
-@@ -1674,10 +1777,14 @@ void textui_obj_examine(void)
+ 		ODESC_PREFIX | ODESC_FULL, player);
++#ifdef __EMSCRIPTEN__
++	web_show_details(tb, header_buf, 0, obj);
++#else
+ 	textui_textblock_show(tb, SCREEN_REGION, header_buf);
++#endif
+ 	textblock_free(tb);
+ }
+ 
+@@ -1674,10 +1781,14 @@ void textui_obj_examine(void)
  	region local_area = { 0, 0, 0, 0 };
  
  	struct object *obj;
@@ -4803,6 +4824,18 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  		return;
  
  	/* Track object for object recall */
+@@ -1688,7 +1799,11 @@ void textui_obj_examine(void)
+ 	object_desc(header_buf, sizeof(header_buf), obj,
+ 		ODESC_PREFIX | ODESC_FULL | ODESC_CAPITAL, player);
+ 
++#ifdef __EMSCRIPTEN__
++	web_show_details(tb, header_buf, 0, obj);
++#else
+ 	textui_textblock_show(tb, local_area, header_buf);
++#endif
+ 	textblock_free(tb);
+ }
+ 
 diff --git a/src/ui-mon-list.c b/src/ui-mon-list.c
 --- a/src/ui-mon-list.c
 +++ b/src/ui-mon-list.c
@@ -4972,7 +5005,7 @@ diff --git a/src/ui-output.c b/src/ui-output.c
  {
 +#ifdef __EMSCRIPTEN__
 +	(void)orig_area;
-+	return web_show_details(tb, header, 0);
++	return web_show_details(tb, header, 0, NULL);
 +#else
  	/* xxx on resize this should be recalculated */
  	region area = region_calculate(orig_area);
@@ -6769,7 +6802,7 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
 +		}
 +		web_add_menu_row(i, legible ? spell->name : "(illegible)",
 +			legible ? detail : NULL, NULL, m->selections[i], valid);
-+		web_set_menu_spell(status, attr);
++		web_set_menu_spell(status, attr, d->show_description && i == m->cursor ? index : -1);
 +		if (d->show_description && i == m->cursor &&
 +				spell_okay_to_browse(player, index)) {
 +			textblock *tb = web_spell_description(index);

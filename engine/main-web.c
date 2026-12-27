@@ -794,14 +794,17 @@ EM_JS(void, set_book_browse_key, (int key), {
     Module['inputContext'].browseKey = String.fromCharCode(key);
 });
 
+static void offer_item_shortcuts(struct object *obj);
+
 static struct keypress show_details(textblock *tb, const char *header, int browse_key,
-        uint8_t attr, wchar_t symbol)
+        uint8_t attr, wchar_t symbol, struct object *obj)
 {
     enum web_input_mode previous = web_set_input_mode(WEB_INPUT_DETAILS);
     const char *previous_prompt = web_set_prompt(header);
     /* screen_save() redraws the map and erases the active targeting path. */
     if (previous != WEB_INPUT_TARGET) screen_save();
     publish_details(tb, "screen");
+    if (obj && object_is_carried(player, obj)) offer_item_shortcuts(obj);
     if (symbol) publish_menu_symbol(attr, symbol, "detail", NULL);
     if (browse_key) set_book_browse_key(browse_key);
     struct keypress choice = inkey();
@@ -811,14 +814,14 @@ static struct keypress show_details(textblock *tb, const char *header, int brows
     return choice;
 }
 
-struct keypress web_show_details(textblock *tb, const char *header, int browse_key)
+struct keypress web_show_details(textblock *tb, const char *header, int browse_key, struct object *obj)
 {
-    return show_details(tb, header, browse_key, 0, 0);
+    return show_details(tb, header, browse_key, 0, 0, obj);
 }
 
 void web_show_monster_lore(textblock *tb, const char *name, uint8_t attr, wchar_t symbol)
 {
-    show_details(tb, name, 0, attr, symbol);
+    show_details(tb, name, 0, attr, symbol, NULL);
 }
 
 EM_JS(void, web_set_overview, (int width, int height), {
@@ -1518,14 +1521,17 @@ void web_set_menu_row_color(int attr, bool unaffordable)
     set_menu_row_color(color, unaffordable);
 }
 
-EM_JS(void, set_menu_spell, (const char *info), {
-    Module['inputMenu'].rows.at(-1).spellInfo = info ? UTF8ToString(info).trim() : "";
+EM_JS(void, set_menu_spell, (const char *info, int index), {
+    const row = Module['inputMenu'].rows.at(-1);
+    row.spellInfo = info ? UTF8ToString(info).trim() : "";
+    if (index >= 0) row.shortcut = Module['worldQuickActions']?.shortcuts.find(entry =>
+        entry.id.startsWith("cast:" + index + ":"));
 });
 
-void web_set_menu_spell(const char *info, int attr)
+void web_set_menu_spell(const char *info, int attr, int index)
 {
     web_set_menu_row_color(attr, false);
-    set_menu_spell(info);
+    set_menu_spell(info, index);
 }
 
 EM_JS(void, web_menu_action, (int key, const char *label), {
@@ -1690,18 +1696,14 @@ struct web_shortcut {
     struct object *item;
     const struct class_spell *spell;
     int count;
+    bool multiple;
     const char *reason;
 };
 
 static cmd_code shortcut_command(struct object *obj)
 {
     if (!obj->known || obj->known->kind != obj->kind) return CMD_NULL;
-    if (tval_is_wearable(obj)) {
-        if (obj->kind->flavor && !object_flavor_is_aware(obj)) return CMD_NULL;
-        if (!object_effect(obj->known) || object_effect(obj->known) != object_effect(obj))
-            return CMD_NULL;
-        return obj_is_activatable(obj) ? CMD_ACTIVATE : CMD_NULL;
-    }
+    if (obj_is_activatable(obj)) return CMD_ACTIVATE;
     if (tval_is_potion(obj)) return CMD_QUAFF;
     if (tval_is_scroll(obj)) return CMD_READ_SCROLL;
     if (tval_is_wand(obj)) return CMD_USE_WAND;
@@ -1739,7 +1741,7 @@ static void add_item_shortcut(struct web_shortcut *list, int first, int *count,
                 (projectile && !tval_can_have_charges(obj) && !tval_is_rod(obj) &&
                     object_stackable(list[j].item, obj, OSTACK_LIST)))
             list[j].count += obj->number;
-        else list[j].reason = "Multiple items";
+        else list[j].multiple = true;
         string_free(id);
         return;
     }
@@ -1749,6 +1751,39 @@ static void add_item_shortcut(struct web_shortcut *list, int first, int *count,
     list[(*count)++] = (struct web_shortcut) {
         .id = id, .command = command, .item = obj, .count = obj->number, .reason = reason
     };
+}
+
+static void collect_item_shortcuts(struct web_shortcut *list, int first, int *count,
+        struct object *obj, bool equipped)
+{
+    if (!obj || !obj->known || obj->known->kind != obj->kind) return;
+    cmd_code command = shortcut_command(obj);
+    if (command != CMD_NULL && equipped == (command == CMD_ACTIVATE))
+        add_item_shortcut(list, first, count, obj, command);
+    if (!equipped && tval_is_ammo(obj))
+        add_item_shortcut(list, first, count, obj, CMD_FIRE);
+    if (obj_can_throw(obj)) add_item_shortcut(list, first, count, obj, CMD_THROW);
+}
+
+EM_JS(void, offer_item_shortcut, (const char *id), {
+    const key = UTF8ToString(id);
+    const choice = Module['worldQuickActions']?.shortcuts.find(entry => entry.id === key);
+    if (choice) {
+        const context = Module['inputContext'];
+        if (!context.shortcuts) context.shortcuts = [];
+        context.shortcuts.push(choice);
+    }
+});
+
+static void offer_item_shortcuts(struct object *obj)
+{
+    struct web_shortcut list[3];
+    int count = 0;
+    collect_item_shortcuts(list, 0, &count, obj, object_is_equipped(player->body, obj));
+    for (int i = 0; i < count; ++i) {
+        offer_item_shortcut(list[i].id);
+        string_free(list[i].id);
+    }
 }
 
 static int collect_shortcuts(struct web_shortcut **out)
@@ -1763,24 +1798,24 @@ static int collect_shortcuts(struct web_shortcut **out)
     int n = books ? scan_items(books, capacity, player, USE_INVEN | USE_FLOOR, obj_can_cast_from) : 0;
     for (int i = 0; i < magic->num_books; i++) {
         const struct class_book *book = &magic->books[i];
-        const char *reason = NULL;
+        bool multiple = false;
         struct object *obj = NULL;
         for (int j = 0; j < n; j++) {
             if (player_object_to_book(player, books[j]) != book) continue;
             if (obj && object_is_carried(player, obj) && !object_is_carried(player, books[j])) continue;
             if (obj && obj->note != books[j]->note) {
-                reason = "Multiple books";
+                multiple = true;
                 break;
             }
             if (!obj) obj = books[j];
         }
-        if (!obj) reason = "No book";
         for (int j = 0; j < book->num_spells; j++) {
             const struct class_spell *spell = &book->spells[j];
             if (!spell_okay_to_cast(player, spell->sidx)) continue;
             list[count++] = (struct web_shortcut) {
                 .id = string_make(format("cast:%d:%s", spell->sidx, spell->name)),
-                .command = CMD_CAST, .spell = spell, .item = obj, .reason = reason
+                .command = CMD_CAST, .spell = spell, .item = obj, .multiple = multiple,
+                .reason = obj ? NULL : "No book"
             };
         }
     }
@@ -1793,13 +1828,7 @@ static int collect_shortcuts(struct web_shortcut **out)
         bool equipped = slot >= z_info->quiver_size;
         struct object *obj = slot < 0 ? player->upkeep->inven[i] :
             equipped ? slot_object(player, slot - z_info->quiver_size) : player->upkeep->quiver[slot];
-        if (!obj || !obj->known || obj->known->kind != obj->kind) continue;
-        cmd_code command = shortcut_command(obj);
-        if (command != CMD_NULL && equipped == (command == CMD_ACTIVATE))
-            add_item_shortcut(list, first_item, &count, obj, command);
-        if (!equipped && tval_is_ammo(obj))
-            add_item_shortcut(list, first_item, &count, obj, CMD_FIRE);
-        if (obj_can_throw(obj)) add_item_shortcut(list, first_item, &count, obj, CMD_THROW);
+        collect_item_shortcuts(list, first_item, &count, obj, equipped);
     }
     return count;
 }
@@ -1807,7 +1836,7 @@ static int collect_shortcuts(struct web_shortcut **out)
 EM_JS(void, add_shortcut, (const char *id, const char *verb, const char *name, int mana,
         const char *cost, int max_damage,
         const char *noun, const char *reason, const char *missing, unsigned serial, int amount,
-        bool charges, int ready, const char *alternate_id), {
+        bool charges, int ready, const char *alternate_id, bool multiple), {
     const word = UTF8ToString(verb);
     const action = word[0].toUpperCase() + word.slice(1);
     const actions = Module['worldQuickActions'];
@@ -1816,7 +1845,7 @@ EM_JS(void, add_shortcut, (const char *id, const char *verb, const char *name, i
         actions.spellGroup = singular[0].toUpperCase() + singular.slice(1) + "s";
     }
     actions.shortcuts.push({
-        id: UTF8ToString(id), action, label: action + " " + UTF8ToString(name),
+        id: UTF8ToString(id), action, label: action + " " + UTF8ToString(name), multiple: !!multiple,
         mana, maxDamage: max_damage, serial, alternateId: alternate_id ? UTF8ToString(alternate_id) : undefined,
         cost: cost ? UTF8ToString(cost) : undefined,
         amount: amount < 0 ? (ready === 0 ? "Charging" : "") : ready >= 0 ? ready + "/" + amount + " ready" :
@@ -1845,18 +1874,18 @@ static void publish_shortcuts(void)
             max_damage = web_spell_cost(cost, sizeof(cost), spell);
             missing = "Not learned";
         } else {
-            object_desc(name, sizeof(name), obj, ODESC_SINGULAR | ODESC_COMBAT, player);
+            object_desc(name, sizeof(name), obj, ODESC_SINGULAR | (entry->multiple ? 0 : ODESC_COMBAT), player);
             if (entry->command == CMD_ACTIVATE) {
                 missing = "Not equipped";
-                if (obj->timeout) ready = 0;
+                if (!entry->multiple && obj->timeout) ready = 0;
             } else if (entry->command == CMD_FIRE || entry->command == CMD_THROW) {
                 missing = "Not available";
-                amount = entry->count;
+                if (!entry->multiple) amount = entry->count;
                 if (object_is_equipped(player->body, obj)) my_strcat(name, " (equipped)", sizeof(name));
-            } else if (tval_can_have_charges(obj) && object_flavor_is_aware(obj)) {
+            } else if (!entry->multiple && tval_can_have_charges(obj) && object_flavor_is_aware(obj)) {
                 charges = true;
                 amount = obj->pval;
-            } else {
+            } else if (!entry->multiple) {
                 amount = entry->count;
                 if (tval_is_rod(obj)) ready = amount - number_charging(obj);
             }
@@ -1866,12 +1895,13 @@ static void publish_shortcuts(void)
             }
         }
         char *alternate_id = NULL;
-        if (entry->command == CMD_THROW && !entry->reason && tval_is_melee_weapon(obj))
+        if (entry->command == CMD_THROW && !entry->reason && !entry->multiple && tval_is_melee_weapon(obj))
             alternate_id = item_shortcut_id(obj, CMD_THROW, !object_is_equipped(player->body, obj));
         add_shortcut(entry->id, cmd_verb(entry->command), name, entry->spell ? entry->spell->smana : -1,
             entry->spell ? cost : NULL, max_damage,
             entry->spell ? entry->spell->realm->spell_noun : NULL, entry->reason, missing,
-            entry->spell ? 0 : obj->web_serial, amount, charges, ready, alternate_id);
+            entry->spell || entry->multiple ? 0 : obj->web_serial, amount, charges, ready, alternate_id,
+            entry->multiple);
         string_free(alternate_id);
         string_free(entry->id);
     }
@@ -1915,6 +1945,10 @@ EMSCRIPTEN_KEEPALIVE void web_shortcut_choices(int first)
             }
             status = web_spell_detail(index, detail, sizeof(detail), info, sizeof(info), &attr);
             description = web_spell_description(index);
+        } else if (entry->multiple) {
+            attr = obj->kind->base->attr;
+            my_strcpy(detail, "Multiple items", sizeof(detail));
+            description = textblock_new();
         } else {
             attr = obj->kind->base->attr;
             bool projectile = command == CMD_FIRE || command == CMD_THROW;
@@ -1986,6 +2020,60 @@ static bool queue_shortcut(void)
     return queued;
 }
 
+static const struct web_shortcut *choosing_shortcut;
+
+static bool matches_shortcut(const struct object *obj)
+{
+    const struct web_shortcut *entry = choosing_shortcut;
+    if (!entry || obj->kind != entry->item->kind) return false;
+    if (entry->spell) return obj_can_cast_from(obj);
+    if (!obj->known || obj->known->kind != obj->kind) return false;
+    if (entry->command == CMD_THROW && !obj_can_throw(obj)) return false;
+    if (entry->command == CMD_ACTIVATE && !obj_is_activatable(obj)) return false;
+    char *id = item_shortcut_id(obj, entry->command, object_is_equipped(player->body, obj));
+    bool match = streq(id, entry->id);
+    string_free(id);
+    return match;
+}
+
+static bool choose_shortcut_item(struct web_shortcut *entry, struct command *cmd, bool confirm)
+{
+    const char *prompt;
+    int mode = USE_INVEN | SHOW_FAIL;
+    switch (entry->command) {
+    case CMD_CAST:
+        prompt = "Cast which book?";
+        mode = object_is_carried(player, entry->item) ? USE_INVEN : USE_FLOOR;
+        break;
+    case CMD_ACTIVATE:
+        prompt = "Activate which item?";
+        mode = USE_EQUIP | SHOW_FAIL;
+        break;
+    case CMD_FIRE:
+        prompt = "Fire which ammunition?";
+        mode = USE_INVEN | USE_QUIVER | QUIVER_TAGS;
+        break;
+    case CMD_THROW:
+        prompt = "Throw which item?";
+        mode = USE_INVEN | USE_QUIVER | USE_EQUIP;
+        break;
+    case CMD_USE_WAND: prompt = "Aim which wand?"; break;
+    case CMD_USE_STAFF: prompt = "Use which staff?"; break;
+    case CMD_USE_ROD: prompt = "Zap which rod?"; break;
+    default: return false;
+    }
+    struct object *choice = NULL;
+    choosing_shortcut = entry;
+    bool selected = confirm ?
+        get_item(&choice, prompt, "No choices available.", entry->command, matches_shortcut, mode) :
+        cmd_get_arg_item(cmd, entry->spell ? "book" : "item", &choice) == CMD_OK &&
+            choice && item_is_available(choice) && matches_shortcut(choice);
+    choosing_shortcut = NULL;
+    if (!selected || !choice) return false;
+    entry->item = choice;
+    return true;
+}
+
 bool web_prepare_shortcut(struct command *cmd, bool confirm)
 {
     struct web_shortcut entry;
@@ -1994,16 +2082,16 @@ bool web_prepare_shortcut(struct command *cmd, bool confirm)
         msg("You cannot repeat the previous command.");
         return false;
     }
+    int mode = OPT(player, rogue_like_commands) ? KEYMAP_MODE_ROGUE : KEYMAP_MODE_ORIG;
+    int key = cmd_lookup_key(cmd->code, mode);
+    bool ready = cmd->code == entry.command && (!confirm || key_confirm_command(key));
+    if (ready && entry.multiple) ready = choose_shortcut_item(&entry, cmd, confirm);
     string_free(entry.id);
-    if (cmd->code != entry.command) return false;
+    if (!ready) return false;
     if (confirm) {
-        int mode = OPT(player, rogue_like_commands) ? KEYMAP_MODE_ROGUE : KEYMAP_MODE_ORIG;
-        int key = cmd_lookup_key(cmd->code, mode);
-        if (!key_confirm_command(key) || !get_item_allow(entry.item, key, cmd->code, false)) return false;
+        if (!entry.multiple && !get_item_allow(entry.item, key, cmd->code, false)) return false;
         if (cmd->code == CMD_THROW && object_is_equipped(player->body, entry.item) &&
                 !verify_object("Throw", entry.item, player)) return false;
-        if (cmd->code == CMD_ACTIVATE && !object_is_known_artifact(entry.item) &&
-                !verify_object("Activate", entry.item, player)) return false;
     }
     cmd_set_arg_item(cmd, entry.spell ? "book" : "item", entry.item);
     if (entry.spell) cmd_set_arg_choice(cmd, "spell", entry.spell->sidx);

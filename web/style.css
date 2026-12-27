@@ -664,8 +664,6 @@ dt { color: var(--muted); }
 #map-info-actions button:enabled::after,
 #map-list-actions button:enabled::after,
 #actions-screen button:is([data-panel], .menu-link):where(:enabled)::after,
-#add-shortcut::after,
-.shortcut-toggle::after,
 #help-index button::after,
 .menu-rows .opens-page:enabled::after,
 .equipment-browser .menu-rows button:is(.equipment-slot, [data-name]):enabled::after {
@@ -1481,6 +1479,13 @@ main:has(#shortcut-sheet:not([hidden])) > #hud,
     overflow: clip;
 }
 #shortcut-title { flex: none; padding: 0.625rem; text-align: start; font-size: 1.125rem; color: var(--text); }
+#shortcut-title:has(+ #actions-screen > .shortcut-option)::before {
+    content: "Add shortcut";
+    display: block;
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+}
 #actions-screen[inert] button { opacity: 0.55; }
 #shortcut-sheet #actions-screen { min-height: 0; padding: 0; border-top: 0; overflow-anchor: none; }
 #shortcut-sheet #terminal-keys, #shortcut-feedback {
@@ -1500,42 +1505,49 @@ main:has(#shortcut-sheet:not([hidden])) > #hud,
     overflow-wrap: anywhere;
 }
 #shortcut-feedback button { color: var(--accent); padding-inline: 0.75rem; }
-#shortcut-actions { display: flex; flex: none; gap: 0.25rem; margin-top: 0.25rem; }
+#shortcut-actions { display: flex; flex: none; border-top: 1px solid var(--border); }
 #add-shortcut {
     flex: 1;
-    display: flex;
-    align-items: center;
     color: var(--accent);
-    padding-inline: 1rem 0.5rem;
+    background: transparent;
+    border: 0;
 }
+#shortcut-sheet #actions-screen:has(.shortcut-row) { gap: 0; }
 #actions-screen .shortcut-row {
     flex: none;
     display: grid;
-    gap: 0.25rem;
     min-width: 0;
+    --toggle-width: 48px;
+}
+.shortcut-row + .shortcut-row {
+    border-top: 1px solid var(--disabled-border);
+}
+.shortcut-row:has(.shortcut-tools) {
+    background: var(--button);
+    border-radius: 0.5rem;
+}
+.shortcut-row:last-child:has(.shortcut-tools) { margin-bottom: 0.375rem; }
+.shortcut-row:has(.shortcut-tools), .shortcut-row:has(.shortcut-tools) + .shortcut-row {
+    border-color: transparent;
 }
 .shortcut-main {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 48px;
-    border-radius: 0.5rem;
-    background: var(--button);
-    box-shadow: var(--button-edge);
+    grid-template-columns: minmax(0, 1fr) var(--toggle-width);
 }
-.shortcut-main:has([aria-disabled="true"]) {
-    background: var(--disabled-button);
-    box-shadow: inset 0 0 0 1px var(--disabled-border);
-}
-#actions-screen .shortcut-main button {
+#actions-screen .shortcut-row button {
     background: transparent;
     box-shadow: none;
 }
-#actions-screen .shortcut-main button:active { background: var(--pressed); }
+#actions-screen .shortcut-row button:enabled:active, #add-shortcut:active { background: var(--pressed); }
 #actions-screen .shortcut-main .shortcut-toggle {
     display: flex;
     align-items: center;
-    padding: 0 0.5rem 0 0;
+    justify-content: center;
+    padding: 0;
+    color: var(--muted);
+    font: 600 1.5rem/1 system-ui, sans-serif;
 }
-.shortcut-toggle[aria-expanded="true"]::after { transform: rotate(135deg); }
+#actions-screen .shortcut-main .shortcut-toggle[aria-expanded="true"] { color: var(--accent); }
 #actions-screen .shortcut-run > svg { width: 1rem; height: 1rem; fill: currentColor; }
 #actions-screen .shortcut-run span small {
     display: block;
@@ -1545,8 +1557,10 @@ main:has(#shortcut-sheet:not([hidden])) > #hud,
 #actions-screen .shortcut-tools {
     display: grid;
     gap: 0.25rem;
+    padding-inline-end: var(--toggle-width);
     grid-template-columns: minmax(5.5rem, 1.5fr) repeat(3, minmax(44px, 1fr));
 }
+#actions-screen .shortcut-tools:has(:nth-child(2):last-child) { grid-template-columns: 1fr 1fr; }
 #actions-screen .shortcut-tools button {
     display: flex;
     gap: 0.375rem;
@@ -1579,7 +1593,7 @@ main:has(#shortcut-sheet:not([hidden])) > #hud,
     font: 600 1rem/1.2 var(--mono);
     text-align: center;
 }
-#actions-screen .shortcut-run > kbd.unavailable, #pinned-shortcuts kbd.unavailable { color: var(--muted); }
+#actions-screen .shortcut-run[data-input] > kbd, #actions-screen .shortcut-run > kbd.unavailable { color: var(--muted); }
 #actions-screen .shortcut-run > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #actions-screen .shortcut-run small { flex: none; max-width: 35%; font-size: 0.8125rem; text-align: end; }
 #actions-screen .shortcut-run[aria-disabled="true"] { color: var(--muted); }
@@ -1594,6 +1608,7 @@ main:has(#shortcut-sheet:not([hidden])) > #hud,
     overflow-wrap: anywhere;
 }
 #actions-screen button.shortcut-option { min-height: 44px; align-items: center; }
+#actions-screen button.shortcut-option:only-child[aria-current="true"] { box-shadow: none; }
 #actions-screen .shortcut-count {
     flex: none;
     margin-inline-start: auto;
@@ -1702,6 +1717,10 @@ details[open] > summary::after {
     background: var(--panel);
 }
 @media (prefers-reduced-motion: no-preference) {
+    @keyframes shortcut-added {
+        from { background: var(--pressed); }
+    }
+    .shortcut-added { animation: shortcut-added 850ms ease-out; }
     #shortcut-sheet {
         transition: transform 150ms ease-out, opacity 150ms ease-out;
         @starting-style { transform: translateY(14px); opacity: 0; }
@@ -1850,13 +1869,25 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 }
 #pinned-shortcuts button {
     min-width: 0;
+    min-height: var(--swipe-play-height);
     padding: 0.125rem 0.25rem;
-    color: var(--accent);
+    color: var(--text);
     line-height: 1.1;
     overflow-wrap: anywhere;
     text-wrap: balance;
 }
+#play-keys #pinned-shortcuts button[aria-disabled="false"] {
+    background: color-mix(in srgb, var(--accent) 6%, var(--button));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+#pinned-shortcuts button:only-child {
+    justify-self: center;
+    width: calc((100% - 0.25rem) / 2);
+}
 #pinned-shortcuts small { color: var(--muted); font-size: 0.8125rem; margin-inline-start: 0.375rem; }
+#pinned-shortcuts .shortcut-cost { display: block; margin: 0.125rem 0 0; }
+#play-keys #pinned-shortcuts button:enabled:active { background: var(--pressed); }
+#pinned-shortcuts small span { white-space: nowrap; }
 #pinned-shortcuts button[aria-disabled="true"] {
     opacity: 1;
     color: var(--muted);
@@ -2036,7 +2067,7 @@ main.in-world.compact-aim > .view { --map-min-height: 6rem; }
 .keyboard-icon { vertical-align: middle; }
 #keyboard-toggle { color: var(--accent); }
 #terminal-keys > [hidden] { display: block !important; visibility: hidden; }
-#terminal-keys > :is(#edit-history, #birth-start-over, #birth-reroll, #character-dump, #shortcut-details, #assign-shortcut)[hidden],
+#terminal-keys > :is(#edit-history, #birth-start-over, #birth-reroll, #character-dump, #shortcut-details, #pin-shortcut, #assign-shortcut)[hidden],
 #terminal-keys.birth-confirmation-controls > [hidden],
 #terminal-keys.options-controls > [hidden],
 main:has(#help-screen:not([hidden])) #terminal-keys > [hidden] {
@@ -2047,6 +2078,7 @@ main:has(#help-screen:not([hidden])) #terminal-keys > [hidden] {
 #terminal-keys.single-row-controls > [hidden] { display: none !important; }
 #terminal-keys.single-row-controls:not([hidden]) { display: flex; }
 #terminal-keys.single-row-controls > button { flex: 1; }
+#terminal-keys.single-row-controls > #pin-shortcut { flex-grow: 1.35; }
 #terminal-keys.single-row-controls > #keyboard-toggle { flex: 0 0 60px; }
 #swipe-actions { display: grid; flex: none; margin-block-start: auto; }
 #swipe-actions > :is(#terminal-keys, #target-footer) {
@@ -2503,13 +2535,27 @@ main.inscribing #text-title { font-size: 1rem; }
 }
 .menu-rows .described-choice button[aria-current="true"] { background: transparent; box-shadow: none; }
 .described-choice:has(button:enabled:active) { outline-width: 2px; outline-offset: -2px; }
-.described-choice button:enabled::after {
+.described-choice > button[data-input]:enabled::after {
     content: "";
     position: absolute;
     inset: 0;
 }
 .described-choice:has(:focus-visible) { outline-width: 2px; outline-offset: -2px; }
 .described-choice button:focus-visible { outline: none; }
+:is(#details-screen, #picker-description) .detail-shortcut, #picker .described-choice .detail-shortcut {
+    position: relative;
+    display: block;
+    min-height: 44px;
+    width: 100%;
+    padding: 0.5rem;
+    text-align: center;
+    font-size: 0.875rem;
+    color: var(--accent);
+}
+:is(#details-screen, #picker-description) .detail-shortcut { margin-top: 0.5rem; }
+#picker .described-choice .detail-shortcut { background: transparent; box-shadow: none; }
+#picker .described-choice .detail-shortcut:disabled { color: var(--muted); }
+#picker .described-choice .detail-shortcut:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 .described-choice p {
     margin: 0;
     padding: 0 0.5625rem 0.5rem;

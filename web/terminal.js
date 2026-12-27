@@ -114,6 +114,7 @@ const cancelKey = document.querySelector("#cancel-key");
 const editHistory = document.querySelector("#edit-history");
 const confirmKey = document.querySelector("#confirm-key");
 const shortcutDetails = document.querySelector("#shortcut-details");
+const pinShortcut = document.querySelector("#pin-shortcut");
 const assignShortcut = document.querySelector("#assign-shortcut");
 const playKeys = document.querySelector("#play-keys");
 const padActions = document.querySelector("#pad-actions");
@@ -1631,6 +1632,10 @@ function closeInputPanel(closeKeyboard = true) {
         dismissMapActions();
         return true;
     }
+    if (shortcutPreview?.cancelReplacement) {
+        shortcutPreview.cancelReplacement();
+        return true;
+    }
     if (shortcutPreview?.list && !assignShortcut.hidden) {
         const { elements, scroll } = shortcutPreview.list;
         shortcutPreview.list = undefined;
@@ -2029,7 +2034,7 @@ function updateTerminalControls({ disabled, outcome, resultChild, stopVisible, t
         directMenu || targeting || (saveSlots && !menu?.rows.length));
     if (!shortcutGroups.has(openPanel) && openPanel !== "shortcutCommands") {
         shortcutPreview = undefined;
-        shortcutDetails.hidden = assignShortcut.hidden = true;
+        shortcutDetails.hidden = pinShortcut.hidden = assignShortcut.hidden = true;
     }
     confirmKey.disabled = !unavailable && ((mode === "retire" && retireDelay !== undefined) || context.trade?.amount === 0 ||
         context.quantity?.valid === false ||
@@ -2782,8 +2787,9 @@ function controlsHelp() {
         ["Shortcuts",
             "Tap Shortcuts → + Add shortcut to add a command, spell or item. Tap a shortcut to use it. Fire and Throw still let you aim. Tap a dimmed shortcut to see why it is unavailable.",
             "The key beside an item or spell shows its base command. For example, r starts Read a scroll. Tap the shortcut to read that specific scroll.",
-            "Tap the arrow beside a shortcut or hold the shortcut to show its actions. Pin up to two shortcuts above the controls. They follow the list order.",
-            "Use ↑ or ↓ to move a shortcut one place. Tap the trash icon to remove it or Undo to restore it. Changes are saved automatically."],
+            "Tap Add & pin to add a shortcut above the controls. You can also add shortcuts from an item's details or a spell's description.",
+            "Tap ⋯ beside a shortcut or hold the shortcut to show its actions. Pin up to two shortcuts above the controls. They follow the list order.",
+            "Use ↑ or ↓ to move a shortcut within its group. Tap the trash icon to remove it or Undo to restore it. Changes are saved automatically."],
         ["Targeting & looking",
             "Tap a monster or use ‹ and › to target it. Use Details to inspect it.",
             "Tap an empty grid to target it. Swipe or tap an arrow to move one grid at a time and target that location, even under a monster. If the action requires a monster, the cursor must be on one.",
@@ -2926,7 +2932,7 @@ function updateDetailsScreen() {
     const reading = !!(readingEntry || mapDetail);
     const opening = reading && listDetailsScreen.hidden;
     detailsScreen.hidden = !!list || reading || detail === undefined;
-    if (!detailsScreen.hidden) renderDescription(detailsScreen, detail);
+    if (!detailsScreen.hidden) renderItemDescription(detailsScreen, detail);
     listDetailsScreen.hidden = !reading;
     visibleListScreen.hidden = !list || reading;
     monsterSort.hidden = visibleListScreen.hidden || sortByExp === undefined;
@@ -4699,8 +4705,10 @@ function renderShortcut(element, { binding, pin }, index, available) {
     const reason = command ? "" : choice?.reason ?? binding.missing;
     const name = command ? command[1] : choice?.label ?? binding.label;
     const lowMana = choice?.mana > world.sp;
-    const amount = choice?.cost ? choice.cost + (lowMana ? " · SP " + world.sp : "") : choice?.amount;
-    const detail = [amount, reason].filter(Boolean).join(" · ");
+    const lethalDamage = choice?.maxDamage > world.hp;
+    const selection = choice?.multiple ? (choice.action === "Cast" ? "Choose book" : "Choose item") : "";
+    const amount = choice?.cost || choice?.amount || "";
+    const detail = [amount, lowMana && "SP " + world.sp, selection, reason].filter(Boolean).join(" · ");
     const pinned = pinnedShortcuts.contains(element);
     element.dataset.shortcut = index;
     element.setAttribute("aria-disabled", String(!!reason));
@@ -4714,25 +4722,45 @@ function renderShortcut(element, { binding, pin }, index, available) {
         element.dataset.value = binding.id;
     }
     const title = [pin ? "Pinned" : "", name, detail].filter(Boolean).join(" · ");
-    if (pinned && element.title === title && !choice?.maxDamage &&
-        element.querySelector(".key-hint")?.textContent === (keyNames.get(key) ?? key)) return;
+    if (pinned && element.title === title && !choice?.maxDamage) return;
     element.title = title;
     element.setAttribute("aria-label", title);
     const label = document.createElement("span");
     label.textContent = pinned && command ? command[3] : name;
     element.replaceChildren(label);
-    if (pinned) setKeyHint(element, key);
-    else if (key) addMenuShortcut(element, key);
-    if (pin && !pinned) label.before(menuIcon("pin"));
-    if (!command && key) element.setAttribute("aria-description", `${action[1]}: ${key}`);
+    if (!pinned && key) addMenuShortcut(element, key);
+    if (!pinned && !command && key) element.setAttribute("aria-description", `${action[1]}: ${key}`);
     if (reason) element.querySelector("kbd")?.classList.add("unavailable");
     if (detail) {
         const status = document.createElement("small");
-        status.textContent = pinned ? reason || amount : detail;
-        if (lowMana || reason || choice?.maxDamage > world.hp) status.className = "shortcut-warning";
+        if (!pinned) status.textContent = detail;
+        else if (reason) status.textContent = reason;
+        else if (selection && !amount) status.textContent = selection;
+        else if (amount.startsWith("×")) status.textContent = "\u2060" + amount;
+        else {
+            status.className = "shortcut-cost";
+            for (const [index, part] of amount.split(" · ").entries()) {
+                if (index) status.append("\u00a0· ");
+                const warning = index === 0 ? lowMana : lethalDamage;
+                const words = part.split(" ");
+                if (words.length > 2) {
+                    const prefix = document.createElement("span");
+                    if (warning) prefix.className = "shortcut-warning";
+                    prefix.textContent = words.slice(0, -2).join(" ");
+                    status.append(prefix, " ");
+                }
+                const value = document.createElement("span");
+                if (warning) value.className = "shortcut-warning";
+                value.textContent = words.slice(-2).join(" ");
+                status.append(value);
+            }
+            if (selection) status.append(" · " + selection);
+        }
+        if (reason || (!pinned && (lowMana || lethalDamage))) status.className = "shortcut-warning";
         if (pinned || reason) label.append(status);
         else element.append(status);
     }
+    if (pin && !pinned) element.append(menuIcon("pin"));
 }
 
 function shortcutGroupName(action) {
@@ -4747,11 +4775,9 @@ function shortcutError(message) {
     shortcutFeedback.replaceChildren(message);
 }
 
-function saveShortcuts(entries) {
-    if (request === undefined || mode !== "command" || !isShortcutPanel() || actionsScreen.hidden) return false;
+function storeShortcuts(entries) {
     if (!activeCharacter || activeCharacter.pendingShortcuts) {
-        shortcutError("Shortcuts unavailable. Save the game and try again.");
-        return false;
+        return "Shortcuts unavailable. Save the game and try again.";
     }
     const { slot, id } = activeCharacter;
     const previous = preferences.shortcuts;
@@ -4759,7 +4785,45 @@ function saveShortcuts(entries) {
     savePreferences();
     if (preferencesWriteFailed) {
         preferences.shortcuts = previous;
-        shortcutError("Could not save shortcuts. Check browser storage and try again.");
+        return "Could not save shortcuts. Check browser storage and try again.";
+    }
+}
+
+function renderItemDescription(element, detail) {
+    if (element.renderedDescription === detail) return;
+    renderDescription(element, detail);
+    for (const choice of context.shortcuts ?? []) element.append(detailShortcutButton(choice));
+}
+
+function detailShortcutButton(choice) {
+    const button = makeButton("");
+    button.className = "detail-shortcut";
+    function update() {
+        const saved = shortcutEntries().some(entry => entry.binding.id === choice.id);
+        button.disabled = saved;
+        button.textContent = (saved ? "Added" : "+ Add shortcut") + " · " + choice.action;
+        button.setAttribute("aria-label", (saved ? "Added " : "Add shortcut for ") + choice.label);
+    }
+    update();
+    button.onclick = () => {
+        if (request === undefined || !playingGame || !button.isConnected ||
+            !(context.shortcuts?.includes(choice) || menu?.rows.some(row => row.shortcut === choice))) return;
+        update();
+        if (button.disabled) return;
+        const error = storeShortcuts([...shortcutEntries(), { binding: savedShortcut(choice) }]);
+        if (error) {
+            button.textContent = error;
+            button.setAttribute("aria-label", error);
+        } else update();
+    };
+    return button;
+}
+
+function saveShortcuts(entries) {
+    if (request === undefined || mode !== "command" || !isShortcutPanel() || actionsScreen.hidden) return false;
+    const error = storeShortcuts(entries);
+    if (error) {
+        shortcutError(error);
         return false;
     }
     shortcutFeedback.hidden = true;
@@ -4768,11 +4832,38 @@ function saveShortcuts(entries) {
     return true;
 }
 
-function appendShortcut(binding) {
+function appendShortcut(pin) {
+    if (!shortcutPreview) return;
+    const binding = shortcutPreview.command ?? savedShortcut(shortcutPreview.choice);
     const entries = [...shortcutEntries(), { binding }];
+    if (pin) {
+        const slot = freePin(entries);
+        if (!slot) {
+            const elements = [...actionsScreen.children];
+            const scroll = actionsScreen.scrollTop;
+            const details = shortcutDetails.hidden;
+            shortcutDetails.hidden = pinShortcut.hidden = assignShortcut.hidden = true;
+            shortcutPreview.cancelReplacement = () => {
+                delete shortcutPreview.cancelReplacement;
+                actionsScreen.replaceChildren(...elements);
+                actionsScreen.scrollTop = scroll;
+                shortcutDetails.hidden = details;
+                pinShortcut.hidden = assignShortcut.hidden = false;
+                pinShortcut.focus({ preventScroll: true });
+            };
+            renderShortcutReplacement(entries, entries.length - 1, true);
+            actionsScreen.querySelector("button")?.focus();
+            return;
+        }
+        entries.at(-1).pin = slot;
+    }
+    finishShortcut(entries, entries.length - 1);
+}
+
+function finishShortcut(entries, index) {
     if (!saveShortcuts(entries)) return;
     showPanel("shortcuts", panelTrigger);
-    focusShortcut(entries.length - 1);
+    focusShortcut(index)?.classList.add("shortcut-added");
 }
 
 addShortcut.onclick = () => showPanel("addShortcut", panelTrigger);
@@ -4782,6 +4873,7 @@ function focusShortcut(index, selector = ".shortcut-run") {
     const button = row?.querySelector(selector) ?? addShortcut;
     button?.focus({ preventScroll: true });
     (row ?? button)?.scrollIntoView({ block: "nearest" });
+    return row;
 }
 
 function showShortcutTools(index, mode) {
@@ -4814,7 +4906,11 @@ function removeShortcut(entries, index, neighbor) {
     shortcutFeedback.hidden = false;
 }
 
-function renderShortcutReplacement(entries, index) {
+function freePin(entries) {
+    return [1, 2].find(slot => !entries.some(entry => entry.pin === slot));
+}
+
+function renderShortcutReplacement(entries, index, adding = false) {
     const title = document.createElement("h3");
     title.textContent = "Replace pinned shortcut";
     const buttons = [];
@@ -4824,15 +4920,19 @@ function renderShortcutReplacement(entries, index) {
         const button = makeButton((buttons.length + 1) + " · " + name);
         button.onclick = () => {
             const next = [...entries];
-            next[target] = { binding };
-            next[index] = { ...entries[index], pin };
-            if (saveShortcuts(next)) showShortcutTools(index);
+            next[target] = { ...entries[index], pin };
+            next[index] = { binding };
+            if (adding) finishShortcut(next, target);
+            else if (saveShortcuts(next)) showShortcutTools(target);
         };
         buttons.push(button);
     });
-    const cancel = makeButton("Cancel");
-    cancel.onclick = () => showShortcutTools(index);
-    actionsScreen.replaceChildren(title, ...buttons, cancel);
+    if (!adding) {
+        const cancel = makeButton("Cancel");
+        cancel.onclick = () => showShortcutTools(index);
+        buttons.push(cancel);
+    }
+    actionsScreen.replaceChildren(title, ...buttons);
 }
 
 function renderShortcuts() {
@@ -4858,7 +4958,7 @@ function renderShortcuts() {
         renderShortcut(run, entry, index, available);
         const name = run.getAttribute("aria-label");
         const expanded = shortcutTools?.index === index;
-        const toggle = makeButton("", "Actions for " + name);
+        const toggle = makeButton("⋯", "Actions for " + name);
         toggle.className = "shortcut-toggle";
         toggle.setAttribute("aria-expanded", String(expanded));
         toggle.onclick = () => showShortcutTools(index, expanded ? "close" : undefined);
@@ -4874,9 +4974,9 @@ function renderShortcuts() {
         if (entry.pin) pin.className = "unpin";
         pin.append(menuIcon("pin"), action);
         pin.onclick = () => {
-            if (!entry.pin && pins.length >= 2) return showShortcutTools(index, "replace");
+            const slot = freePin(entries);
+            if (!entry.pin && !slot) return showShortcutTools(index, "replace");
             const next = [...entries];
-            const slot = pins.some(i => entries[i].pin === 1) ? 2 : 1;
             next[index] = { binding: entry.binding, pin: entry.pin ? undefined : slot };
             if (saveShortcuts(next)) showShortcutTools(index);
         };
@@ -4897,7 +4997,10 @@ function renderShortcuts() {
         const previous = group[position - 1];
         const next = group[position + 1];
         remove.onclick = () => removeShortcut(entries, index, next ?? previous);
-        tools.append(pin, moveButton("up", previous), moveButton("down", next), remove);
+        tools.append(pin);
+        if (group.length > 1) tools.append(moveButton("up", previous), moveButton("down", next));
+        else remove.append("Remove");
+        tools.append(remove);
         row.append(tools);
     }
 
@@ -4922,7 +5025,7 @@ function shortcutGroupButton(panel, label) {
 }
 
 function renderShortcutCommands() {
-    shortcutDetails.hidden = assignShortcut.hidden = true;
+    shortcutDetails.hidden = pinShortcut.hidden = assignShortcut.hidden = true;
     const saved = new Set(shortcutEntries().map(entry => entry.binding));
     const buttons = [];
     for (const [title, entries] of shortcutCommandGroups) {
@@ -4936,12 +5039,14 @@ function renderShortcutCommands() {
             addMenuShortcut(button, button.dataset.previewKey);
             button.className = "shortcut-choice";
             button.disabled = saved.has(id);
+            if (button.disabled) button.append(addedMarker());
             button.onclick = () => {
                 shortcutPreview?.button.removeAttribute("aria-current");
                 shortcutPreview = { button, command: id };
                 button.focus({ preventScroll: true });
                 button.setAttribute("aria-current", "true");
-                assignShortcut.hidden = assignShortcut.disabled = false;
+                pinShortcut.hidden = assignShortcut.hidden = assignShortcut.disabled = false;
+                pinShortcut.setAttribute("aria-label", "Add and pin " + command[1]);
                 assignShortcut.textContent = "Add";
                 assignShortcut.setAttribute("aria-label", "Add " + command[1]);
                 shortcutFeedback.classList.remove("error");
@@ -4999,9 +5104,14 @@ function showShortcutDetails(scroll = actionsScreen.scrollTop) {
 }
 
 shortcutDetails.addEventListener("click", () => showShortcutDetails());
-assignShortcut.addEventListener("click", () => {
-    if (shortcutPreview) appendShortcut(shortcutPreview.command ?? savedShortcut(shortcutPreview.choice));
-});
+assignShortcut.addEventListener("click", () => appendShortcut(false));
+pinShortcut.addEventListener("click", () => appendShortcut(true));
+
+function addedMarker() {
+    const marker = document.createElement("small");
+    marker.textContent = "Added";
+    return marker;
+}
 
 function renderShortcutChoices(rows) {
     const saved = new Set(shortcutEntries().map(entry => entry.binding.id));
@@ -5025,12 +5135,14 @@ function renderShortcutChoices(rows) {
         button.type = "button";
         button.className = "shortcut-choice shortcut-option";
         renderShortcutLabel(button, row, choice);
+        if (saved.has(choice.id)) button.append(addedMarker());
         elements.push(button);
         function preview() {
             shortcutPreview?.button.removeAttribute("aria-current");
             shortcutPreview = { button, row, choice };
             button.setAttribute("aria-current", "true");
-            assignShortcut.disabled = saved.has(choice.id);
+            pinShortcut.hidden = assignShortcut.disabled = saved.has(choice.id);
+            pinShortcut.setAttribute("aria-label", "Add and pin " + choice.label);
             assignShortcut.textContent = assignShortcut.disabled ? "Added" : "Add";
             assignShortcut.setAttribute("aria-label", assignShortcut.textContent + " " + choice.label);
             button.scrollIntoView({ block: "nearest" });
@@ -5072,7 +5184,7 @@ function renderActionsPanel() {
         return;
     }
     if (shortcutGroups.has(openPanel)) {
-        shortcutDetails.hidden = assignShortcut.hidden = true;
+        shortcutDetails.hidden = pinShortcut.hidden = assignShortcut.hidden = true;
         const loading = document.createElement("div");
         loading.className = "menu-summary shortcut-option";
         loading.textContent = "Loading…";
@@ -5725,7 +5837,8 @@ function renderMenu(state, description = state?.listChoice || state?.equipment ?
         sections: menuSections, summary: menuSummary, items: menuItems, empty: menuEmpty } = activeList;
     menuScreen.hidden = !state;
     menuDescription.hidden = !description;
-    renderDescription(menuDescription, description);
+    if (inspectingChoice && description === context.detail) renderItemDescription(menuDescription, description);
+    else renderDescription(menuDescription, description);
     menuScreen.classList.toggle("options-menu", Boolean(state?.options));
     optionSaveStatus.hidden = !state?.options || !state.actions.length;
     const saveMessage = state?.defaultsSaved ? "Saved as defaults." : "";
@@ -5929,6 +6042,7 @@ function renderMenu(state, description = state?.listChoice || state?.equipment ?
             renderDescription(text, state.description);
             button.setAttribute("aria-describedby", text.id);
             choice.append(button, text);
+            if (row.shortcut) choice.append(detailShortcutButton(row.shortcut));
             choices.push(choice);
         } else if (saveSlots && row.enabled) {
             const controls = document.createElement("div");
