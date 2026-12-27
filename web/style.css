@@ -1362,13 +1362,22 @@ main:not(.in-world) #message-recall { grid-area: 1 / 2; margin: 0.25rem 0.25rem 
     margin: 0;
     padding: 0.25rem var(--content-inset);
 }
-.in-world :is(#journal, #paused-recall) .latest-message { --journal-lines: 3; max-height: 3lh; }
-.in-world #journal.notice #latest-message { overflow-y: auto; overscroll-behavior: contain; }
-.in-world #journal.explore-stop #latest-message { max-height: 5lh; }
-.in-world #journal.notice .journal-entry.notice .journal-text { display: block; }
-.in-world #journal.notice .journal-entry.warning .journal-text { display: block; color: var(--accent); font-weight: 600; }
-.journal-entry.summary .journal-text { color: var(--muted); }
-.in-world #journal:not(.history) #latest-message > .secondary:not(:last-child) { opacity: 0.75; }
+.in-world :is(#journal, #command-prompt[data-swipe-icon]), main.swipe-message-pause #paused-recall {
+    --journal-lines: 3;
+    --journal-text-height: calc(var(--journal-lines) * 1.2 * var(--journal-font-size));
+    height: max(44px, calc(var(--journal-text-height) + 0.5rem));
+}
+.in-world #journal, main.swipe-message-pause #paused-recall { font-size: var(--journal-font-size); line-height: 1.2; }
+.in-world #journal .journal-entry.notice .journal-text {
+    display: block;
+    max-height: calc(var(--journal-lines) * 1lh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.in-world #journal .journal-entry.warning:not(.history) .journal-text { color: var(--accent); font-weight: 600; }
+.in-world #journal .journal-entry.history { opacity: 0.75; }
+:root[data-theme="light"] .in-world #journal .journal-entry.history { opacity: 0.88; }
+.journal-entry.summary .journal-text, .journal-entry.history .journal-text,
 #journal.history :is(#earlier-messages, .journal-text, .journal-repeat) { color: var(--muted); }
 .in-world #message-recall:active #journal { background: var(--pressed); }
 

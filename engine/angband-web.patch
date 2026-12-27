@@ -1840,7 +1840,7 @@ diff --git a/src/ui-input.h b/src/ui-input.h
 index 956ef26..e7e9d6c 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
-@@ -24,6 +24,192 @@
+@@ -24,6 +24,194 @@
  #include "ui-event.h"
  #include "ui-term.h"
  
@@ -1873,6 +1873,8 @@ index 956ef26..e7e9d6c 100644
 +	char *buf, size_t size);
 +const char *web_set_text_prompt(const char *prompt);
 +void web_clear_displayed_messages(void);
++void web_begin_command(void);
++void web_commit_turn(void);
 +bool web_has_pending_messages(void);
 +void web_mark_messages_displayed(void);
 +bool web_capture_action_message(const char *message, int type);
@@ -10560,6 +10562,24 @@ index dd74242..5cac0a6 100644
  
  			/* Determine the level */
  			if (target_depth > player->depth) {
+@@ -986,11 +1006,17 @@ void process_player(void)
+ 		/* Get a command from the queue if there is one */
++#ifdef __EMSCRIPTEN__
++		web_begin_command();
++#endif
+ 		if (!cmdq_pop(CTX_GAME)) {
+ 			notice_stuff(player);
+ 			finish_explore_discoveries(player);
+ 			return;
+ 		}
+ 
+ 		if (!player->upkeep->playing)
+ 			break;
+ 
++#ifdef __EMSCRIPTEN__
++		if (player->upkeep->energy_use) web_commit_turn();
++#endif
+ 		process_player_cleanup();
 diff --git a/src/mon-attack.c b/src/mon-attack.c
 index a683313..c165c7e 100644
 --- a/src/mon-attack.c

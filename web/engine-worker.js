@@ -298,12 +298,12 @@ async function play(afterRun) {
         takeInput() {
             return input.shift();
         },
-        setCommandState(text, exploring, running, pathfinding) {
-            if (runningRequest !== undefined && (!commandState || world || text !== commandState.text ||
+        setCommandState(text, exploring, running, pathfinding, journal) {
+            if (runningRequest !== undefined && (!commandState || world || journal || text !== commandState.text ||
                 exploring !== commandState.exploring || running !== commandState.running ||
                 pathfinding !== commandState.pathfinding)) {
                 commandState = { text, exploring, running, pathfinding };
-                self.postMessage({ type: "command-state", ...commandState, request: runningRequest, world });
+                self.postMessage({ type: "command-state", ...commandState, request: runningRequest, world, journal });
             }
             world = undefined;
         },

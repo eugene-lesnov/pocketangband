@@ -590,6 +590,7 @@ let recalledMessages = [];
 let journalEntries;
 let journalExploreStop;
 let journalHistory = false;
+let journalTurnStart;
 let lastJournal;
 const preferencesKey = "__POCKETANGBAND_PROFILE__-touch";
 const preferences = loadPreferences();
@@ -2504,13 +2505,11 @@ function formatMessage({ text, count }) {
     return count > 1 ? `${text} (×${count})` : text;
 }
 
-function journalEntry({ text, count, color, notice, warning, summary, secondary }) {
+function journalEntry({ text, count, color, warning, summary }) {
     const row = document.createElement("span");
     row.className = "journal-entry";
-    if (notice) row.classList.add("notice");
     if (warning) row.classList.add("warning");
     if (summary) row.classList.add("summary");
-    if (secondary) row.classList.add("secondary");
     const label = document.createElement("span");
     label.className = "journal-text";
     label.textContent = text;
@@ -2529,14 +2528,54 @@ function renderJournal() {
     const reason = journalExploreStop?.message;
     let entries = journalEntries ?? [];
     if (reason && !entries.includes(reason)) entries = [reason, ...entries];
-    renderJournalPreview(journal, entries, { reason, history: journalHistory });
+    renderJournalPreview(journal, entries, { reason, history: journalHistory, turnStart: journalTurnStart });
 }
 
 function renderPausedJournal() {
     if (pausedEntries?.length) renderJournalPreview(pausedRecall, pausedEntries);
 }
 
-function renderJournalPreview(panel, entries, { reason, history = false } = {}) {
+function renderMapMessages(latest, entries, reason, turnStart) {
+    const current = entries.filter(entry => (entry.id ?? 1) > turnStart);
+    const newest = entries.at(-1);
+    const previous = current.filter(entry => entry !== newest);
+    const important = previous.find(entry => entry.text === "You have won the game!") ||
+        previous.findLast(entry => entry.warning) ||
+        previous.findLast(entry => entry === reason || entry.exploreStop) ||
+        previous.findLast(entry => entry.recovery) || previous.findLast(entry => entry.attack) ||
+        previous.findLast(entry => entry.incomingHit);
+
+    function messageRow(entry, muted) {
+        const row = journalEntry({ ...entry, count: entry.count + (entry.previousCount ?? 0),
+            color: muted ? undefined : entry.color, summary: isMessageSummary(entry) });
+        row.classList.toggle("history", muted);
+        if (!muted && (entry.notice || entry.warning || entry === reason || entry.exploreStop)) row.classList.add("notice");
+        return row;
+    }
+
+    const style = getComputedStyle(latest);
+    const lines = Number(style.getPropertyValue("--journal-lines"));
+    const preview = entries.slice(-lines);
+    if (important && !preview.includes(important)) preview[0] = important;
+    const rows = preview.map(entry => messageRow(entry, !current.includes(entry)));
+    latest.replaceChildren(...rows);
+    const lineHeight = parseFloat(style.lineHeight);
+    const heights = rows.map(row => Math.max(1, Math.round(row.getBoundingClientRect().height / lineHeight)));
+    const firstRequired = important === preview[0] ? 0 : Math.max(0, rows.length - 2);
+    let remaining = lines;
+    for (let i = rows.length - 1; i >= 0; i--) {
+        if (!remaining) {
+            rows[i].remove();
+            continue;
+        }
+        const reserve = Math.max(0, i - firstRequired);
+        const used = Math.min(heights[i], remaining - reserve);
+        rows[i].style.setProperty("--journal-lines", used);
+        remaining -= used;
+    }
+}
+
+function renderJournalPreview(panel, entries, { reason, history = false, turnStart } = {}) {
     const earlierMessages = panel.querySelector(".earlier-messages");
     const latestMessage = panel.querySelector(".latest-message");
     function showEarlierMessages(count) {
@@ -2545,11 +2584,6 @@ function renderJournalPreview(panel, entries, { reason, history = false } = {}) 
         earlierMessages.setAttribute("aria-label", count ? `${count} earlier ${count === 1 ? "message" : "messages"}` : "");
     }
 
-    const warning = entries.findLast(entry => entry.warning);
-    const notice = !history && main.classList.contains("in-world") && Boolean(warning || reason || entries.at(-1)?.notice);
-    const showStop = notice && !!reason;
-    panel.classList.toggle("notice", notice);
-    panel.classList.toggle("explore-stop", showStop);
     latestMessage.classList.remove("paired-preview");
     if (!entries.length) {
         showEarlierMessages(0);
@@ -2559,7 +2593,13 @@ function renderJournalPreview(panel, entries, { reason, history = false } = {}) 
         }
         return;
     }
+    if (main.classList.contains("in-world")) {
+        showEarlierMessages(0);
+        renderMapMessages(latestMessage, entries, reason, history ? Infinity : turnStart ?? 0);
+        return;
+    }
     const lines = Number(getComputedStyle(panel).getPropertyValue("--journal-lines"));
+    const warning = entries.findLast(entry => entry.warning);
     const victoryIndex = entries.findIndex(entry => entry.text === "You have won the game!");
     const victory = entries[victoryIndex];
     const incomingHit = (reason || victory) && entries.findLast(entry => entry.incomingHit);
@@ -2567,27 +2607,23 @@ function renderJournalPreview(panel, entries, { reason, history = false } = {}) 
     if (victory) {
         const next = warning || incomingHit || reason || entries[victoryIndex + 1];
         preview = next && lines > 1 ? [victory, next] : [victory];
-    } else if (showStop && entries.length > lines) {
-        preview = entries.filter(entry => entry === reason || entry === warning || entry === incomingHit || entry === entries.at(-1));
     } else {
-        preview = entries.slice(notice && !reason && !warning ? -1 : -lines);
+        preview = entries.slice(-lines);
     }
     let hidden = entries.length - preview.length;
-    let pinned = victory || warning || incomingHit || reason || (!notice && (entries.findLast(entry => entry.recovery) ||
-        entries.findLast(entry => entry.attack)));
+    let pinned = victory || warning || incomingHit || reason || entries.findLast(entry => entry.recovery) ||
+        entries.findLast(entry => entry.attack);
     if (pinned && !preview.includes(pinned)) {
         if (!warning && !reason && preview[0].incomingHit) pinned = preview[0];
         else preview[0] = pinned;
     }
     latestMessage.replaceChildren(...preview.map(entry => journalEntry({ ...entry,
         color: history ? undefined : entry.color,
-        notice: entry === reason || entry.notice, summary: isMessageSummary(entry),
-        secondary: entry !== pinned && !(entry.notice || entry.warning || entry.attack ||
-            entry.recovery || entry.incomingHit || isMessageSummary(entry)) })));
+        summary: isMessageSummary(entry) })));
     latestMessage.classList.toggle("paired-preview", !!pinned && !reason && preview.length > 1);
     const pinnedRow = pinned && latestMessage.children[preview.indexOf(pinned)];
     showEarlierMessages(hidden);
-    while (!showStop && latestMessage.childElementCount > 1 &&
+    while (latestMessage.childElementCount > 1 &&
         latestMessage.lastElementChild.getBoundingClientRect().bottom > latestMessage.getBoundingClientRect().bottom) {
         const first = latestMessage.firstElementChild;
         const overflow = first === pinnedRow ? first.nextElementSibling : first;
@@ -2605,12 +2641,21 @@ function updateJournal(showHistory) {
     const history = showHistory && !entries && !exploreStop && !!lastJournal &&
         !isTargeting() && !isDirectionPrompt() && !mapDirectionAction;
     if (history) ({ entries, exploreStop } = lastJournal);
-    if (entries !== journalEntries || exploreStop !== journalExploreStop || history !== journalHistory) {
-        journal.classList.toggle("history", history);
+    const onMap = playingGame && showHistory && (mode === "command" || running) && main.classList.contains("in-world") &&
+        context.recentMessages?.length;
+    const turnStart = onMap ? context.turnStart : undefined;
+    if (onMap) {
+        entries = context.recentMessages;
+        exploreStop = context.exploreStop;
+    }
+    const muted = onMap ? entries.at(-1).id <= turnStart : history;
+    if (entries !== journalEntries || exploreStop !== journalExploreStop || muted !== journalHistory ||
+        turnStart !== journalTurnStart) {
+        journal.classList.toggle("history", muted);
         journalEntries = entries;
         journalExploreStop = exploreStop;
-        journalHistory = history;
-        if (journal.classList.contains("notice")) journal.querySelector(".latest-message").scrollTop = 0;
+        journalHistory = muted;
+        journalTurnStart = turnStart;
         renderJournal();
     }
     return !!entries?.length || !!exploreStop;
@@ -2824,6 +2869,7 @@ function controlsHelp() {
             "Tap an entry with a known location to center the map on it. When available, choose Details to inspect it or “Walk to” to follow a route there."],
         ["Menus & navigation",
             "Tap the three horizontal lines to open Menu. Tap a message or choose Message recall from Menu. Use the magnifying glass in Message recall or Knowledge to search.",
+            "The map shows up to three lines of messages, newest at the bottom. Messages dim after your next turn, even during automatic movement. ×N counts consecutive repeats.",
             "Tap a menu row to select it. The current selection is highlighted. Dimmed actions are unavailable. A right arrow opens another page. Tap ⋯ for item actions.",
             "Use the up and down arrows in a panel heading to expand or collapse it. Item and spell pickers, visible lists and map details remember their size."],
         ["Interface settings",
@@ -3246,6 +3292,10 @@ function handleWorkerMessage({ data }) {
         case "command-state":
             if (pendingInput === data.request) {
                 commandState = data.text;
+                if (data.journal) {
+                    context.recentMessages = data.journal.recentMessages;
+                    context.turnStart = data.journal.turnStart;
+                }
                 if (!running && (data.exploring || data.running)) {
                     beginTravel(data.exploring);
                     runningByDirection = data.running && !data.exploring && !data.pathfinding;
@@ -7256,6 +7306,7 @@ document.addEventListener("keydown", (event) => {
 });
 
 async function start() {
+    lastJournal = undefined;
     retry.hidden = true;
     launch.classList.remove("error");
     if (!offlineController()) {
