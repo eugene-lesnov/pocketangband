@@ -136,6 +136,7 @@ const monsterCommands = document.querySelector("#monster-commands");
 const repeatAction = document.querySelector("#repeat-action");
 const controlRow = document.querySelector(".game-controls-row");
 let addShortcutParent;
+let showingPins = false;
 let shortcutPreview;
 let shortcutNotice;
 let shortcutNoticeTimer;
@@ -1906,14 +1907,13 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     setActions(standStillAction, showQuickActions || showPlayActions, disabled || stopVisible);
     const playerMenu = inspectingCell && context.mapCell.here && !commanding;
     const commandsDisabled = disabled || stopVisible || playerMenu || isShortcutPanel();
-    setActions(quickActionKeys, showQuickActions, commandsDisabled);
+    updateControlPages(showQuickActions, commandsDisabled);
     setActions(heroActions, showQuickActions, disabled || stopVisible || !context.worldView);
     setActions(repeatAction, showQuickActions, commandsDisabled);
     setActions(monsterCommands, showPlayActions && commanding, disabled);
     setActions(exploreAction, showPlayActions && !commanding, commandsDisabled);
     setActions(openShortcuts, showQuickActions, disabled || stopVisible);
     openShortcuts.setAttribute("aria-expanded", String(isShortcutPanel()));
-    updatePinnedVisibility();
     if (focusStop) stopAction.focus({ preventScroll: true });
     setActions(openMenu, !zoom.hidden && !isLooking(), disabled || !command || !!openPanel || stopVisible);
     openMapLists.hidden = zoom.hidden;
@@ -2788,8 +2788,9 @@ function controlsHelp() {
         ["Shortcuts",
             "Tap Shortcuts → + Add shortcut to add a command, spell or item. Tap a shortcut to use it. Fire and Throw still let you aim. Tap a dimmed shortcut to see why it is unavailable.",
             "The key beside an item or spell shows its base command. For example, r starts Read a scroll. Tap the shortcut to read that specific scroll.",
-            "Tap Add & pin to add a shortcut above the controls. You can also add shortcuts from an item's details or a spell's description.",
-            "Tap ⋯ beside a shortcut or hold the shortcut to show its actions. Pin up to two shortcuts above the controls. They follow the list order.",
+            "Tap Add & pin to add a pinned shortcut. You can also add shortcuts from an item's details or a spell's description.",
+            "Tap ⋯ beside a shortcut or hold the shortcut to show its actions. Pin up to two shortcuts. They follow the list order.",
+            "With a shortcut pinned, swipe left or right across either row of game controls to switch between basic actions and pinned shortcuts. The four buttons on the right stay in place.",
             "Use ↑ or ↓ to move a shortcut within its group. Tap the trash icon to remove it or Undo to restore it. Changes are saved automatically."],
         ["Targeting & looking",
             "Tap a monster or use ‹ and › to target it. Use Details to inspect it.",
@@ -3727,6 +3728,7 @@ function handleWorkerMessage({ data }) {
             closeMessagePause();
             playingGame = inspectingChoice = false;
             activeCharacter = undefined;
+            showingPins = false;
             shortcutSerials = new WeakMap();
             shortcutPreview = undefined;
             request = mode = world = menu = undefined;
@@ -4189,8 +4191,50 @@ bindMapControl(openShortcuts, () => {
     else if (canUseControlGesture(openShortcuts)) showPanel("shortcuts", openShortcuts);
 });
 
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let controlSlide;
+
+function clearControlSlide() {
+    if (!controlSlide) return;
+    for (const animation of controlSlide.animations) animation.cancel();
+    controlRow.classList.remove("sliding");
+    controlSlide = undefined;
+}
+
+function slideControlPages(dx, change) {
+    if (reducedMotion.matches) return;
+    if (!controlSlide) {
+        const current = showingPins ? pinnedShortcuts : quickActionKeys;
+        const next = showingPins ? quickActionKeys : pinnedShortcuts;
+        const width = current.offsetWidth;
+        if (!width) return;
+        controlRow.classList.add("sliding");
+        controlSlide = { width, animations: [current, next].map(page => {
+            const animation = page.animate([], { duration: 140, easing: "ease-out", fill: "both" });
+            animation.pause();
+            return animation;
+        }) };
+    }
+    const { width, animations } = controlSlide;
+    const direction = Math.sign(dx) || 1;
+    const offset = direction * Math.min(100, Math.abs(dx) / width * 100);
+    const frame = x => ({
+        transform: `translateX(${x}%)`,
+        clipPath: `inset(0 ${Math.max(0, x)}% 0 ${Math.max(0, -x)}%)`,
+    });
+    for (const [index, animation] of animations.entries()) {
+        const start = index * direction * 100;
+        animation.effect.setKeyframes([frame(offset - start), frame((change ? direction * 100 : 0) - start)]);
+        if (change !== undefined) animation.play();
+    }
+    if (change !== undefined) animations[0].onfinish = () => {
+        if (controlSlide?.animations === animations) clearControlSlide();
+    };
+}
+
 function cancelControlGesture() {
     if (!controlGesture) return;
+    clearControlSlide();
     clearTimeout(controlGesture.timer);
     buttonPress = controlGesture = undefined;
     suppressPointerClick = true;
@@ -4201,10 +4245,15 @@ main.addEventListener("pointerdown", (event) => {
     if (mode === "birth-stats") birthStatsScreen.classList.remove("keyboard-navigation");
     const button = event.target.closest("button");
     buttonPress = button ? { button, request, pointer: event.pointerId } : undefined;
-    if (event.button !== 0 || !button || (!controlRow.contains(button) && !actionsScreen.contains(button)) || !canUseControlGesture(button)) return;
-    const press = controlGesture = { pointer: event.pointerId, request, button, x: event.clientX, y: event.clientY };
-    button.setPointerCapture(event.pointerId);
-    if (!button.hasAttribute("data-shortcut")) return;
+    const swipe = controlRow.classList.contains("has-pins") && controlRow.contains(event.target) &&
+        !isShortcutPanel() && mapCellActions.hidden;
+    const target = button ?? (swipe ? controlRow : null);
+    if (event.button !== 0 || !target || (!controlRow.contains(target) && !actionsScreen.contains(target)) ||
+        !canUseControlGesture(target)) return;
+    if (swipe) clearControlSlide();
+    const press = controlGesture = { pointer: event.pointerId, request, button: target, swipe, x: event.clientX, y: event.clientY };
+    target.setPointerCapture(event.pointerId);
+    if (!button?.hasAttribute("data-shortcut")) return;
     press.timer = setTimeout(() => {
         if (controlGesture !== press || press.request !== request || !canUseControlGesture(button)) return;
         cancelControlGesture();
@@ -4228,8 +4277,23 @@ function moveControlGesture(event) {
         cancelControlGesture();
         return;
     }
-    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 8 ||
-        (event.type === "pointerup" && !press.button.contains(document.elementFromPoint(event.clientX, event.clientY)))) {
+    const dx = event.clientX - press.x;
+    const dy = event.clientY - press.y;
+    if (press.dragging || Math.hypot(dx, dy) > 8) {
+        if (!press.swipe || (!press.dragging && Math.abs(dy) > Math.abs(dx))) return cancelControlGesture();
+        press.dragging = true;
+        clearTimeout(press.timer);
+        buttonPress = undefined;
+        suppressPointerClick = true;
+        if (event.type !== "pointerup") return slideControlPages(dx);
+        controlGesture = undefined;
+        const change = Math.abs(dx) >= 32 && Math.abs(dx) >= 1.5 * Math.abs(dy) && mapSwipeEnabled();
+        slideControlPages(dx, change);
+        if (change) {
+            showingPins = !showingPins;
+            updateControlPages();
+        }
+    } else if (event.type === "pointerup" && !press.button.contains(document.elementFromPoint(event.clientX, event.clientY))) {
         cancelControlGesture();
     } else if (event.type === "pointerup") {
         clearTimeout(press.timer);
@@ -4671,8 +4735,14 @@ function refreshShortcutBindings() {
     }
 }
 
-function updatePinnedVisibility() {
-    setActions(pinnedShortcuts, !quickActionKeys.hidden && pinnedShortcuts.childElementCount > 0, quickActionKeys.disabled);
+function updateControlPages(visible = !quickActionKeys.hidden || !pinnedShortcuts.hidden,
+    disabled = quickActionKeys.disabled && pinnedShortcuts.disabled) {
+    const hasPins = pinnedShortcuts.childElementCount > 0;
+    if (!visible || !hasPins || disabled) clearControlSlide();
+    if (!hasPins) showingPins = false;
+    controlRow.classList.toggle("has-pins", visible && hasPins);
+    setActions(quickActionKeys, visible && !showingPins, disabled);
+    setActions(pinnedShortcuts, visible && showingPins, disabled);
 }
 
 function renderQuickActions({ roguelike }) {
@@ -4694,7 +4764,7 @@ function renderQuickActions({ roguelike }) {
         renderShortcut(button, entry, entries.indexOf(entry));
     });
     while (pinnedShortcuts.childElementCount > pins.length) pinnedShortcuts.lastElementChild.remove();
-    updatePinnedVisibility();
+    updateControlPages();
 }
 
 function renderShortcut(element, { binding, pin }, index, available) {
