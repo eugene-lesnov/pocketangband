@@ -525,7 +525,6 @@ let menuSection;
 let commandOrigin;
 let panelTrigger;
 let characterEntry;
-let menuAfterLook = false;
 let pendingInput;
 let checkpointFocus;
 let stopTimer;
@@ -1914,8 +1913,8 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     openShortcuts.setAttribute("aria-expanded", String(isShortcutPanel()));
     updatePinnedVisibility();
     if (focusStop) stopAction.focus({ preventScroll: true });
-    openMenu.disabled = disabled || (!command && !isLooking()) || !!openPanel || stopVisible;
-    openMenu.hidden = openMapLists.hidden = zoom.hidden;
+    setActions(openMenu, !zoom.hidden && !isLooking(), disabled || !command || !!openPanel || stopVisible);
+    openMapLists.hidden = zoom.hidden;
     openMapLists.disabled = disabled || !mapCommandsAvailable || !context.worldView || !!mapDirectionAction;
     if (openMapLists.hidden || openMapLists.disabled) setMapListsOpen(false);
     mapLists.disabled = openMapLists.disabled;
@@ -3207,7 +3206,6 @@ function stop(message, failed) {
     context = {};
     mapDirectionAction = undefined;
     openPanel = menuView = menuSection = commandOrigin = panelTrigger = characterEntry = undefined;
-    menuAfterLook = false;
     clearPendingInput();
     closeMessagePause();
     clearResultFile();
@@ -3578,7 +3576,7 @@ function handleWorkerMessage({ data }) {
                 item?.focus({ preventScroll: true });
             }
             if (commandOrigin && (mode === "command" || !playingGame)) {
-                if (playingGame && commandOrigin.back && !menuAfterLook) {
+                if (playingGame && commandOrigin.back) {
                     if (commandOrigin.listButton) {
                         setMapListsOpen(true);
                         commandOrigin.listButton.focus({ preventScroll: true });
@@ -3589,10 +3587,6 @@ function handleWorkerMessage({ data }) {
                     }
                 }
                 commandOrigin = undefined;
-            }
-            if (menuAfterLook && (mode === "command" || !playingGame)) {
-                menuAfterLook = false;
-                if (mode === "command") showPanel("menu", openMenu);
             }
             if (mode === "command" && characterEntry) {
                 if (characterEntry.trigger === infoCharacter) {
@@ -6163,9 +6157,6 @@ lookCenter.addEventListener("click", () => {
 });
 bindMapControl(openMenu, () => {
     if (mode === "command" && request !== undefined) showPanel("menu", openMenu);
-    else if (isLooking() && request !== undefined) {
-        menuAfterLook = sendInput({ type: "key", code: keyCode("Escape") });
-    }
 });
 
 function openCharacter(trigger, scroll) {
