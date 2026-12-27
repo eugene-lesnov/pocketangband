@@ -381,7 +381,7 @@ const visibleListCommands = [
 const pageCommands = new Set([
     ...visibleListCommands.map(([, label]) => label), "View abilities", "Full dungeon map",
     "Display equipment listing", "Display inventory listing", "Display quiver listing",
-    "Character description", "Show previous messages", "Help", "Check knowledge",
+    "Character description", "Show previous messages", "Help", "Version info", "Check knowledge",
     "Interact with options", "All Angband commands", "Debug mode commands",
 ]);
 const extraCommands = [
@@ -1642,6 +1642,7 @@ function closeInputPanel(closeKeyboard = true) {
         actionsScreen.replaceChildren(...elements);
         shortcutDetails.hidden = false;
         actionsScreen.scrollTop = scroll;
+        scrollMenuRowIntoView(shortcutPreview.button, actionsScreen);
         shortcutPreview.button.focus({ preventScroll: true });
         return true;
     }
@@ -2806,7 +2807,7 @@ function controlsHelp() {
             "Tap an entry with a known location to center the map on it. When available, choose Details to inspect it or “Walk to” to follow a route there."],
         ["Menus & navigation",
             "Tap the three horizontal lines to open Menu. Tap a message or choose Message recall from Menu. Use the magnifying glass in Message recall or Knowledge to search.",
-            "Outlined rows are buttons. Dimmed actions are unavailable. An accent outline marks the current selection. A right arrow opens another page. Tap ⋯ for item actions.",
+            "Tap a menu row to select it. The current selection is highlighted. Dimmed actions are unavailable. A right arrow opens another page. Tap ⋯ for item actions.",
             "Use the up and down arrows in a panel heading to expand or collapse it. Item and spell pickers, visible lists and map details remember their size."],
         ["Interface settings",
             "Open Menu → Controls to choose the side for map buttons. Use Theme to change the interface colors and Tiles to switch between ASCII and graphical tiles."],
@@ -5249,6 +5250,12 @@ function renderActionsPanel() {
         return button;
     };
     if (openPanel === "menu") {
+        const saveExitButton = (key, label, icon) => {
+            const button = makeKey(key, label);
+            button.className = icon + "-action";
+            button.prepend(menuIcon(icon));
+            return button;
+        };
         const panelButton = (panel, label, value, icon = panel) => {
             const button = makeButton(label);
             button.prepend(menuIcon(icon));
@@ -5276,22 +5283,25 @@ function renderActionsPanel() {
             toggleKeyboard();
         };
         const light = document.documentElement.dataset.theme === "light";
-        const heading = (name) => {
-            const title = document.createElement("h3");
-            title.textContent = name;
-            return title;
+        const group = (name, ...buttons) => {
+            const fieldset = document.createElement("fieldset");
+            fieldset.setAttribute("aria-label", name);
+            fieldset.append(...buttons);
+            return fieldset;
         };
         actionsScreen.replaceChildren(
             mapInfoActions, commands, keys,
-            heading("Interface"),
-            panelButton("controls", "Controls", preferences.mapButtonSide === "left" ? "Left" : "Right"),
-            shortcuts, panelButton("tiles", "Tiles", graphicsModes.get(currentGraphics).label),
-            panelButton("theme", "Theme", themeNames[atlasTheme.choice], light ? "sun" : "moon"),
-            heading("Game"), commandButton("=", "Options", "menu-link"),
-            commandButton("~", "Knowledge", "menu-link"), commandButton("?", "Help", "menu-link"),
-            heading("Character"), commandButton("Save", "Save", "save-action"),
-            commandButton("SaveAndQuit", "Save and quit"),
-            commandButton("Q", "Retire character and quit", "retire-action")
+            group("Interface",
+                panelButton("controls", "Controls", preferences.mapButtonSide === "left" ? "Left" : "Right"),
+                shortcuts, panelButton("tiles", "Tiles", graphicsModes.get(currentGraphics).label),
+                panelButton("theme", "Theme", themeNames[atlasTheme.choice], light ? "sun" : "moon")),
+            group("Game",
+                commandButton("=", "Options", "menu-link"), commandButton("~", "Knowledge", "menu-link"),
+                commandButton("?", "Help", "menu-link")),
+            group("Saving and exiting",
+                saveExitButton("Save", "Save", "save"),
+                saveExitButton("SaveAndQuit", "Save and quit", "quit"),
+                saveExitButton("Q", "Retire character and quit", "retire"))
         );
     } else if (openPanel === "commands") {
         const commands = [...extraCommands, ["Enter", "All Angband commands"]];
@@ -5880,10 +5890,11 @@ function renderMenu(state, description = state?.listChoice || state?.equipment ?
     menuSections.setAttribute("aria-label", state.uniqueFilter !== undefined ? "Filter uniques" : "Item lists");
     const knowledgeIndex = state.title === "Knowledge";
     const opensPage = knowledgeIndex || state.entryCount !== undefined || state.store?.inspectOnly ||
-        state.title === "Item ignoring setup" || state.title === "Identify symbol" || state.title === "Debug" ||
+        state.title === "Item ignoring setup" || state.title === "Identify symbol" ||
+        state.title === "Debug" || state.title === "Debug mode commands" || state.title === "Create spoilers" ||
         state.title === "Knowledge - shapes" || state.title === "Quality ignore menu" || state.title === "All Angband commands";
-    const commands = (state.choice && !state.listChoice && !state.birth && !state.store &&
-        state.optionValue === undefined && state.title !== "Screen dump") || state.title === "Create spoilers";
+    const commands = state.choice && !state.listChoice && !state.birth && !state.store &&
+        state.optionValue === undefined && state.title !== "Screen dump";
     menuScreen.classList.toggle("knowledge-index", knowledgeIndex);
     menuScreen.classList.toggle("search-results", !!state.search);
     const scrollItems = !!state.search || saveSlots || !!state.store || !!state.summary || !!state.equipment || !menuSections.hidden;

@@ -27,9 +27,9 @@
     --discovery: #93e1e4;
     --button-min-height: 44px;
     --swipe-action-height: 48px;
-    --button-edge: inset 0 0 0 1px color-mix(in srgb, var(--border) 70%, var(--button));
     --disabled-button: color-mix(in srgb, var(--button) 32%, var(--panel));
-    --disabled-border: color-mix(in srgb, var(--border) 40%, var(--panel));
+    --divider: color-mix(in srgb, var(--border) 75%, var(--panel));
+    --list-divider: 1px solid var(--divider);
     --mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 
@@ -144,11 +144,11 @@ main {
     --pad-key-size: clamp(44px, 13vw, 52px);
     --pad-row-height: max(var(--pad-key-size), 3rem);
     --pad-height: calc(3 * var(--pad-row-height) + 0.5rem);
-    --swipe-play-height: 56px;
+    --swipe-play-height: 58px;
     --menu-inset: 0.25rem;
     --menu-left: max(var(--menu-inset), env(safe-area-inset-left));
     --menu-right: max(var(--menu-inset), env(safe-area-inset-right));
-    --menu-button-gap: 0.5rem;
+    --menu-button-gap: 0.25rem;
     --menu-radius: 0.875rem;
     --menu-shadow: 0 0 0.5rem rgb(0 0 0 / 45%);
     --menu-open-time: 150ms;
@@ -164,7 +164,7 @@ main {
 }
 
 @media (max-height: 740px), (max-width: 360px) {
-    main { --swipe-play-height: 52px; }
+    main { --swipe-play-height: 54px; }
 }
 
 main:not(.starting) {
@@ -176,7 +176,7 @@ main:not(.starting) > .view:has(> .menu-screen:not([hidden])) { min-height: 0; }
 main:is(.in-play, .in-world, .in-game-panel) {
     --play-padding-left: max(0.25rem, env(safe-area-inset-left));
     --play-padding-right: max(0.25rem, env(safe-area-inset-right));
-    gap: 0.25rem;
+    gap: var(--menu-button-gap);
     padding-block: var(--play-top) max(0.25rem, env(safe-area-inset-bottom));
     padding-inline: var(--play-padding-left) var(--play-padding-right);
 }
@@ -245,11 +245,11 @@ main.licenses { height: auto; line-height: 1.55; overflow-wrap: anywhere; }
 #export-save-filename { color: var(--muted); font-family: var(--mono); }
 .save-transfer-dialog [role="status"]:empty { display: none; }
 #delete-save-warning { color: var(--muted); font-size: 0.875rem; }
-#delete-save-dialog .key-row { display: grid; gap: 0.5rem; margin-top: 0.25rem; }
+#delete-save-dialog .key-row { display: grid; margin-top: 0.25rem; }
 .save-transfer-dialog[open], #import-save-form { display: grid; gap: 0.75rem; }
 .save-transfer-dialog p { font-size: 0.875rem; overflow-wrap: anywhere; }
 .save-transfer-description { color: var(--muted); }
-.save-transfer-dialog .key-row { display: flex; gap: 0.5rem; }
+.save-transfer-dialog .key-row { display: flex; }
 .save-transfer-dialog .key-row > * { flex: 1; min-width: 0; }
 .save-transfer-dialog .error { color: var(--alert); }
 #choose-import-save { display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
@@ -604,8 +604,7 @@ dt { color: var(--muted); }
     padding: 0;
     border: 0;
     border-radius: 0;
-    background: var(--map-button-background, color-mix(in srgb, var(--panel) 94%, transparent));
-    box-shadow: var(--button-edge);
+    background: var(--map-button-background, var(--panel));
     color: var(--text);
     font-size: 1.25rem;
 }
@@ -632,12 +631,12 @@ dt { color: var(--muted); }
 }
 [data-map-button-side="right"] #map-lists { inset-inline: auto calc(44px + 0.75rem); }
 #map-lists #map-list-actions {
+    padding: 0.375rem;
     overflow-y: auto;
     overscroll-behavior: contain;
 }
 #map-lists button { min-height: var(--map-button-size); }
-#map-list-actions, #map-info-actions, #actions-screen .setting-choices { display: grid; gap: 0.25rem; }
-#map-info-actions { margin-block-start: 0.25rem; }
+#map-list-actions, #map-info-actions, #actions-screen .setting-choices { display: grid; }
 #actions-screen button:is(:has(> svg), [data-panel]), #map-list-actions button {
     display: flex;
     align-items: center;
@@ -657,7 +656,7 @@ dt { color: var(--muted); }
     stroke-linejoin: round;
 }
 #actions-screen .keyboard-icon { height: 16px; }
-#actions-screen .retire-action { color: var(--alert); }
+#actions-screen .retire-action, #actions-screen .retire-action svg { color: var(--alert); }
 #actions-screen .save-action { color: var(--accent); font-weight: 600; }
 #actions-screen .setting-value { margin-inline-start: auto; color: var(--muted); font-size: 0.8125rem; }
 #actions-screen button[data-panel]:has(.setting-value)::after { margin-inline-start: 0; }
@@ -710,12 +709,14 @@ dt { color: var(--muted); }
     inset-inline-end: 0.25rem;
     z-index: 2;
     flex-direction: column;
-    gap: 4px;
+    gap: 1px;
     padding: 0;
     pointer-events: none;
 }
-:is(.in-world, .inspecting-map) .view-bar :is(#open-map-lists, #map-keyboard-toggle, #open-menu) {
-    border-radius: 0.625rem;
+:is(.in-world, .inspecting-map) > .view > .view-bar:has(#zoom:not([hidden])) {
+    background: var(--divider);
+    border-radius: 0.5rem;
+    outline: 1px solid var(--divider);
     overflow: clip;
 }
 :is(.intro, .in-world, .inspecting-map) #view-title {
@@ -729,16 +730,12 @@ dt { color: var(--muted); }
     position: relative;
     flex-direction: column;
     pointer-events: auto;
-    border-radius: 0.625rem;
-    overflow: clip;
 }
 :is(.in-world, .inspecting-map) #zoom::after {
     content: "";
     position: absolute;
     inset: 0;
-    border-radius: inherit;
-    box-shadow: var(--button-edge);
-    background: linear-gradient(var(--border), var(--border)) center / var(--zoom-divider, 100% 1px) no-repeat;
+    background: linear-gradient(var(--divider), var(--divider)) center / var(--zoom-divider, 100% 1px) no-repeat;
     pointer-events: none;
 }
 :is(.in-world, .inspecting-map) > .view {
@@ -766,10 +763,8 @@ dt { color: var(--muted); }
 :is(.in-world, .inspecting-map) :is(#zoom button, #open-map-lists, #map-keyboard-toggle, #open-menu):is(:disabled, [inert]) {
     opacity: 1;
     background: var(--disabled-button);
-    box-shadow: inset 0 0 0 1px var(--disabled-border);
     color: color-mix(in srgb, var(--text) 45%, transparent);
 }
-:is(.in-world, .inspecting-map) #zoom button:is(:enabled, :disabled) { box-shadow: none; }
 @media (max-height: 560px) {
     .inspecting-map > .view > .view-bar { flex-direction: row; --zoom-divider: 1px 100%; }
 }
@@ -1018,7 +1013,7 @@ main.choosing .view:not(:has(:is(#message-row, #message-pause, #save-status):not
 .intro #splash-screen { border-top: 0; }
 .intro #terminal-keys { grid-template-columns: 1fr; }
 
-#hud, #map-screen, #target-screen, .in-world :is(#message-recall, #journal, #message-pause, #paused-recall) {
+#hud, #map-screen, #target-screen, .in-world :is(#map-overlay, #message-recall, #message-pause, #paused-recall) {
     border-radius: 0.4375rem;
 }
 #map-screen, #target-screen {
@@ -1029,6 +1024,10 @@ main.choosing .view:not(:has(:is(#message-row, #message-pause, #save-status):not
     scrollbar-width: none;
 }
 :where(#map-screen, #target-screen) { outline: 1px solid var(--border); outline-offset: -1px; }
+main:has(:is(#shortcut-sheet, #map-cell-actions):not([hidden])) {
+    #map-screen { outline: none; }
+    > .view > .view-bar { visibility: hidden; }
+}
 #map-screen:has(canvas:not([hidden])), #target-screen:has(canvas:not([hidden])) { background: #111d28; }
 #map-screen { touch-action: pan-x pan-y; }
 #map-screen.swipe-movement { touch-action: none; }
@@ -1326,29 +1325,29 @@ main .shop-view {
 .in-world #map-overlay:has(> :not([hidden])) {
     position: absolute;
     grid-area: content;
-    inset: auto 1px 1px;
+    inset: auto 0 0;
     z-index: 1;
     display: flex;
     flex-direction: column;
-    padding-block-start: 0.75rem;
-    border-radius: 0 0 calc(0.4375rem - 1px) calc(0.4375rem - 1px);
+    border: 1px solid var(--border);
+    box-shadow: 0 0 0 0.4375rem var(--page);
+    clip-path: inset(0);
     max-height: var(--overlay-limit);
     overflow: hidden auto;
     overscroll-behavior: contain;
     pointer-events: none;
-    background: linear-gradient(transparent, color-mix(in srgb, var(--map) 94%, transparent) 0.75rem, var(--map));
+    background: var(--panel);
     & :is(#message-recall, #message-pause, #save-status.error) { pointer-events: auto; }
     & > * { flex: none; }
 }
 .in-world:not(.short-map) #map-overlay {
-    --overlay-limit: calc(4rem + 0.75rem);
+    --overlay-limit: calc(4rem + 2px);
 }
 .in-world.short-map #map-overlay {
     --overlay-limit: calc(100% - 44px - 4.5rem);
 }
 .in-world.tiny-map #map-overlay {
     --overlay-limit: max(44px, 100% - 44px - 2rem);
-    padding-block-start: 0.25rem;
 }
 .in-world.compact-aim #map-overlay {
     --overlay-limit: max(44px, 100% - 3.5rem);
@@ -1459,24 +1458,24 @@ main.swipe-message-pause #message-pause:has(#paused-recall:not([hidden])) { heig
     float: right;
     color: var(--accent);
 }
-.controls:has(#shortcut-sheet:not([hidden])) { position: relative; }
-#shortcut-backdrop { position: fixed; inset: 0; z-index: 6; background: rgb(6 18 30 / 32%); touch-action: none; }
+.controls:has(#shortcut-sheet:not([hidden])) {
+    --shortcut-shade: rgb(6 18 30 / 32%);
+    position: relative;
+}
+#shortcut-backdrop { position: fixed; inset: 0; z-index: 6; background: var(--shortcut-shade); touch-action: none; }
 main:has(#shortcut-sheet:not([hidden])) > #hud,
 #shortcut-sheet:not([hidden]) + .game-controls-row { z-index: 7; }
-#shortcut-sheet {
+#shortcut-sheet, #map-cell-actions {
     position: absolute;
-    inset: auto 0 calc(100% + 0.25rem);
+    inset-block-end: calc(100% + var(--menu-button-gap));
+    overflow: clip;
+}
+#shortcut-sheet {
+    inset-inline: 0;
     z-index: 8;
-    display: flex;
-    flex-direction: column;
     max-height: calc(100dvh - var(--hud-height) - var(--dock-height, 11rem)
         - var(--play-top) - env(safe-area-inset-bottom) - 1rem);
-    padding: 0.375rem;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: var(--menu-radius);
-    box-shadow: var(--menu-shadow);
-    overflow: clip;
+    background-image: linear-gradient(var(--shortcut-shade), var(--shortcut-shade));
 }
 #shortcut-title { flex: none; padding: 0.625rem; text-align: start; font-size: 1.125rem; color: var(--text); }
 #shortcut-title:has(+ #actions-screen > .shortcut-option)::before {
@@ -1488,14 +1487,14 @@ main:has(#shortcut-sheet:not([hidden])) > #hud,
 }
 #actions-screen[inert] button { opacity: 0.55; }
 #shortcut-sheet #actions-screen { min-height: 0; padding: 0; border-top: 0; overflow-anchor: none; }
-#shortcut-sheet #terminal-keys, #shortcut-feedback {
+#shortcut-sheet #actions-screen:has(> .shortcut-option) { border-top: var(--list-divider); }
+#shortcut-sheet #terminal-keys { flex: none; margin-block-start: 0.25rem; }
+#shortcut-feedback {
     flex: none;
     align-items: center;
     margin-block-start: 0.25rem;
     border-top: 1px solid var(--border);
     padding-block-start: 0.25rem;
-}
-#shortcut-feedback {
     display: flex;
     justify-content: space-between;
     padding-inline: 0.5rem;
@@ -1505,38 +1504,29 @@ main:has(#shortcut-sheet:not([hidden])) > #hud,
     overflow-wrap: anywhere;
 }
 #shortcut-feedback button { color: var(--accent); padding-inline: 0.75rem; }
-#shortcut-actions { display: flex; flex: none; border-top: 1px solid var(--border); }
+#shortcut-actions { display: flex; flex: none; }
 #add-shortcut {
     flex: 1;
     color: var(--accent);
     background: transparent;
     border: 0;
 }
-#shortcut-sheet #actions-screen:has(.shortcut-row) { gap: 0; }
+#shortcut-sheet #actions-screen:has(> .shortcut-row:last-child .shortcut-tools, > [aria-current="true"]:last-child:not(.shortcut-option)) {
+    margin-bottom: 0.375rem;
+}
 #actions-screen .shortcut-row {
     flex: none;
     display: grid;
     min-width: 0;
     --toggle-width: 48px;
 }
-.shortcut-row + .shortcut-row {
-    border-top: 1px solid var(--disabled-border);
-}
 .shortcut-row:has(.shortcut-tools) {
     background: var(--button);
     border-radius: 0.5rem;
 }
-.shortcut-row:last-child:has(.shortcut-tools) { margin-bottom: 0.375rem; }
-.shortcut-row:has(.shortcut-tools), .shortcut-row:has(.shortcut-tools) + .shortcut-row {
-    border-color: transparent;
-}
 .shortcut-main {
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--toggle-width);
-}
-#actions-screen .shortcut-row button {
-    background: transparent;
-    box-shadow: none;
 }
 #actions-screen .shortcut-row button:enabled:active, #add-shortcut:active { background: var(--pressed); }
 #actions-screen .shortcut-main .shortcut-toggle {
@@ -1603,12 +1593,11 @@ main:has(#shortcut-sheet:not([hidden])) > #hud,
     display: flex;
     flex: none;
     gap: 0.375rem;
-    align-items: baseline;
-    padding: 0.3125rem 0.5rem;
+    align-items: center;
+    padding: 0.3125rem 0.625rem;
     overflow-wrap: anywhere;
 }
-#actions-screen button.shortcut-option { min-height: 44px; align-items: center; }
-#actions-screen button.shortcut-option:only-child[aria-current="true"] { box-shadow: none; }
+#actions-screen button.shortcut-option { min-height: 44px; }
 #actions-screen .shortcut-count {
     flex: none;
     margin-inline-start: auto;
@@ -1709,9 +1698,20 @@ details[open] > summary::after {
 #picker .menu-rows .opens-actions { padding-block: 0.125rem; }
 #picker .menu-rows:not(:has(.wide-key)) { --list-key-width: 1.25rem; }
 #picker .menu-rows small { font-size: 0.75rem; line-height: 1.25; }
-.map-actions-panel, #map-lists #map-list-actions {
-    gap: 0.25rem;
-    padding: 0.375rem;
+#shortcut-sheet, .map-actions-panel {
+    display: flex;
+    flex-direction: column;
+    padding: calc(0.375rem + 1px);
+    border-block-start: var(--menu-button-gap) solid transparent;
+    background-color: var(--page);
+}
+#shortcut-sheet::before, .map-actions-panel::before, main.menu-open::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+}
+#shortcut-sheet::before, .map-actions-panel::before, main.menu-open::before, #map-lists #map-list-actions {
     border: 1px solid var(--border);
     border-radius: var(--menu-radius);
     background: var(--panel);
@@ -1761,13 +1761,14 @@ details[open] > summary::after {
 .game-controls-row:not(:has(fieldset:not([hidden]), #pad-actions > button:not([hidden]))) { display: none; }
 .game-controls-buttons { display: grid; gap: 0.25rem; min-width: 0; }
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-.direction-pad, .key-row, #play-keys, #pad-actions, #quick-actions, #map-action-buttons,
-#keyboard-utilities, #terminal-keys { display: grid; gap: 0.25rem; }
+#play-keys, #pad-actions { display: grid; gap: 0.25rem; }
+.key-row, #quick-actions, #keyboard-utilities, #terminal-keys { display: grid; }
 .direction-pad {
+    display: grid;
     grid-template: repeat(3, var(--swipe-action-height)) / repeat(3, var(--swipe-action-height));
 }
 .direction-pad button { padding: 0; font: 1.25rem/1 var(--mono); }
-.direction-pad.run-direction button:enabled { border-color: var(--accent); }
+.direction-pad.run-direction button:enabled { color: var(--accent); }
 #center-dot {
     justify-self: center;
     width: 0.375rem;
@@ -1778,7 +1779,6 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 }
 #center-caption { font: 600 0.6875rem/1.05 system-ui, sans-serif; }
 .key-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-#stop-action { border-color: var(--accent); background: var(--pressed); }
 #pad-actions:not(:has(> :not([hidden]))) { display: none; }
 #play-keys {
     grid-template-rows: repeat(3, var(--pad-row-height));
@@ -1802,15 +1802,21 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     color: var(--accent);
 }
 #pad-actions > :is(#explore-action, #stop-action) { grid-row: 2; }
-#pad-actions > #stop-action { background: var(--alert); color: var(--page); font-weight: 650; }
+#pad-actions > #stop-action { background: var(--alert); color: var(--page); font-weight: 650; border-radius: 0 0 0.5rem 0; }
 #pad-actions > #stop-action .key-hint { color: inherit; }
 #pad-actions > #repeat-action { grid-area: 3 / 2; }
 .compact-controls .game-controls-row {
     touch-action: none;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-template-rows: repeat(2, var(--swipe-play-height));
-    gap: 0.25rem;
     align-items: stretch;
+}
+.compact-controls .game-controls-row:has(#quick-actions:not([hidden]))::before {
+    content: "";
+    grid-area: -3 / 1 / -1 / -1;
+    border-radius: 0.5rem;
+    background: var(--panel);
+    pointer-events: none;
 }
 .compact-controls :is(.game-controls-buttons, #play-keys, #pad-actions) { display: contents; }
 .compact-controls .game-controls-row:has(#pinned-shortcuts:not([hidden])) {
@@ -1819,10 +1825,17 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .compact-controls #quick-actions { grid-area: -3 / 1 / -1 / 3; }
 .compact-controls #pad-actions > #hero-actions { grid-area: -3 / 4; }
 .compact-controls :is(#quick-actions, #pad-actions, #play-keys) button {
-    border: 0;
-    background: var(--panel);
-    box-shadow: var(--button-edge);
+    border-radius: 0;
+    background: transparent;
     font-size: clamp(0.75rem, 3.5vw, 0.875rem);
+}
+.compact-controls #quick-actions > :nth-child(even), .compact-controls #monster-commands > button + button,
+.compact-controls #open-shortcuts, .compact-controls #pad-actions > button {
+    border-inline-start: var(--list-divider);
+}
+.compact-controls #quick-actions > :nth-child(n+3),
+.compact-controls :is(#repeat-action, #explore-action) {
+    border-top: var(--list-divider);
 }
 .compact-controls :is(#quick-actions, #pad-actions, #play-keys) button:enabled:active {
     background: var(--pressed);
@@ -1831,6 +1844,7 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     background: var(--pressed);
     box-shadow: inset 0 -2px var(--accent);
 }
+.compact-controls #hero-actions[aria-expanded="true"] { border-start-end-radius: 0.5rem; }
 .compact-controls :is(#open-shortcuts, #pad-actions > #hero-actions) {
     color: inherit;
     grid-template-rows: 1fr 1rem;
@@ -1861,12 +1875,14 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 #pinned-shortcuts {
     grid-area: 1 / 1 / 2 / -1;
     min-height: var(--swipe-play-height);
-    margin-bottom: calc(12px - 0.25rem);
+    margin-bottom: 12px;
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
-    gap: 0.25rem;
+    border-radius: 0.5rem;
+    overflow: clip;
 }
+#pinned-shortcuts button + button { border-inline-start: var(--list-divider); }
 #pinned-shortcuts button {
     min-width: 0;
     min-height: var(--swipe-play-height);
@@ -1877,22 +1893,23 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     text-wrap: balance;
 }
 #play-keys #pinned-shortcuts button[aria-disabled="false"] {
-    background: color-mix(in srgb, var(--accent) 6%, var(--button));
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, var(--border));
+    background: var(--panel);
+    color: var(--accent);
+    font-weight: 600;
 }
-#pinned-shortcuts button:only-child {
+#play-keys #pinned-shortcuts button:only-child {
     justify-self: center;
-    width: calc((100% - 0.25rem) / 2);
+    width: 50%;
+    border-radius: 0.5rem;
 }
 #pinned-shortcuts small { color: var(--muted); font-size: 0.8125rem; margin-inline-start: 0.375rem; }
 #pinned-shortcuts .shortcut-cost { display: block; margin: 0.125rem 0 0; }
 #play-keys #pinned-shortcuts button:enabled:active { background: var(--pressed); }
 #pinned-shortcuts small span { white-space: nowrap; }
-#pinned-shortcuts button[aria-disabled="true"] {
+#play-keys #pinned-shortcuts button[aria-disabled="true"] {
     opacity: 1;
     color: var(--muted);
     background: var(--disabled-button);
-    border-color: var(--disabled-border);
 }
 #monster-commands {
     display: grid;
@@ -1902,6 +1919,8 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 }
 .compact-controls .game-controls-row:has(#monster-commands:not([hidden])) {
     grid-template-rows: var(--swipe-action-height);
+    border-radius: 0.5rem;
+    background: var(--panel);
 }
 .compact-controls #monster-commands { display: contents; }
 #map-action-buttons small { font-size: 0.75rem; }
@@ -1918,7 +1937,7 @@ button kbd {
     white-space: nowrap;
     font: 500 0.6875rem/1.1 var(--mono);
 }
-:is(.menu-rows, #map-cell-actions):has(.wide-key) { --list-key-width: 2.5rem; }
+:is(.menu-rows, #map-cell-actions):has(.wide-key) { --list-key-width: 3.5rem; }
 button kbd:not(.key-hint) {
     min-width: var(--list-key-width);
     font: 600 0.9375rem/1.2 var(--mono);
@@ -1927,17 +1946,14 @@ button kbd:not(.key-hint) {
 #keyboard-utilities { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 2fr); }
 #map-cell-actions {
     --action-menu-offset: max(0px, var(--menu-right) - var(--play-padding-right));
-    position: absolute;
     inset-inline-end: var(--action-menu-offset);
     width: min(100%, 30rem);
-    inset-block-end: calc(100% + var(--menu-button-gap));
     z-index: 6;
-    overflow: clip;
-    filter: drop-shadow(var(--menu-shadow));
 }
 .map-actions-panel {
-    display: flex;
-    flex-direction: column;
+    position: relative;
+    z-index: 0;
+    gap: 0.375rem;
     max-height: min(24rem, calc(100dvh - var(--dock-height, var(--pad-height)) - var(--play-top)
         - max(0.25rem, env(safe-area-inset-bottom)) - 0.75rem));
 }
@@ -1946,6 +1962,7 @@ button kbd:not(.key-hint) {
     font-size: 0.9375rem;
 }
 #map-action-buttons {
+    display: grid;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -1967,7 +1984,6 @@ button kbd:not(.key-hint) {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
-    gap: 0.25rem;
     flex: none;
 }
 #map-action-description {
@@ -1975,6 +1991,7 @@ button kbd:not(.key-hint) {
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 0.375rem 0.5rem;
+    border-bottom: var(--list-divider);
     font-size: 0.875rem;
     line-height: 1.35;
     overflow-wrap: anywhere;
@@ -1999,12 +2016,10 @@ button kbd:not(.key-hint) {
 #target-navigation {
     display: grid;
     grid-template: repeat(3, var(--swipe-action-height)) / repeat(2, minmax(0, 1fr));
-    gap: 0.25rem;
     width: 9.5rem;
     min-width: 0;
 }
 #target-navigation button { min-width: 44px; background: var(--panel); }
-#direction-pad button { border: 0; border-radius: 0.5rem; box-shadow: var(--button-edge); }
 #target-navigation #target-inspect { grid-area: 2 / 1 / 3 / -1; }
 #target-navigation :is(#nearest, #target-mode) { grid-area: 3 / 1 / 4 / -1; }
 #target-footer #look-center {
@@ -2018,10 +2033,10 @@ button kbd:not(.key-hint) {
 #direction-pad #look-center { justify-items: center; padding-top: 0.1875rem; }
 #direction-pad #look-center span { display: none; }
 #previous-target, #next-target { font-size: 1.5rem; }
-#target-pad { display: flex; justify-content: center; gap: 0.5rem; }
+#target-pad { display: flex; justify-content: center; gap: var(--menu-button-gap); }
 main:not(.in-world) #target-pad:has(#direction-pad:not([hidden])) { padding-block: 0.25rem 0.75rem; }
 #target-controls > #keyboard { margin-block: 0.5rem; }
-#target-footer { display: flex; align-items: center; justify-content: space-between; gap: 0.375rem; padding-top: 0.5rem; border-top: 1px solid var(--border); }
+#target-footer { display: flex; }
 #target-footer > button { flex: 1; min-width: 0; padding-inline: 0.25rem; overflow-wrap: anywhere; }
 main.in-world.targeting-controls > .view {
     --map-min-height: 7rem;
@@ -2081,17 +2096,52 @@ main:has(#help-screen:not([hidden])) #terminal-keys > [hidden] {
 #terminal-keys.single-row-controls > #pin-shortcut { flex-grow: 1.35; }
 #terminal-keys.single-row-controls > #keyboard-toggle { flex: 0 0 60px; }
 #swipe-actions { display: grid; flex: none; margin-block-start: auto; }
-#swipe-actions > :is(#terminal-keys, #target-footer) {
-    display: flex;
-    gap: 0.25rem;
-    padding: 0;
-    border: 0;
-}
+#swipe-actions > #terminal-keys { display: flex; }
 #swipe-actions > :is(#terminal-keys, #target-footer) > button {
     flex: 1;
     min-width: 0;
 }
 #swipe-actions > #target-footer > #look-center { min-width: max-content; }
+:is(#terminal-keys, #target-footer, #menu-actions, #map-action-footer, #keyboard-utilities, .key-row,
+    #target-navigation, .direction-pad, .key-panel) {
+    gap: 1px;
+    background: var(--divider);
+    border-radius: 0.5rem;
+    overflow: clip;
+    > button, > .keyboard-row > button {
+        border-radius: 0;
+        &:has(> .key-hint) {
+            grid-template-rows: auto auto;
+            align-content: center;
+            row-gap: 0.25rem;
+            padding-block: 0.25rem;
+        }
+    }
+}
+:where(.menu-open, .choosing, #shortcut-sheet) #terminal-keys:not(:has(> :is(.confirm-action, .danger-action):not([hidden]))),
+:is(#shortcut-actions, #map-action-footer):has(> button:not([hidden])) {
+    --action-background: var(--panel);
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+    padding-block-start: var(--footer-spacing, 0px);
+    background-clip: content-box;
+}
+main.menu-open:has(#terminal-keys:not([hidden])),
+.choosing:not(.menu-open) > .controls:has(#terminal-keys:not([hidden])),
+#shortcut-sheet:has(> :is(#shortcut-actions, #terminal-keys):not([hidden])),
+.map-actions-panel:has(#map-action-footer > button:not([hidden])) {
+    --footer-spacing: 0.1875rem;
+    padding-block-end: var(--footer-spacing);
+    &:is(#shortcut-sheet, .map-actions-panel) { padding-block-end: calc(var(--footer-spacing) + 1px); }
+    &.controls { --footer-spacing: 0.125rem; }
+    &:has(#terminal-keys:not([hidden]) > :is(.confirm-action, .danger-action):not([hidden])) {
+        --footer-spacing: 0.375rem;
+        &.controls { --footer-spacing: 0.25rem; }
+    }
+}
+:root[data-theme="light"] :is(#menu-actions, #target-footer, #keyboard-utilities, #keyboard .keyboard-row, #message-dialog form) {
+    --action-background: var(--panel);
+}
 #monster-sort, #continue-message, :is(#quantity, #rest) button:has(> .key-hint),
 :is(#terminal-keys, #target-footer, #menu-actions, #shortcut-actions, #map-action-footer, #keyboard-utilities,
     .key-row, form[method="dialog"]) > button {
@@ -2122,9 +2172,9 @@ main:has(#help-screen:not([hidden])) #terminal-keys { grid-template-columns: min
 main:has(#option-digits:not([hidden])) #terminal-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 main:has(#option-digits:not([hidden])) #keyboard-toggle { display: none !important; }
 
-.key-panel { display: grid; gap: 0.25rem; }
-.keyboard-row { display: flex; gap: 0.1875rem; }
-.keyboard-row button { border: 0; box-shadow: var(--button-edge); font-size: 1rem; flex: 1; min-width: 0; padding-inline: 0; }
+.key-panel { display: grid; }
+.keyboard-row { display: flex; gap: 1px; }
+.keyboard-row button { font-size: 1rem; flex: 1; min-width: 0; padding-inline: 0; }
 .keyboard-utility-row button { background: var(--pressed); font-size: 0.875rem; }
 .keyboard-row .space-key { flex: 1.5; }
 .keyboard-utility-row button { min-width: min(44px, 15%); }
@@ -2163,12 +2213,13 @@ main:has(#option-digits:not([hidden])) #keyboard-toggle { display: none !importa
 }
 #actions-screen button:not(:has(kbd, svg)):not([data-panel]) { display: block; }
 #birth-review { display: grid; gap: 0.5rem; padding: 0.5rem 0.625rem; }
+#birth-review > details { scroll-margin-block-start: 0.5rem; }
 #character-screen:has(#character-panel:not([hidden])) { display: grid; grid-template-rows: minmax(0, 1fr); border: 0; }
 .view:has(#character-panel:not([hidden])) > .view-bar { display: none; }
 .character-identity h3 { margin: 0; font-size: 1.25rem; color: var(--accent); overflow-wrap: anywhere; }
 .character-identity p { margin-top: 0.125rem; font-size: 0.875rem; color: var(--muted); }
 #character-name-fields label { color: var(--muted); font-size: 0.875rem; }
-#character-name-fields .key-row { display: flex; justify-content: end; }
+#character-name-fields .key-row { display: flex; justify-self: end; }
 #character-name-fields button { min-width: 4.5rem; }
 .character-attacks, #hud-overview .character-pairs {
     display: grid;
@@ -2210,7 +2261,7 @@ main:has(#option-digits:not([hidden])) #keyboard-toggle { display: none !importa
     font-weight: 600;
 }
 #defense-toggle:active { background: var(--pressed); }
-.defense-rows { display: grid; gap: 0.25rem; }
+.defense-rows { display: grid; }
 .defense-rows button {
     display: grid;
     grid-template-columns: minmax(0, 1fr) fit-content(48%) auto;
@@ -2222,7 +2273,8 @@ main:has(#option-digits:not([hidden])) #keyboard-toggle { display: none !importa
     font: inherit;
 }
 .defense-rows button::after { color: var(--accent); margin-inline-end: 0.25rem; }
-.defense-rows button[aria-expanded="true"] { box-shadow: inset 0 0 0 1px var(--accent); }
+.defense-rows button[aria-expanded="true"],
+.defense-rows button[aria-expanded="true"] + .character-rows { background: var(--button); }
 .defense-rows button strong { color: var(--hp-color); font-weight: 550; text-align: end; }
 .defense-rows button small { display: block; color: var(--accent); font-size: inherit; }
 .defense-rows button .warning { color: var(--alert); }
@@ -2238,14 +2290,13 @@ main:has(#option-digits:not([hidden])) #keyboard-toggle { display: none !importa
     justify-content: space-between;
     align-items: center;
     padding-inline: 0.375rem;
-    border-color: color-mix(in srgb, var(--border) 70%, var(--button));
     font: 500 0.8125rem system-ui, sans-serif;
 }
 .defense-grid.sustains button { flex-direction: column; justify-content: center; gap: 0.125rem; padding-block: 0.25rem; }
 .defense-grid button strong { font-size: 0.875rem; }
-.defense-grid button.present { border-color: var(--border); }
+.defense-grid button.present { background: var(--pressed); }
 .defense-grid button.unknown { border: 1px dashed var(--border); }
-.defense-grid button[aria-expanded="true"] { background: var(--pressed); border-color: var(--accent); }
+.defense-grid button[aria-expanded="true"] { box-shadow: inset 0 -2px var(--accent); }
 #defense-list .character-rows { grid-column: 1 / -1; padding-inline: 0.25rem; }
 #defense-list .character-rows > div { grid-template-columns: minmax(0, 1fr) fit-content(45%); overflow-wrap: anywhere; }
 #defense-list .character-rows > div + div { color: var(--muted); }
@@ -2285,7 +2336,6 @@ main:has(#option-digits:not([hidden])) #keyboard-toggle { display: none !importa
 #results-list h3:first-child { margin-top: 0; }
 #results-list li, .results-empty {
     padding: 0.75rem 0.5rem;
-    border-bottom: 1px solid var(--border);
     font-size: 0.875rem;
     line-height: 1.4;
 }
@@ -2297,7 +2347,6 @@ main:has(#option-digits:not([hidden])) #keyboard-toggle { display: none !importa
     padding-block: 0.5rem;
 }
 .equipment-description .detail-text { white-space: pre-line; }
-#results-list [aria-current="true"] { border-color: var(--accent); background: var(--pressed); }
 .results-empty { color: var(--muted); }
 #results-file-status { margin-bottom: 0.625rem; }
 .character-detail .character-rows + h3 { margin-top: 0.75rem; }
@@ -2307,16 +2356,15 @@ main:has(#option-digits:not([hidden])) #keyboard-toggle { display: none !importa
 }
 details > summary {
     display: grid;
-    background: var(--button);
-    border-radius: 0.375rem;
-    box-shadow: var(--button-edge);
     cursor: pointer;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     column-gap: 0.75rem;
     list-style: none;
 }
-details[open] > summary { background: var(--pressed); box-shadow: inset 0 0 0 1px var(--accent); }
+details[open] > summary { background: var(--button); border-radius: 0.5rem; }
+details + details { border-top: var(--list-divider); }
+details + details[open] { border-top-color: transparent; }
 details > summary::-webkit-details-marker { display: none; }
 details > summary::after {
     grid-area: 1 / -2;
@@ -2330,7 +2378,7 @@ details > summary::after {
     font-weight: 500;
     touch-action: manipulation;
 }
-.character-detail > div { padding: 0 0.625rem 0.625rem; }
+.character-detail > div { padding: 0.5rem 0.625rem 0.625rem; }
 .character-history { margin-top: 0.5rem; font-size: 0.875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .character-detail h3 + .character-history { margin-top: 0; }
 main:has(#character-panel:not([hidden])) #terminal-keys { display: flex; }
@@ -2384,6 +2432,8 @@ main.inscribing #text-title { font-size: 1rem; }
 #help-index { padding: 0; }
 #help-index a { min-height: 44px; align-content: center; padding-inline: 0.5rem; }
 #help-content { display: grid; gap: 0.75rem; }
+#help-content:has(> details) { gap: 0; }
+#help-content details[open] { padding-bottom: 0.625rem; }
 #help-content summary { min-height: 44px; padding: 0.5rem 0.625rem; }
 #help-content details p { margin: 0.5rem 0.625rem 0; font-size: 0.875rem; }
 #help-content h3, #help-content h4 { margin: 0.25rem 0 0; color: var(--accent); font-size: 1rem; }
@@ -2415,14 +2465,18 @@ main.inscribing #text-title { font-size: 1rem; }
     font: inherit;
     text-align: start;
 }
-.visible-list-entry[aria-current="true"] { border-color: var(--accent); background: var(--pressed); }
+.visible-list-row:has([aria-current="true"], [aria-expanded="true"]) {
+    background: var(--button);
+    border-radius: 0.5rem;
+    overflow: clip;
+}
 .visible-list-entry[aria-expanded] { grid-template-columns: 1em minmax(0, 1fr) auto auto; }
 .visible-list-entry[aria-expanded]::after { align-self: center; margin-inline-end: 0.25rem; }
 .visible-list-row:has(.visible-item-actions) { grid-template-columns: minmax(0, 1fr); }
 .visible-item-actions { display: none; gap: 0.25rem; }
 .visible-list-entry[aria-expanded="true"] + .visible-item-actions { display: flex; }
 .visible-item-actions button { flex: 1; }
-.visible-list-details { min-width: 4rem; padding-inline: 0.5rem; }
+.visible-list-details { min-width: 4rem; padding-inline: 0.5rem; color: var(--accent); }
 .visible-list-symbol { font-family: var(--mono); }
 .visible-list-name { white-space: pre-wrap; }
 .visible-list-location { color: var(--muted); font: 0.75rem var(--mono); white-space: nowrap; }
@@ -2440,7 +2494,6 @@ main.inscribing #text-title { font-size: 1rem; }
 .scroll-menu-items > .menu-items > .menu-rows { padding-block: 0; }
 .menu-summary, .menu-empty { padding: 0.5rem 0.625rem; color: var(--muted); font-size: 0.8125rem; }
 .menu-sections, #menu-actions { display: flex; flex-wrap: wrap; }
-#menu-actions { gap: 0.25rem; }
 .menu-sections button, #menu-actions button {
     flex: 1 1 0;
     min-width: 0;
@@ -2472,32 +2525,66 @@ main.inscribing #text-title { font-size: 1rem; }
 .menu-summary .spell-resource { color: var(--sp-color); margin-inline-end: 0.75rem; }
 .menu-rows .spell-choice small { font-variant-numeric: tabular-nums; margin-top: 0.2rem; }
 .menu-rows .spell-choice small span { font-weight: 600; }
-.menu-rows { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.25rem; }
+.menu-rows { display: flex; flex-direction: column; padding: 0.25rem; }
 .menu-rows :where(button), #help-index a, #map-list-actions button {
     min-height: 50px;
     font: 400 0.9375rem/1.35 system-ui, sans-serif;
 }
-.menu-rows :where(button), #help-index a, #map-list-actions button, .map-actions-panel button {
+.menu-rows :where(button, a), #map-list-actions button, #map-action-buttons button,
+.visible-list-row button, .defense-rows button {
     border: 0;
-    border-radius: 0.5rem;
-    background: var(--button);
-    box-shadow: var(--button-edge);
+    border-radius: 0;
+    background: transparent;
 }
-.menu-rows button:is([aria-current="true"], [aria-pressed="true"], [aria-expanded="true"]) {
+.menu-rows > :not(h3) + :where(button, a, .save-slot-row, .shortcut-row, .described-choice, .knowledge-stores),
+:is(#map-info-actions, #map-list-actions, #map-action-buttons) > button + button,
+:is(.setting-choices, .defense-rows, .menu-rows details) > button + button,
+.visible-list-row + .visible-list-row, .equipment-card + .equipment-card, #results-list li + li {
+    border-top: var(--list-divider);
+}
+.menu-rows :is([aria-current="true"]:not(.shortcut-option), .described-choice, .setting-choices [aria-pressed="true"], details[open],
+    .save-slot-row:has([aria-current="true"]), .shortcut-row:has(.shortcut-tools), .equipment-card:has([aria-expanded="true"])),
+.visible-list-row:has([aria-current="true"], [aria-expanded="true"]), #results-list [aria-current="true"] {
+    border-top-color: transparent;
+    & + * { border-top-color: transparent; }
+}
+.menu-rows button[aria-current="true"]:not(:where(.save-slot-row button, .shortcut-option)),
+.save-slot-row:has([aria-current="true"]), .setting-choices button[aria-pressed="true"], .described-choice,
+#results-list [aria-current="true"] {
     background: var(--pressed);
-    box-shadow: inset 0 0 0 1px var(--accent);
+    border-radius: 0.5rem;
 }
-:where(.options-menu) .menu-rows button[aria-pressed="true"] { box-shadow: var(--button-edge); }
-.menu-rows button:is(:disabled, [aria-disabled="true"]) {
-    opacity: 1;
-    background: var(--disabled-button);
-    box-shadow: inset 0 0 0 1px var(--disabled-border);
+.menu-rows button[aria-current="true"]:not(.shortcut-option:only-child, [data-input="set-tiles"], .save-slot-row button),
+.save-slot-row:has([aria-current="true"]), .described-choice, #results-list [aria-current="true"] {
+    background-image: linear-gradient(var(--accent), var(--accent));
+    background-repeat: no-repeat;
+    background-position: left center;
+    background-size: 3px calc(100% - 1rem);
 }
-:is(.menu-rows, #map-list-actions, #map-action-buttons, #map-action-footer, .visible-list-row) :is(button:enabled, a, summary):active {
+.menu-rows button:is(:disabled, [aria-disabled="true"]) { opacity: 1; }
+:is(.menu-rows, #map-list-actions, #map-action-buttons, #map-action-footer, .visible-list-row, .defense-rows) :is(button:enabled, a, summary):active {
     background: color-mix(in srgb, var(--pressed) 80%, var(--text));
+    border-radius: 0.5rem;
 }
-#actions-screen h3 { margin: 0.875rem 0.5rem 0.25rem; font-size: 0.8125rem; }
+#actions-screen h3 {
+    margin: 0.75rem 0.5rem 0;
+    color: color-mix(in srgb, var(--accent) 70%, var(--muted));
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1rem;
+}
 #actions-screen h3:first-child { margin-block-start: 0.375rem; }
+#actions-screen .setting-choices { margin-block-start: 0.375rem; }
+#actions-screen:has(> #map-info-actions) {
+    padding-block: 0;
+    button { min-height: var(--button-min-height); }
+    > fieldset {
+        display: grid;
+        margin-block-start: auto;
+        padding-block-start: 12px;
+        > button + button { border-top: var(--list-divider); }
+    }
+}
 .knowledge-card :is(.menu-items, .menu-rows) { height: 100%; }
 .knowledge-card #knowledge-card-text {
     flex: 1 1 auto;
@@ -2528,19 +2615,14 @@ main.inscribing #text-title { font-size: 1rem; }
     position: relative;
     display: grid;
     flex: none;
-    border-radius: 0.375rem;
-    background: var(--pressed);
-    outline: 1px solid var(--accent);
-    outline-offset: -1px;
 }
-.menu-rows .described-choice button[aria-current="true"] { background: transparent; box-shadow: none; }
-.described-choice:has(button:enabled:active) { outline-width: 2px; outline-offset: -2px; }
+.menu-rows .described-choice > button[data-input][aria-current="true"] { background: transparent; }
 .described-choice > button[data-input]:enabled::after {
     content: "";
     position: absolute;
     inset: 0;
 }
-.described-choice:has(:focus-visible) { outline-width: 2px; outline-offset: -2px; }
+.described-choice:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .described-choice button:focus-visible { outline: none; }
 :is(#details-screen, #picker-description) .detail-shortcut, #picker .described-choice .detail-shortcut {
     position: relative;
@@ -2552,7 +2634,13 @@ main.inscribing #text-title { font-size: 1rem; }
     font-size: 0.875rem;
     color: var(--accent);
 }
-:is(#details-screen, #picker-description) .detail-shortcut { margin-top: 0.5rem; }
+:is(#details-screen, #picker-description) .detail-shortcut {
+    border: 0;
+    border-top: var(--list-divider);
+    border-radius: 0;
+    background: transparent;
+}
+:is(#details-screen, #picker-description) .detail-shortcut:enabled:active { background: var(--pressed); }
 #picker .described-choice .detail-shortcut { background: transparent; box-shadow: none; }
 #picker .described-choice .detail-shortcut:disabled { color: var(--muted); }
 #picker .described-choice .detail-shortcut:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
@@ -2583,9 +2671,11 @@ main.trading > .view:has(> #menu-screen:not([hidden])) {
     #menu-screen .menu-items { display: none; }
     #menu-screen .menu-summary { border-bottom: 0; }
     #menu-screen { justify-content: center; }
+    #menu-screen:has(> .menu-summary[hidden]) { display: none; }
+    .view-bar:has(~ #menu-screen > .menu-summary[hidden]) { grid-row: 1 / -1; padding-block: 0; }
 }
 @container trade (max-height: 6rem) {
-    .view-bar { display: none; }
+    .view-bar:has(~ #menu-screen > .menu-summary:not([hidden])) { display: none; }
 }
 .in-store .menu-rows .price { font-weight: 600; font-variant-numeric: tabular-nums; }
 #menu-actions.store-inspection button { font-size: 0.875rem; padding-inline: 0.25rem; }
@@ -2595,14 +2685,22 @@ main.trading > .view:has(> #menu-screen:not([hidden])) {
 .in-store .menu-rows .price { font-variant-numeric: tabular-nums; }
 #trade-summary, #edit-value, .in-store #menu-actions, .in-store #confirm-key { font-variant-numeric: tabular-nums; }
 .save-slots .menu-empty { text-align: center; padding: 2rem 0.75rem; font-size: 1rem; }
-.save-slot-row small { color: var(--accent); font-weight: 600; margin-bottom: 0.25rem; }
+.save-slots .menu-rows { padding: 0.5rem; }
+.save-slot-row small { font-weight: 500; margin-bottom: 0.25rem; }
+.save-slot-row [aria-current="true"] small { color: var(--accent); }
 .save-slot-row .delete-save svg { color: var(--alert); }
-.save-slot-row { display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px; gap: 0.25rem; }
+.save-slot-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px 44px;
+    align-items: center;
+}
+.save-slot-row button[data-input="menu-row"] { padding: 0.75rem; text-wrap: balance; }
 .save-slot-row :is(.delete-save, .export-save) {
     grid-template-columns: 1fr;
     justify-items: center;
     color: var(--muted);
 }
+.save-slot-row .export-save { border-inline-start: var(--list-divider); }
 .menu-rows .visible-list-symbol { min-width: 1.25em; text-align: center; }
 :is(h2, .menu-rows) .visible-list-symbol.term-tile { width: 1.25em; height: 1.25em; }
 .knowledge-index .menu-rows button:disabled small { font-size: 0.75rem; }
@@ -2639,7 +2737,10 @@ main.trading > .view:has(> #menu-screen:not([hidden])) {
     font-size: 0.9375rem;
     font-weight: 600;
 }
-.equipment-browser details > :not(summary) { margin-top: 0.25rem; }
+.equipment-browser details[open] { padding-bottom: 0.375rem; }
+.equipment-browser details[open] > summary { margin-bottom: 0.375rem; }
+.equipment-current + details { margin-top: 0.375rem; }
+.equipment-card:has([aria-expanded="true"]) { background: var(--button); border-radius: 0.5rem; }
 .equipment-browser .menu-rows button { width: 100%; }
 .equipment-browser .menu-rows small { margin-top: 0.125rem; font-size: 0.8125rem; line-height: 1.4; }
 .equipment-card [aria-expanded]::after { margin-inline: 0.25rem; color: var(--muted); }
@@ -2723,6 +2824,7 @@ h2 > .visible-list-symbol,
     min-width: var(--button-min-height);
     padding-inline: 0.2rem;
 }
+#menu-actions.save-slot-actions button { min-height: 56px; }
 #birth-preview, .menu-description {
     grid-area: prompt;
     min-width: 0;
@@ -2852,7 +2954,7 @@ main:not(.starting, .menu-open):has(:is(#birth-stats, #name-screen, #text-screen
     font-size: 1.125rem;
     vertical-align: middle;
 }
-.birth-attributes button:enabled { color: var(--accent); border-color: currentColor; }
+.birth-attributes button:enabled { color: var(--accent); }
 .birth-attributes button:disabled { color: var(--muted); }
 .birth-attributes [data-input="sell-stat"] { margin-inline-end: var(--stat-gap); }
 .birth-attributes [data-input="buy-stat"] { margin-inline-start: var(--stat-gap); }
@@ -2867,9 +2969,9 @@ main:not(.starting, .menu-open):has(:is(#birth-stats, #name-screen, #text-screen
 button, #download-result {
     min-height: var(--button-min-height);
     padding: 0 0.2rem;
-    border: 1px solid var(--border);
-    border-radius: 0.4375rem;
-    background: var(--button);
+    border: 0;
+    border-radius: 0.375rem;
+    background: var(--action-background, var(--button));
     color: inherit;
     font: 500 0.875rem/1.2 system-ui, sans-serif;
     touch-action: manipulation;
@@ -2881,19 +2983,19 @@ button, #download-result {
 }
 button:enabled { cursor: pointer; }
 :is(button[aria-pressed="true"], button[aria-expanded="true"]):not(.shortcut-option, .menu-rows button, .menu-sections button, :where(#hud-tabs) button) {
-    border-color: var(--accent);
-    :root[data-theme="light"] & { background-color: var(--pressed); }
+    background-color: var(--pressed);
+    color: var(--accent);
 }
 button:enabled:active:not(:where([aria-pressed], [aria-expanded])) { background: var(--pressed); }
 .confirm-action:enabled:not([aria-disabled="true"]) {
     color: var(--page);
     background: var(--accent);
-    border-color: var(--accent);
+    font-weight: 650;
 }
 .confirm-action:enabled:not([aria-disabled="true"]) .key-hint { color: inherit; }
 .confirm-action:enabled:not([aria-disabled="true"]):active { opacity: 0.85; }
 .confirm-action:enabled:not([aria-disabled="true"]):focus-visible { outline-color: var(--page); }
-.danger-action { border-color: var(--alert); color: var(--alert); }
+.danger-action { color: var(--alert); }
 .danger-action:focus-visible { outline-color: var(--alert); }
 #confirm-key.danger-action:enabled { background: var(--alert); color: var(--page); outline-color: var(--page); }
 #confirm-key.danger-action .key-hint { color: inherit; }
@@ -3005,13 +3107,6 @@ main.menu-open {
     padding: 0 0.375rem 0.375rem;
 }
 main.menu-open::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border: 1px solid var(--border);
-    border-radius: var(--menu-radius);
-    background: var(--panel);
     box-shadow: var(--menu-shadow);
 }
 #menu-backdrop {
@@ -3030,7 +3125,7 @@ main.menu-open::before {
     pointer-events: none;
 }
 .menu-open #hud { display: grid !important; z-index: -2; }
-.menu-open #map-screen { display: block !important; visibility: visible; z-index: -4; }
+.menu-open #map-screen { display: block !important; visibility: visible; z-index: -4; outline: none; }
 .menu-open #save-status:not(.error) { display: none; }
 main.menu-open > .view {
     flex: 1;
@@ -3038,7 +3133,8 @@ main.menu-open > .view {
     border: 0;
     background: transparent;
 }
-main.menu-open:has(#actions-screen:not([hidden]) > :is(#map-info-actions, .setting-choices, [data-input="set-tiles"])),
+main.menu-open:has(#actions-screen:not([hidden]) > #map-info-actions) { height: 100dvh; }
+main.menu-open:has(#actions-screen:not([hidden]) > :is(.setting-choices, [data-input="set-tiles"])),
 main.menu-open:has(> .controls > #option-digits:not([hidden])) {
     height: auto;
     > .view, > .controls { flex-basis: auto; }
@@ -3051,6 +3147,7 @@ main.menu-open:has(> .controls > #option-digits:not([hidden])) {
     text-align: start;
 }
 .menu-open .view-bar { padding-inline: 0.625rem; }
+.menu-open .view-bar:has(~ #actions-screen:not([hidden]) > #map-info-actions) { padding-block: 0; }
 .menu-open #help-screen:has(> #help-index:not([hidden])) { padding: 0.25rem; }
 
 main.menu-open.choosing:not(:has(#message-pause:not([hidden]))) > .view {
