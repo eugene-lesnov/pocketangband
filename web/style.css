@@ -1831,6 +1831,8 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .compact-controls #stand-still-action { padding-inline: 0; }
 #pinned-shortcuts {
     grid-area: 1 / 1 / 2 / -1;
+    min-height: var(--swipe-play-height);
+    margin-bottom: calc(12px - 0.25rem);
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
