@@ -1954,7 +1954,7 @@ EMSCRIPTEN_KEEPALIVE void web_shortcut_choices(int first)
             bool projectile = command == CMD_FIRE || command == CMD_THROW;
             if (projectile)
                 strnfmt(detail, sizeof(detail), "%s · ×%d", object_is_equipped(player->body, obj) ?
-                    "Equipped" : object_is_in_quiver(player, obj) ? "Quiver" : "Pack", entry->count);
+                    "Equipped" : object_is_in_quiver(player, obj) ? "Quiver" : "Inventory", entry->count);
             else if (command == CMD_ACTIVATE)
                 my_strcpy(detail, obj->timeout ? "Equipped · Charging" : "Equipped · Ready", sizeof(detail));
             else if (tval_can_have_charges(obj) && object_flavor_is_aware(obj))

@@ -415,7 +415,7 @@ const shortcutCommandGroups = [
         ["activate", "A", "Activate"], ["refill", "F", "Refill"], ["pickup", "g", "Pick up"], ["drop", "d", "Drop"],
     ]],
     ["Equipment", [
-        ["pack", ["i", "Display inventory listing"], "Pack"],
+        ["pack", ["i", "Display inventory listing"], "Inventory"],
         ["equipment", ["e", "Display equipment listing"], "Equipment"],
         ["quiver", ["|", "Display quiver listing"], "Quiver"],
         ["wear", ["w", "Wear/wield an item"], "Wear/wield"],
@@ -450,6 +450,7 @@ const shortcutGroups = new Map([
     ["Fire", "fire"], ["Throw", "throw"], ["Cast", "cast"], ["Quaff", "quaff"], ["Read", "read"],
     ["Aim", "wand"], ["Use", "staff"], ["Zap", "rod"], ["Activate", "activate"], ["Eat", "eat"],
 ]);
+const implicitShortcutActions = new Set(["Cast", "Quaff", "Eat", "Read", "Aim", "Use", "Zap"]);
 
 const panelTitles = { menu: "Menu", commands: "Commands", controls: "Controls", theme: "Theme",
     shortcutCommands: "Commands", shortcutItems: "Items", addShortcut: "Add shortcut",
@@ -4767,6 +4768,13 @@ function renderQuickActions({ roguelike }) {
     updateControlPages();
 }
 
+function shortcutCaption(binding) {
+    const command = shortcutCommands.get(binding);
+    if (command) return command[3] ?? command[1];
+    return implicitShortcutActions.has(binding.action) && binding.label.startsWith(binding.action + " ") ?
+        binding.label.slice(binding.action.length + 1) : binding.label;
+}
+
 function renderShortcut(element, { binding, pin }, index, available) {
     const command = shortcutCommands.get(binding);
     const action = command ?? shortcutCommands.get(shortcutGroups.get(binding.action));
@@ -4778,8 +4786,9 @@ function renderShortcut(element, { binding, pin }, index, available) {
     const lowMana = choice?.mana > world.sp;
     const lethalDamage = choice?.maxDamage > world.hp;
     const selection = choice?.multiple ? (choice.action === "Cast" ? "Choose book" : "Choose item") : "";
-    const amount = choice?.cost || choice?.amount || "";
-    const detail = [amount, lowMana && "SP " + world.sp, selection, reason].filter(Boolean).join(" · ");
+    const costs = choice?.cost?.split(" · ");
+    if (lowMana && costs) costs.splice(1, 0, "SP " + world.sp);
+    const detail = [costs?.join(" · ") ?? choice?.amount, selection, reason].filter(Boolean).join(" · ");
     const pinned = pinnedShortcuts.contains(element);
     element.dataset.shortcut = index;
     element.setAttribute("aria-disabled", String(!!reason));
@@ -4797,22 +4806,21 @@ function renderShortcut(element, { binding, pin }, index, available) {
     element.title = title;
     element.setAttribute("aria-label", title);
     const label = document.createElement("span");
-    label.textContent = pinned && command ? command[3] : name;
+    label.textContent = shortcutCaption(choice ?? binding);
     element.replaceChildren(label);
     if (!pinned && key) addMenuShortcut(element, key);
     if (!pinned && !command && key) element.setAttribute("aria-description", `${action[1]}: ${key}`);
     if (reason) element.querySelector("kbd")?.classList.add("unavailable");
     if (detail) {
         const status = document.createElement("small");
-        if (!pinned) status.textContent = detail;
-        else if (reason) status.textContent = reason;
-        else if (selection && !amount) status.textContent = selection;
-        else if (amount.startsWith("×")) status.textContent = "\u2060" + amount;
+        if (!pinned || !costs) {
+            status.textContent = pinned && detail.startsWith("×") ? "\u2060" + detail : detail;
+        }
         else {
             status.className = "shortcut-cost";
-            for (const [index, part] of amount.split(" · ").entries()) {
+            for (const [index, part] of costs.entries()) {
                 if (index) status.append("\u00a0· ");
-                const warning = index === 0 ? lowMana : lethalDamage;
+                const warning = index === 0 || part.startsWith("SP ") ? lowMana : lethalDamage;
                 const words = part.split(" ");
                 if (words.length > 2) {
                     const prefix = document.createElement("span");
@@ -4826,8 +4834,9 @@ function renderShortcut(element, { binding, pin }, index, available) {
                 status.append(value);
             }
             if (selection) status.append(" · " + selection);
+            if (reason) status.append(" · " + reason);
         }
-        if (reason || (!pinned && (lowMana || lethalDamage))) status.className = "shortcut-warning";
+        if (reason || (!pinned && (lowMana || lethalDamage))) status.classList.add("shortcut-warning");
         if (pinned || reason) label.append(status);
         else element.append(status);
     }
@@ -4987,8 +4996,9 @@ function renderShortcutReplacement(entries, index, adding = false) {
     const buttons = [];
     entries.forEach(({ binding, pin }, target) => {
         if (!pin) return;
+        const prefix = (buttons.length + 1) + " · ";
         const name = shortcutCommands.get(binding)?.[1] ?? binding.label;
-        const button = makeButton((buttons.length + 1) + " · " + name);
+        const button = makeButton(prefix + shortcutCaption(binding), prefix + name);
         button.onclick = () => {
             const next = [...entries];
             next[target] = { ...entries[index], pin };
