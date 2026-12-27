@@ -6,7 +6,7 @@ PocketAngband’s ideas were inspired by [PocketZot](https://github.com/pocketzo
 
 <p>
   <a href="screenshots/hello.webp"><img src="screenshots/hello.webp" width="280" alt="The player and Morgoth trade spells on the PocketAngband welcome screen in the dark Atlas theme."></a>
-  <a href="screenshots/ascii.png"><img src="screenshots/ascii.png" width="280" alt="Elenor, a level 50 mage with all 30 spells learned, fights Sauron at 4,950 feet as he summons ringwraiths. The ASCII view shows Swipe controls and a diagonal split between the dark and light Atlas themes."></a>
+  <a href="screenshots/ascii.png"><img src="screenshots/ascii.png" width="280" alt="Elenor, a level 50 mage with all 30 spells learned, fights Sauron at 4,950 feet as he summons ringwraiths. The ASCII map and touch controls appear in both Atlas themes, split diagonally with dark on the left and light on the right."></a>
 </p>
 
 ## Play on GitHub Pages
