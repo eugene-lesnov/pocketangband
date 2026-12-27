@@ -1511,13 +1511,31 @@ main:has(#shortcut-sheet:not([hidden])) > #hud,
 #actions-screen .shortcut-row {
     flex: none;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 48px;
     gap: 0.25rem;
     min-width: 0;
 }
-#actions-screen .shortcut-toggle { display: grid; place-items: center; padding: 0; }
-.shortcut-toggle::after { margin: 0; transform: translateY(-2px) rotate(135deg); }
-.shortcut-toggle[aria-expanded="true"]::after { transform: translateY(2px) rotate(-45deg); }
+.shortcut-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 48px;
+    border-radius: 0.5rem;
+    background: var(--button);
+    box-shadow: var(--button-edge);
+}
+.shortcut-main:has([aria-disabled="true"]) {
+    background: var(--disabled-button);
+    box-shadow: inset 0 0 0 1px var(--disabled-border);
+}
+#actions-screen .shortcut-main button {
+    background: transparent;
+    box-shadow: none;
+}
+#actions-screen .shortcut-main button:active { background: var(--pressed); }
+#actions-screen .shortcut-main .shortcut-toggle {
+    display: flex;
+    align-items: center;
+    padding: 0 0.5rem 0 0;
+}
+.shortcut-toggle[aria-expanded="true"]::after { transform: rotate(135deg); }
 #actions-screen .shortcut-run > svg { width: 1rem; height: 1rem; fill: currentColor; }
 #actions-screen .shortcut-run span small {
     display: block;
@@ -1527,7 +1545,6 @@ main:has(#shortcut-sheet:not([hidden])) > #hud,
 #actions-screen .shortcut-tools {
     display: grid;
     gap: 0.25rem;
-    grid-column: 1 / -1;
     grid-template-columns: minmax(5.5rem, 1.5fr) repeat(3, minmax(44px, 1fr));
 }
 #actions-screen .shortcut-tools button {
@@ -1568,7 +1585,6 @@ main:has(#shortcut-sheet:not([hidden])) > #hud,
 #actions-screen .shortcut-run[aria-disabled="true"] { color: var(--muted); }
 #actions-screen .shortcut-warning, #pinned-shortcuts .shortcut-warning { color: var(--alert); }
 #actions-screen .shortcut-choice { overflow-wrap: anywhere; }
-#actions-screen .shortcut-choice[aria-pressed="true"]::after { content: "✓ "; color: var(--accent); }
 #actions-screen.menu-rows .shortcut-option {
     display: flex;
     flex: none;

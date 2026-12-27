@@ -4861,7 +4861,10 @@ function renderShortcuts() {
         toggle.className = "shortcut-toggle";
         toggle.setAttribute("aria-expanded", String(expanded));
         toggle.onclick = () => showShortcutTools(index, expanded ? "close" : undefined);
-        row.append(run, toggle);
+        const main = document.createElement("div");
+        main.className = "shortcut-main";
+        main.append(run, toggle);
+        row.append(main);
         if (!expanded) return;
         const tools = document.createElement("div");
         tools.className = "shortcut-tools";
@@ -4932,7 +4935,6 @@ function renderShortcutCommands() {
             addMenuShortcut(button, button.dataset.previewKey);
             button.className = "shortcut-choice";
             button.disabled = saved.has(id);
-            button.setAttribute("aria-pressed", String(button.disabled));
             button.onclick = () => {
                 shortcutPreview?.button.removeAttribute("aria-current");
                 shortcutPreview = { button, command: id };
@@ -5021,7 +5023,6 @@ function renderShortcutChoices(rows) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "shortcut-choice shortcut-option";
-        button.setAttribute("aria-pressed", String(saved.has(choice.id)));
         renderShortcutLabel(button, row, choice);
         elements.push(button);
         function preview() {
