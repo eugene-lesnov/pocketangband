@@ -3682,6 +3682,28 @@ index d6e8db2..d8ae5a7 100644
  
  /**
   * Go up one level
+@@ -60,9 +63,5 @@ void do_cmd_go_up(struct command *cmd)
+ 	/* Verify stairs */
+ 	if (!square_isupstairs(cave, player->grid)) {
+-		if (OPT(player, autoexplore_commands)) {
+-			do_cmd_navigate_up(cmd);
+-		} else {
+-			msg("I see no up staircase here.");
+-		}
++		msg("I see no up staircase here.");
+ 		return;
+ 	}
+@@ -105,9 +104,5 @@ void do_cmd_go_down(struct command *cmd)
+ 	/* Verify stairs */
+ 	if (!square_isdownstairs(cave, player->grid)) {
+-		if (OPT(player, autoexplore_commands)) {
+-			do_cmd_navigate_down(cmd);
+-		} else {
+-			msg("I see no down staircase here.");
+-		}
++		msg("I see no down staircase here.");
+ 		return;
+ 	}
 @@ -947,7 +950,7 @@ void do_cmd_disarm(struct command *cmd)
   * The "semantics" of this command must be chosen before the player
   * is confused, and it must be verified against the new grid.
@@ -3783,15 +3805,6 @@ index d6e8db2..d8ae5a7 100644
  					player->upkeep->running = 0;
  					step = false;
  				}
-@@ -1473,7 +1504,7 @@ void do_cmd_navigate_down(struct command *cmd)
- 
- 	/* Screen for visible monsters */
- 	if (player_has_monster_in_view(player)) {
--		msg("Something is here.");
-+		msg("Cannot walk to the down staircase while a monster is in view.");
- 		return;
- 	}
- 
 @@ -1493,2 +1524,5 @@ void do_cmd_navigate_down(struct command *cmd)
 -	msg("No known path to downstairs.");
 +	if (square_isdownstairs(player->cave, player->grid))
@@ -3799,15 +3812,6 @@ index d6e8db2..d8ae5a7 100644
 +	else
 +		msg("No known path to downstairs.");
  }
-@@ -1519,7 +1553,7 @@ void do_cmd_navigate_up(struct command *cmd)
- 
- 	/* Screen for visible monsters */
- 	if (player_has_monster_in_view(player)) {
--		msg("Something is here.");
-+		msg("Cannot walk to the up staircase while a monster is in view.");
- 		return;
- 	}
- 
 @@ -1539,2 +1573,5 @@ void do_cmd_navigate_up(struct command *cmd)
 -	msg("No known path to upstairs.");
 +	if (square_isupstairs(player->cave, player->grid))
@@ -9790,8 +9794,8 @@ diff --git a/lib/help/commands.txt b/lib/help/commands.txt
 +Press Enter for All Angband commands. For a key such as ^p, hold
 +Control and press p, or press ^ followed by p.
 +
-+Use '<' or '>' on the appropriate staircase to change levels, or away
-+from it to move to the nearest known staircase of that kind. Use 'p' to
++Use '<' or '>' on the appropriate staircase to change levels. Open
++Actions to walk to the nearest known up or down staircase. Use 'p' to
 +explore until you are disturbed, discover something, or run out of routes.
 
    a    Aim a wand                      A    Activate an object
@@ -9904,8 +9908,8 @@ diff --git a/lib/help/r_comm.txt b/lib/help/r_comm.txt
 +Control and press p, or press ^ followed by p.
 
 -  a    Zap a rod (Activate)            A    Activate an object
-+Use '<' or '>' on the appropriate staircase to change levels, or away
-+from it to move to the nearest known staircase of that kind. Use 'p' to
++Use '<' or '>' on the appropriate staircase to change levels. Open
++Actions to walk to the nearest known up or down staircase. Use 'p' to
 +explore until you are disturbed, discover something, or run out of routes.
 +
 +  a    Zap a rod                       A    Activate an object
