@@ -308,8 +308,9 @@ jobs:
           }
 
           published_tags() {
-            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq \
-              '.[] | select(.draft == false and any(.assets[]; .name == "pocketangband-web.zip")) | .tag_name'
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+              jq -r '[.[][] | select(.draft == false and any(.assets[]; .name == "pocketangband-web.zip"))]
+                | sort_by(.published_at, .id) | reverse[] | .tag_name'
           }
 
           tags=$(published_tags)
@@ -331,11 +332,12 @@ jobs:
           fi
           downloads=()
           download_release "$RELEASE_TAG"
+          recent_tags=$(head -n 10 <<< "$tags")
           while IFS= read -r tag; do
             if [[ $tag != "$RELEASE_TAG" ]]; then
               download_release "$tag"
             fi
-          done <<< "$tags"
+          done <<< "$recent_tags"
           python3 deploy/release.py pages "$site" "${downloads[@]}" "${nightly_args[@]}"
           if [[ -f $site/nightly/update.json ]]; then
             nightly_version=$(jq -er '.version' "$site/nightly/update.json")
