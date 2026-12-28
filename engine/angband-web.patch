@@ -7678,6 +7678,18 @@ diff --git a/src/ui-options.c b/src/ui-options.c
 +#endif
  	if (option_menu) menu_free(option_menu);
  }
+diff --git a/src/player-calcs.c b/src/player-calcs.c
+--- a/src/player-calcs.c
++++ b/src/player-calcs.c
+@@ -2581,4 +2581,8 @@ void update_stuff(struct player *p)
+ 	if (p->upkeep->update & (PU_TORCH)) {
++		int old_light = p->state.cur_light;
+ 		p->upkeep->update &= ~(PU_TORCH);
+ 		calc_light(p, &p->state, true);
++		if (p->state.cur_light != old_light) {
++			p->upkeep->update |= PU_UPDATE_VIEW | PU_MONSTERS;
++		}
+ 	}
 diff --git a/src/player-util.c b/src/player-util.c
 index 396fb91..fb793bb 100644
 --- a/src/player-util.c
