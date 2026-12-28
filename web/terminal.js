@@ -2033,7 +2033,7 @@ function updateTerminalControls({ disabled, outcome, resultChild, stopVisible, t
         (mode !== "command" || !!openPanel || unavailable);
     setActions(terminalKeys, showFooter && !targeting, disabled);
     setActions(outcomeActions, outcome && !stopVisible, disabled);
-    terminalKeys.classList.toggle("single-row-controls", playingGame || saveSlots);
+    terminalKeys.classList.toggle("single-row-controls", playingGame || saveSlots || mode === "confirm");
     terminalKeys.classList.toggle("results-controls", context.postmortem || mode === "victory" || resultChild || mode === "retire");
 
     const closesScreen = ["details", "character", "overview", "help"].includes(mode) || unavailable;
