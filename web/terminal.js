@@ -3553,7 +3553,6 @@ function handleWorkerMessage({ data }) {
             if (returningPanel) {
                 openPanel = returningPanel.panel;
                 panelTrigger = openMenu;
-                renderActionsPanel();
             }
             deletingSave = false;
             launch.hidden = true;
@@ -3565,7 +3564,7 @@ function handleWorkerMessage({ data }) {
             if (context.resultsList) renderResultsList(context.resultsList);
             if (context.resultsFile) renderResultFile(context.resultsFile);
             if (mode === "command" && world) renderQuickActions(world);
-            if (shortcutGroups.has(openPanel)) renderActionsPanel();
+            if (returningPanel || shortcutGroups.has(openPanel)) renderActionsPanel();
             if (mode === "character" || mode === "birth-review") renderCharacter();
             if (changed && isTextEntry(mode)) {
                 views.terminal.viewport.scrollTo(0, 0);
@@ -4408,12 +4407,14 @@ main.addEventListener("click", (event) => {
                 openPanel || pinnedShortcuts.hidden)) return;
         const binding = shortcutEntries()[button.dataset.shortcut]?.binding;
         if (!binding) return;
-        if (button.getAttribute("aria-disabled") === "true") {
+        const reason = commandUnavailableReason(shortcutCommands.get(binding));
+        if (reason || button.getAttribute("aria-disabled") === "true") {
+            const notice = reason ? shortcutCaption(binding) + " · " + reason : button.title;
             if (fromList) {
-                showShortcutFeedback(button.title);
+                showShortcutFeedback(notice);
                 return;
             }
-            shortcutNotice = button.title;
+            shortcutNotice = notice;
             updatePrompt();
             clearTimeout(shortcutNoticeTimer);
             shortcutNoticeTimer = setTimeout(() => {
@@ -4862,13 +4863,22 @@ function shortcutCaption(binding) {
         binding.label.slice(binding.action.length + 1) : binding.label;
 }
 
+function commandUnavailableReason(command) {
+    const key = command?.[0];
+    const actions = world?.quickActions;
+    if (key === stealCommand[0] && !actions?.canSteal) return "Cannot steal";
+    if ((key === spellCommands.cast[0] || key === spellCommands.study[0] || key === spellCommands.browse[0]) &&
+        !actions?.magic) return "No magic for this class";
+    return "";
+}
+
 function renderShortcut(element, { binding, pin }, index, available) {
     const command = shortcutCommands.get(binding);
     const action = command ?? shortcutCommands.get(shortcutGroups.get(binding.action));
     const key = action && commandKey(action, world.roguelike);
     const choice = available ? available.get(binding.id) :
         world.quickActions?.shortcuts.find(entry => entry.id === binding.id);
-    const reason = command ? "" : choice?.reason ?? binding.missing;
+    const reason = command ? commandUnavailableReason(command) : choice?.reason ?? binding.missing;
     const name = command ? command[1] : choice?.label ?? binding.label;
     const lowMana = choice?.mana > world.sp;
     const lethalDamage = choice?.maxDamage > world.hp;
@@ -5198,10 +5208,12 @@ function renderShortcutCommands() {
     const saved = new Set(shortcutEntries().map(entry => entry.binding));
     const buttons = [];
     for (const [title, entries] of shortcutCommandGroups) {
+        const commands = entries.filter(([id]) => !commandUnavailableReason(shortcutCommands.get(id)));
+        if (!commands.length) continue;
         const heading = document.createElement("h3");
         heading.textContent = title;
         buttons.push(heading);
-        for (const [id] of entries) {
+        for (const [id] of commands) {
             const command = shortcutCommands.get(id);
             const button = makeButton(command[1]);
             button.dataset.previewKey = commandKey(command, world.roguelike);
@@ -5512,7 +5524,8 @@ function renderActionsPanel() {
                 saveExitButton("Q", "Retire character and quit", "retire"))
         );
     } else if (openPanel === "commands") {
-        const commands = [...extraCommands, ["Enter", "All Angband commands"]];
+        const commands = extraCommands.filter(command => !commandUnavailableReason(command));
+        commands.push(["Enter", "All Angband commands"]);
         const rows = commands.map(entry => commandButton(commandKey(entry, world?.roguelike), entry[1]));
         const grouped = [];
         for (const [title, keys] of [

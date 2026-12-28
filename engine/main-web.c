@@ -1720,9 +1720,9 @@ EM_JS(void, web_merge_shortcut, (unsigned from, unsigned to), {
     Module['shortcutMerges'].push({ from, to });
 });
 
-EM_JS(void, send_quick_actions, (bool commanding, int commanded_x, int commanded_y, bool magic), {
+EM_JS(void, send_quick_actions, (bool commanding, int commanded_x, int commanded_y, bool magic, bool can_steal), {
     Module['worldQuickActions'] = {
-        commanding: !!commanding, magic: !!magic,
+        commanding: !!commanding, magic: !!magic, canSteal: !!can_steal,
         commandedMonster: commanded_x >= 0 && commanded_y >= 0 ? { x: commanded_x, y: commanded_y } : undefined,
         shortcuts: [],
     };
@@ -2168,7 +2168,7 @@ static void publish_quick_actions(void)
     if (controlled && monster_is_obvious(controlled) && !player->timed[TMD_IMAGE])
         commanded_cell = overhead_cell(controlled->grid);
     send_quick_actions(player->timed[TMD_COMMAND] != 0, commanded_cell.x, commanded_cell.y,
-        player->class->magic.total_spells > 0);
+        player->class->magic.total_spells > 0, player_has(player, PF_STEAL));
     if (!player->timed[TMD_COMMAND]) publish_shortcuts();
 }
 
