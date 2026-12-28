@@ -2626,7 +2626,8 @@ bool web_can_repeat_hit(struct command *cmd)
 
 bool web_can_equip_light(const struct object *obj)
 {
-    return tval_is_light(obj) && obj_can_wear(obj);
+    return tval_is_light(obj) && obj_can_wear(obj) &&
+        (obj->timeout > 0 || of_has(obj->flags, OF_NO_FUEL));
 }
 
 static unsigned staircase_actions(struct chunk *known, struct loc grid)
@@ -2787,9 +2788,53 @@ static unsigned map_actions(struct loc grid, struct monster *mon, struct object 
     return actions;
 }
 
-EM_JS(void, set_map_cell, (int x, int y, const char *description, bool here, bool menu), {
+static int primary_player_action(unsigned actions, const struct map_action_cell *nearby,
+        struct object *const *objects, int count)
+{
+    bool blind = player->timed[TMD_BLIND] != 0;
+    bool dark = no_light(player);
+    bool can_target = !blind && !dark && !player->timed[TMD_CONFUSED];
+
+    if (dark && !blind && !player_has(player, PF_UNLIGHT)) {
+        if (actions & (1U << MAP_REFILL)) {
+            const struct object *light = equipped_item_by_slot_name(player, "light");
+            if (light && !light->timeout) return MAP_REFILL;
+        }
+        if (actions & (1U << MAP_EQUIP_LIGHT)) return MAP_EQUIP_LIGHT;
+    }
+    if (can_target && (actions & (1U << MAP_DISARM_CHEST))) return MAP_DISARM_CHEST;
+    if (can_target && (actions & (1U << MAP_OPEN_CHEST))) return MAP_OPEN_CHEST;
+    if (actions & (1U << MAP_EAT)) return MAP_EAT;
+    if (actions & (1U << MAP_PICKUP)) {
+        for (int i = 0; i < count; i++) {
+            if (inven_carry_okay(objects[i])) return MAP_PICKUP;
+        }
+    }
+    if (actions & (1U << MAP_GO_UP)) return MAP_GO_UP;
+    if (actions & (1U << MAP_GO_DOWN)) return MAP_GO_DOWN;
+    if (!can_target) return -1;
+
+    const unsigned candidates = (1U << MAP_DISARM_CHEST) | (1U << MAP_OPEN_CHEST) |
+        (1U << MAP_DISARM) | (1U << MAP_OPEN);
+    unsigned target = 0;
+    for (int dir = DIR_SW; dir <= DIR_NE; dir++) {
+        unsigned options = nearby[dir].actions & candidates;
+        if (!options) continue;
+        if (target) return -1;
+        target = options;
+    }
+    if (target & (1U << MAP_DISARM_CHEST)) return MAP_DISARM_CHEST;
+    if (target & (1U << MAP_OPEN_CHEST)) return MAP_OPEN_CHEST;
+    if (target & (1U << MAP_DISARM)) return MAP_DISARM;
+    if (target & (1U << MAP_OPEN)) return MAP_OPEN;
+
+    return -1;
+}
+
+EM_JS(void, set_map_cell, (int x, int y, const char *description, bool here, bool menu, int primary), {
     const mapCell = { x, y, here: !!here, description: UTF8ToString(description) };
     if (menu) mapCell.actions = [];
+    if (primary >= 0) mapCell.primaryAction = primary;
     Module['inputContext'] = { mapCell };
 });
 
@@ -2871,7 +2916,8 @@ static void describe_map_cell(int x, int y, struct loc grid, bool menu, unsigned
     char coordinates[32], description[224];
     coords_desc(coordinates, sizeof(coordinates), grid.y, grid.x);
     strnfmt(description, sizeof(description), "%s%s%s, %s.", phrase, article, name, coordinates);
-    set_map_cell(x, y, description, here, menu);
+    int primary = here && menu ? primary_player_action(actions, nearby, objects, count) : -1;
+    set_map_cell(x, y, description, here, menu, primary);
     if (!menu) return;
     unsigned untargeted = actions & ~nearby[DIR_TARGET].actions;
     describe_map_actions(x, y, 0, untargeted);

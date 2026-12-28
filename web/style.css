@@ -2022,6 +2022,7 @@ button kbd:not(.key-hint) {
     grid-auto-columns: minmax(0, 1fr);
     flex: none;
 }
+#map-action-footer > button { text-wrap: balance; }
 #map-action-description {
     max-height: 6rem;
     overflow-y: auto;

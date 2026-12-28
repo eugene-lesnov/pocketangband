@@ -4557,10 +4557,11 @@ function makeActionCommand(command, roguelike) {
 }
 
 function renderMapActions(state) {
-    const { actions, here, walkTo, canFire, canFireNearest } = context.mapCell;
+    const { actions, here, walkTo, canFire, canFireNearest, primaryAction } = context.mapCell;
     const buttons = [];
     if (walkTo) buttons.push(makeInput("walk-to", 0, "Walk to"));
     const footer = [closeMapCellActions];
+    let primaryButton;
     const menuActions = [...actions].sort((a, b) => a.code - b.code);
     for (const { code, label, key, keySequence, targets, detail } of menuActions) {
         const direction = targets?.length === 1 ? mapDirections[targets[0].direction] : undefined;
@@ -4574,8 +4575,10 @@ function renderMapActions(state) {
             button.setAttribute("aria-description", detail);
         }
         if (here && key === keyCode(restCommand[0])) footer.push(button);
+        else if (code === primaryAction) primaryButton = button;
         else buttons.push(button);
     }
+    if (primaryButton) footer.push(primaryButton);
     if (canFire && state) {
         buttons.push(makeActionCommand(fireCommand, state.roguelike));
         if (canFireNearest) buttons.push(makeActionCommand(fireNearestCommand, state.roguelike));
@@ -4596,7 +4599,7 @@ function chooseMapDirection(direction) {
 
 function dismissMapActions() {
     const code = mapDirectionAction?.code;
-    const returnFocus = mapDirectionAction ? mapActionButtons.querySelector(`[data-value="${code}"]`) :
+    const returnFocus = mapDirectionAction ? mapCellActions.querySelector(`[data-value="${code}"]`) :
         context.mapCell?.here ? heroActions : views.map.viewport;
     if (mapDirectionAction) mapDirectionAction = undefined;
     else {
