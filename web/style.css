@@ -1812,7 +1812,7 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     color: var(--accent);
 }
 #pad-actions > :is(#explore-action, #stop-action) { grid-row: 2; }
-#pad-actions > #stop-action { background: var(--alert); color: var(--page); font-weight: 650; border-radius: 0 0 var(--panel-radius) 0; }
+#pad-actions > #stop-action { background: var(--alert); color: var(--page); font-weight: 650; border-radius: 0; border-end-end-radius: var(--panel-radius); }
 #pad-actions > #stop-action .key-hint { color: inherit; }
 #pad-actions > #repeat-action { grid-area: 3 / 2; }
 .compact-controls .game-controls-row {
@@ -1820,6 +1820,10 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-template-rows: repeat(2, var(--swipe-play-height));
     align-items: stretch;
+}
+.compact-controls[data-map-button-side="right"] .game-controls-row:has(#open-shortcuts:not([hidden])) {
+    direction: rtl;
+    #map-cell-actions, #pinned-shortcuts button { direction: ltr; }
 }
 .compact-controls .game-controls-row:where(:has(#open-shortcuts:not([hidden])))::before {
     content: "";
