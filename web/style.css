@@ -559,28 +559,14 @@ dt { color: var(--muted); }
 }
 #monster-sort {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
     justify-self: end;
-    align-items: center;
-    justify-items: center;
-    gap: 0 0.25rem;
-    padding: 0 0.125rem;
+    place-items: center;
+    padding-inline: 0.5rem;
     color: var(--muted);
     overflow-wrap: anywhere;
 }
-#monster-sort .key-hint { grid-column: 1 / -1; }
 #monster-sort:has(+ #inspection-toggle:not([hidden])) { grid-area: 1 / 1; justify-self: start; }
-#monster-sort::before {
-    content: "";
-    width: 0.4em;
-    height: 0.7em;
-    border: solid currentColor;
-    border-width: 0 0.125em 0.125em 0;
-    transform: translateY(-0.1em) rotate(45deg);
-    visibility: hidden;
-}
 #monster-sort[aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-#monster-sort[aria-pressed="true"]::before { visibility: visible; }
 .view {
     --map-button-size: 44px;
     --message-row-height: max(48px, 2.5rem);
