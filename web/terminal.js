@@ -4218,7 +4218,7 @@ document.addEventListener("pointerdown", (event) => {
     cancelControlGesture();
     if (!event.isPrimary) return;
     suppressPointerClick = false;
-    if ((exploring || runningByDirection) && event.button === 0 && !main.inert) {
+    if (messagePause.hidden && (exploring || runningByDirection) && event.button === 0 && !main.inert) {
         interruptAction(stopAction);
         shortcutTap = undefined;
     } else {
