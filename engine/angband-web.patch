@@ -4670,7 +4670,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  	}
  
  	if (event->type == EVT_KBRD) {
-@@ -1002,6 +1014,73 @@ static bool get_item_action(struct menu *menu, const ui_event *event, int oid)
+@@ -1002,6 +1014,74 @@ static bool get_item_action(struct menu *menu, const ui_event *event, int oid)
  	return false;
  }
  
@@ -4736,6 +4736,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
 +		}
 +		web_add_menu_row(i, name, detail, price, obj ? choices[i].key : 0, obj != NULL);
 +		web_set_menu_row_color(object_name_attr(obj), false);
++		if (obj && (item_mode & SHOW_EMPTY) && (item_mode & WEB_EXAMINE)) web_set_row_link();
 +		if (!(item_mode & SHOW_EMPTY)) web_set_book_link(item_cmd);
 +	}
 +}
@@ -4744,7 +4745,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  /**
   * Show quiver missiles in full inventory
   */
-@@ -1159,6 +1238,11 @@ static struct object *item_menu(cmd_code cmd, int prompt_size, int mode)
+@@ -1159,6 +1239,11 @@ static struct object *item_menu(cmd_code cmd, int prompt_size, int mode)
  	m->context_hook = use_context_menu_list_switcher;
  	m->flags = (MN_PVT_TAGS | MN_INSCRIP_TAGS | MN_KEYMAP_ESC);
  	m->browse_hook = item_menu_browser;
@@ -4756,7 +4757,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  
  	/* Get inscriptions */
  	m->inscriptions = mem_zalloc(10 * sizeof(char));
-@@ -1222,6 +1306,14 @@ static struct object *item_menu(cmd_code cmd, int prompt_size, int mode)
+@@ -1222,6 +1307,14 @@ static struct object *item_menu(cmd_code cmd, int prompt_size, int mode)
  	mem_free(m);
  
  	/* Deal with menu switch */
@@ -4771,18 +4772,19 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  	if (evt.type == EVT_SWITCH && !newmenu) {
  		bool left = evt.key.code == ARROW_LEFT;
  
-@@ -1323,6 +1415,10 @@
+@@ -1323,6 +1416,11 @@
  bool textui_get_item(struct object **choice, const char *pmt, const char *str,
  					 cmd_code cmd, item_tester tester, int mode)
  {
 +#ifdef __EMSCRIPTEN__
++	if ((mode & SHOW_EMPTY) && player_is_shapechanged(player)) mode |= WEB_EXAMINE;
 +	if (cmd == CMD_USE && tester == obj_is_useable && web_choose_use_item(choice, tester, mode))
 +		return *choice != NULL;
 +#endif
  	bool use_inven = ((mode & USE_INVEN) ? true : false);
  	bool use_equip = ((mode & USE_EQUIP) ? true : false);
  	bool use_quiver = ((mode & USE_QUIVER) ? true : false);
-@@ -1371,7 +1467,7 @@ bool textui_get_item(struct object **choice, const char *pmt, const char *str,
+@@ -1371,7 +1469,7 @@ bool textui_get_item(struct object **choice, const char *pmt, const char *str,
  		olist_mode |= OLIST_RECHARGE;
  
  	/* Paranoia XXX XXX XXX */
@@ -4791,7 +4793,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  
  	/* Full inventory */
  	i1 = 0;
-@@ -1457,6 +1553,14 @@ bool textui_get_item(struct object **choice, const char *pmt, const char *str,
+@@ -1457,6 +1555,14 @@ bool textui_get_item(struct object **choice, const char *pmt, const char *str,
  	throwing_num = scan_items(throwing_list, throwing_max, player,
  		USE_INVEN | USE_QUIVER | USE_FLOOR, obj_is_throwing);
  
@@ -4806,7 +4808,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  	/* Require at least one legal choice */
  	if (allow_inven || allow_equip || allow_quiver || allow_floor) {
  		/* Use throwing menu if at all possible */
-@@ -1654,12 +1757,16 @@ void display_object_recall_interactive(struct object *obj)
+@@ -1654,12 +1759,16 @@ void display_object_recall_interactive(struct object *obj)
  	char header_buf[120];
  	textblock *tb;
  
@@ -4824,7 +4826,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  	textblock_free(tb);
  }
  
-@@ -1674,10 +1781,14 @@ void textui_obj_examine(void)
+@@ -1674,10 +1783,14 @@ void textui_obj_examine(void)
  	region local_area = { 0, 0, 0, 0 };
  
  	struct object *obj;
@@ -4840,7 +4842,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  		return;
  
  	/* Track object for object recall */
-@@ -1688,7 +1799,11 @@ void textui_obj_examine(void)
+@@ -1688,7 +1801,11 @@ void textui_obj_examine(void)
  	object_desc(header_buf, sizeof(header_buf), obj,
  		ODESC_PREFIX | ODESC_FULL | ODESC_CAPITAL, player);
  

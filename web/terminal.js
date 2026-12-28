@@ -6185,7 +6185,7 @@ function renderMenu(state, description = state?.listChoice || state?.equipment ?
         const label = saveSlots ? saveSlotLabel(row) : row.name;
         const ending = outcome && ["n", "q"].some((key) => row.key === keyCode(key));
         const button = makeMenuButton(row, label, state.birth, ending);
-        if (state.burden && row.enabled) {
+        if (state.burden && row.enabled && !row.opensPage) {
             button.classList.add("opens-actions");
             button.setAttribute("aria-haspopup", "dialog");
         } else if (opensPage || row.opensPage || (outcome && !ending) || (state.options && row.checked === undefined) ||
