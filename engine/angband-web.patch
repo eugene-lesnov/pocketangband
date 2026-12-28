@@ -2948,7 +2948,7 @@ index 4aa25c8..6c13c78 100644
 +			!player->timed[TMD_IMAGE] && ((mon && monster_is_obvious(mon)) ||
 +				pile_has_known(square_object(cave, grid)));
 +		web_set_target_options(use_free_mode, point_set_size(targets),
-+			can_select, can_inspect, attack, (mode & TARGET_LOOK) != 0, x, y);
++			can_select, can_inspect, attack, allow_pathfinding && (mode & TARGET_LOOK), x, y);
 +#endif
  		ui_event press = target_set_interactive_aux(y, x,
  				mode | (use_free_mode ? TARGET_LOOK : 0));
