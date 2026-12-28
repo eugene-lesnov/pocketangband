@@ -419,6 +419,7 @@ main:has(#character-panel:not([hidden])) #hud-character-level { color: var(--lev
 #hud-stats thead { font-size: 0.8125rem; }
 #hud-stats .stat-base { color: var(--text); font-weight: 400; }
 #hud-experience .character-rows {
+    gap: var(--row-inset);
     margin-top: 0.75rem;
     display: flex;
     justify-content: space-between;
