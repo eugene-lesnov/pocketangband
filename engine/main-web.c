@@ -44,6 +44,7 @@
 #include "ui-game.h"
 #include "ui-input.h"
 #include "ui-keymap.h"
+#include "ui-knowledge.h"
 #include "ui-map.h"
 #include "ui-mon-lore.h"
 #include "ui-object.h"
@@ -59,6 +60,7 @@
 enum { TRAVEL_STEP_DELAY_MS = 40, EXPLORE_SHORT_DELAY_MS = 10 };
 
 static enum web_input_mode input_mode;
+static int monster_recall_request;
 static const char *input_prompt;
 struct web_text_entry {
     const char *title;
@@ -785,6 +787,7 @@ EM_JS(void, set_menu_symbol, (int graphics, int attr, wchar_t symbol, const char
     const target = UTF8ToString(destination);
     const menu = target === "search" ? Module['knowledgeSearch'] : Module['inputMenu'];
     const owner = target === "detail" ? Module['inputContext'].detail :
+        target === "health" ? Module['worldMonsterHealth'] :
         target === "results" ? Module['inputContext'].resultsList.sections.at(-1).entries.at(-1) :
         target === "card" ? menu.card : menu.rows.at(-1);
     const visual = { graphics, attr, symbol, color: UTF8ToString(color) };
@@ -2385,6 +2388,12 @@ static void publish_monster_health(void)
     web_text_color(color, sizeof(color), monster_health_attr());
     struct loc cell = monster_is_obvious(mon) ? overhead_cell(mon->grid) : loc(-1, -1);
     set_world_monster_health(mon->race->name, segments, color, cell.x, cell.y);
+    if (cell.x >= 0 && cell.y >= 0) {
+        uint8_t attr;
+        wchar_t symbol;
+        monster_symbol(mon->race, &attr, &symbol);
+        publish_menu_symbol(attr, symbol, "health", NULL);
+    }
 }
 
 static void publish_stats(void)
@@ -2463,6 +2472,25 @@ static struct loc web_map_grid(int x, int y)
 {
     const term *map = angband_term[WEB_MAP_TERM];
     return loc(map->offset_x + x / tile_width, map->offset_y + y / tile_height);
+}
+
+EMSCRIPTEN_KEEPALIVE void web_monster_recall(int request, int x, int y)
+{
+    if (!monster_recall_request || request != monster_recall_request) return;
+    const struct monster *mon = player->upkeep->health_who;
+    if (!mon || !mon->race || !monster_is_obvious(mon) || player->timed[TMD_IMAGE] ||
+            mon->hp < 0 || mon->maxhp <= 0 || !loc_eq(overhead_cell(mon->grid), loc(x, y))) return;
+
+    textblock *tb = textblock_new();
+    bool saved_quick = Rand_quick;
+    uint32_t saved_value = Rand_value;
+    Rand_quick = true;
+    lore_description_body(tb, mon->race, get_lore(mon->race), false);
+    Rand_value = saved_value;
+    Rand_quick = saved_quick;
+
+    publish_details(tb, "list");
+    textblock_free(tb);
 }
 
 static bool web_has_overhead_map(void)
@@ -3215,7 +3243,7 @@ EM_JS(int, take_input, (int *code, int *x, int *y, int row, int preview, int sec
     }
 });
 
-EM_JS(void, request_input, (const char *mode, int x, int y, int width, int height, int playing,
+EM_JS(int, request_input, (const char *mode, int x, int y, int width, int height, int playing,
         const char *prompt, const char *title, const char *warning, const char *verb, int player_x, int player_y, int gold, int world_view,
         bool new_messages, bool retry, bool postmortem), {
     const region = width ? { x, y, width, height } : undefined;
@@ -3256,7 +3284,7 @@ EM_JS(void, request_input, (const char *mode, int x, int y, int width, int heigh
     if (player_x >= 0 || modeName === "locate") context.player = { x: player_x, y: player_y };
     context.worldView = !!world_view;
     context.postmortem = !!postmortem;
-    Module['requestInput'](modeName, region, !!playing, context, menu, !!retry);
+    return Module['requestInput'](modeName, region, !!playing, context, menu, !!retry) || 0;
 });
 
 EM_ASYNC_JS(int, wait_for_event, (bool command, bool retry, int save_event), {
@@ -3422,13 +3450,17 @@ static ui_event_type wait_for_input(void)
         verb = direction_command == CMD_JUMP ? "Walk into a trap" : cmd_verb(direction_command);
     else if (mode == WEB_INPUT_AIM || mode == WEB_INPUT_TARGET)
         verb = aim_verb();
-    request_input(input_modes[mode], x, y, width, height, playing, input_prompt,
+    int request = request_input(input_modes[mode], x, y, width, height, playing, input_prompt,
         mode == WEB_INPUT_TEXT && text_entry ? text_entry->title : NULL, warning,
         verb, player_x, player_y,
         player ? player->au : 0, world_view, new_messages, checkpoint && checkpoint_failed,
         player && character_generated && player->is_dead);
     int event;
-    while ((event = wait_for_event(mode == WEB_INPUT_COMMAND, checkpoint && checkpoint_failed, EVT_WEB_SAVE)) < 0) {
+    while (true) {
+        monster_recall_request = mode == WEB_INPUT_COMMAND && world_view ? request : 0;
+        event = wait_for_event(mode == WEB_INPUT_COMMAND, checkpoint && checkpoint_failed, EVT_WEB_SAVE);
+        monster_recall_request = 0;
+        if (event >= 0) break;
         save_checkpoint();
     }
     if (event == EVT_WEB_SAVE) background_save = true;

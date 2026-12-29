@@ -181,10 +181,11 @@
                     <canvas id="target-tiles" class="tile-grid" aria-hidden="true" hidden></canvas>
                 </div>
             </div>
-            <div id="monster-health" role="img" hidden>
+            <button id="monster-health" type="button" aria-haspopup="dialog" aria-controls="monster-dialog"
+                aria-expanded="false" disabled hidden>
                 <span id="monster-name"></span>
-                <span id="monster-health-bar" aria-hidden="true"></span>
-            </div>
+                <span class="monster-health-bar" aria-hidden="true"></span>
+            </button>
             <div id="actions-screen" role="group" class="menu-screen menu-rows" aria-labelledby="view-title" tabindex="-1" inert hidden>
                 <div id="map-info-actions">
                     <button id="info-character" type="button" aria-controls="character-screen">
@@ -566,6 +567,24 @@
             <fieldset id="swipe-actions" aria-label="Current actions" disabled hidden></fieldset>
         </div>
     </main>
+    <dialog id="monster-dialog" aria-labelledby="monster-title">
+        <header>
+            <button id="monster-heading" type="button">
+                <span id="monster-title"></span>
+                <span class="monster-health-bar" aria-hidden="true"></span>
+            </button>
+            <button id="expand-monster" type="button" aria-controls="monster-description" aria-expanded="false">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <use href="#expand-arrows"/>
+                    <path d="M20 10h-6V4m0 6 7-7M4 14h6v6m0-6-7 7"/>
+                </svg>
+            </button>
+        </header>
+        <div id="monster-description" class="detail-text" tabindex="0" autofocus></div>
+        <span id="monster-scroll-thumb" aria-hidden="true" hidden></span>
+        <button id="monster-close" type="button" hidden>Close</button>
+    </dialog>
     <dialog id="journal-dialog" aria-labelledby="journal-dialog-title">
         <header class="view-bar">
             <h2 id="journal-dialog-title">Recent messages</h2>
@@ -573,7 +592,7 @@
                 aria-haspopup="dialog" aria-controls="message-dialog">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                     stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/>
+                    <path id="expand-arrows" d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/>
                 </svg>
             </button>
         </header>

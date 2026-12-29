@@ -66,9 +66,16 @@ const acValue = document.querySelector("#ac-value");
 const speed = document.querySelector("#speed");
 const monsterHealth = document.querySelector("#monster-health");
 const monsterName = document.querySelector("#monster-name");
-const monsterBar = document.querySelector("#monster-health-bar");
+const monsterBar = monsterHealth.querySelector(".monster-health-bar");
 const monsterSegments = Array.from({ length: 10 }, () => document.createElement("span"));
 monsterBar.append(...monsterSegments);
+const monsterDialog = document.querySelector("#monster-dialog");
+const monsterHeading = document.querySelector("#monster-heading");
+const monsterTitle = document.querySelector("#monster-title");
+const monsterDescription = document.querySelector("#monster-description");
+const monsterScrollThumb = document.querySelector("#monster-scroll-thumb");
+const expandMonster = document.querySelector("#expand-monster");
+const monsterClose = document.querySelector("#monster-close");
 const characterScreen = document.querySelector("#character-screen");
 const characterName = document.querySelector("#character-name");
 const characterNameEdit = document.querySelector("#character-name-edit");
@@ -768,6 +775,7 @@ function draw() {
         view.focusCell = cell;
         centerPending = false;
         if (map) renderMapSwipe();
+        if (monsterDialog.open) positionMonsterDialog();
     });
 }
 
@@ -1023,9 +1031,9 @@ function changeZoom(step, point) {
 function renderMonsterHealth(health) {
     monsterHealth.hidden = hud.hidden || !characterPanel.hidden || !health?.name;
     if (monsterHealth.hidden) return;
-    const { name, segments, color } = health;
-    monsterName.textContent = name;
-    monsterHealth.setAttribute("aria-label", `${name}: ${segments} of 10 health segments`);
+    const { name, segments, color, visual } = health;
+    renderHeading(monsterName, name, visual);
+    monsterHealth.setAttribute("aria-label", `Monster recall: ${name}, ${segments} of 10 health segments`);
     monsterHealth.style.setProperty("--monster-health-color", gameTextColor(color) ?? "");
     monsterSegments.forEach((segment, index) => segment.classList.toggle("filled", index < segments));
 }
@@ -1835,6 +1843,7 @@ function updateControls() {
         main.classList.contains("in-world") && (mode === "command" || stopVisible);
     main.classList.toggle("compact-controls", compact);
     updateMapControls(disabled, showKeyboard, stopVisible);
+    updateMonsterControl();
     updateBirthControls(disabled);
     updateTerminalControls({ disabled: disabled || editingName, outcome,
         resultChild, stopVisible, targeting });
@@ -3276,6 +3285,7 @@ function getViewTitle({ character, outcome }) {
 }
 
 function stop(message, failed) {
+    closeMonsterRecall();
     stopped = true;
     setImportPending(false);
     if (importSaveDialog.open) importSaveDialog.close();
@@ -3335,6 +3345,7 @@ function handleWorkerMessage({ data }) {
             break;
         }
         case "waiting": {
+            closeMonsterRecall();
             cancelMapSwipe();
             if (menuSection?.closing && data.playing && data.mode !== "command") {
                 const page = menuPageId(data.menu) ?? data.mode;
@@ -3706,6 +3717,17 @@ function handleWorkerMessage({ data }) {
         case "shortcut-choices":
             if (data.request === request && data.action === openPanel) renderShortcutChoices(data.rows);
             break;
+        case "monster-recall":
+            if (monsterDialog.open && data.request === request && data.recall === monsterRecallRequest) {
+                if (!data.detail || monsterHealth.disabled) {
+                    closeMonsterRecall();
+                    break;
+                }
+                renderDescription(monsterDescription, data.detail);
+                monsterDescription.removeAttribute("aria-busy");
+                updateMonsterScroll();
+            }
+            break;
         case "list-details": {
             const selection = context.listSelection;
             if (data.request === request && selection && data.row === selection.index) {
@@ -3744,6 +3766,7 @@ function handleWorkerMessage({ data }) {
             } else deleteSaveError.textContent = data.message;
             break;
         case "saving": {
+            closeMonsterRecall();
             clearTimeout(saveNoticeTimer);
             const playFocus = data.automatic ? pendingPlayFocus() : undefined;
             clearPendingInput();
@@ -3806,6 +3829,7 @@ function handleWorkerMessage({ data }) {
             renderMessageRecall();
             break;
         case "restarting":
+            closeMonsterRecall();
             clearPendingInput();
             graphicsRestored = false;
             closeMessagePause();
@@ -3895,7 +3919,8 @@ function beginTravel(explore) {
 }
 
 function sendInput(input) {
-    if (request === undefined || saving || deletingSave || stopped || applyingUpdate || !messagePause.hidden) return false;
+    if (request === undefined || saving || deletingSave || stopped || applyingUpdate || !messagePause.hidden ||
+        monsterDialog.open) return false;
     if (context.quantity?.valid === false && input.type === "key" && input.code === keyCode("Enter")) return false;
     if (context.trade && input.type === "key") {
         if (input.code === keyCode("Enter") && !context.trade.amount) return false;
@@ -3970,6 +3995,7 @@ function sendInput(input) {
         pendingInput = request;
     }
     request = undefined;
+    monsterHealth.disabled = true;
     if (mode === "text") textFields.disabled = true;
     swipeActions.disabled = true;
     renderAppUpdate();
@@ -4216,6 +4242,7 @@ let shortcutTap;
 let suppressPointerClick = false;
 document.addEventListener("pointerdown", (event) => {
     cancelControlGesture();
+    monsterTap = undefined;
     if (!event.isPrimary) return;
     suppressPointerClick = false;
     if (messagePause.hidden && (exploring || runningByDirection) && event.button === 0 && !main.inert) {
@@ -4711,6 +4738,7 @@ function setMapListsOpen(open) {
     if (open) cancelControlGesture();
     if (open && keyboardOpen) toggleKeyboard();
     mapLists.hidden = mapLists.inert = !open;
+    updateMonsterControl();
     updateMapListsDisclosure();
     draw();
 }
@@ -6719,17 +6747,138 @@ function canExpandJournal() {
         (journalExploreStop?.message || journalEntries?.some(entry => entry.text.trim()));
 }
 
-function updateJournalScroll() {
-    const { clientHeight, scrollHeight, scrollTop } = recentMessages;
+function updateScrollThumb(content, thumb) {
+    const { clientHeight, scrollHeight, scrollTop } = content;
     const overflow = scrollHeight - clientHeight;
-    journalScrollThumb.hidden = overflow <= 0;
-    if (journalScrollThumb.hidden) return;
+    thumb.hidden = overflow <= 0;
+    if (thumb.hidden) return;
     const height = Math.max(12, clientHeight * clientHeight / scrollHeight);
     const progress = Math.max(0, Math.min(1, scrollTop / overflow));
-    journalScrollThumb.style.height = height + "px";
-    journalScrollThumb.style.transform = `translateY(${progress * (clientHeight - height)}px)`;
+    thumb.style.height = height + "px";
+    thumb.style.transform = `translateY(${progress * (clientHeight - height)}px)`;
+}
+
+function updateJournalScroll() {
+    updateScrollThumb(recentMessages, journalScrollThumb);
 }
 recentMessages.addEventListener("scroll", updateJournalScroll);
+
+let monsterRecallRequest = 0;
+let monsterTap;
+let compactScroll, expandedScroll;
+
+function updateMonsterControl() {
+    monsterHealth.disabled = mode !== "command" || request === undefined || !context.worldView || !world?.monsterHealth?.cell ||
+        saving || deletingSave || stopped || applyingUpdate || running || !stopAction.hidden || !messagePause.hidden ||
+        !!openPanel || !!mapDirectionAction || keyboardOpen || !mapCellActions.hidden || !mapLists.hidden ||
+        !unavailableScreen.hidden || !!world?.quickActions?.commanding;
+    if (monsterHealth.disabled) closeMonsterRecall();
+}
+
+function closeMonsterRecall() {
+    if (!monsterDialog.open) return;
+    monsterTap = undefined;
+    compactScroll = expandedScroll = undefined;
+    monsterHealth.setAttribute("aria-expanded", "false");
+    monsterDialog.close();
+    renderDescription(monsterDescription, "");
+}
+
+function updateMonsterScroll() {
+    if (monsterDialog.open) updateScrollThumb(monsterDescription, monsterScrollThumb);
+}
+
+function positionMonsterDialog() {
+    if (!monsterDialog.open) return;
+    const { viewport, gridElement, frame, grid } = views.map;
+    const map = viewport.getBoundingClientRect();
+    const full = !monsterClose.hidden;
+    const top = Math.max(visualViewport?.offsetTop ?? 0, full ? hud.getBoundingClientRect().top : map.top);
+    let bottom = full ? controls.getBoundingClientRect().bottom : mapArea(map).bottom;
+    if (!full && frame?.player && grid) {
+        const bounds = gridElement.getBoundingClientRect();
+        const playerTop = bounds.top + frame.player.y * bounds.height / grid.rows;
+        if (playerTop >= top) bottom = Math.min(bottom, playerTop - 4);
+    }
+    const limit = (visualViewport?.offsetTop ?? 0) + (visualViewport?.height ?? innerHeight);
+    monsterDialog.style.left = map.left + "px";
+    monsterDialog.style.width = map.width + "px";
+    monsterDialog.style.top = top + "px";
+    monsterDialog.style.setProperty("--recall-height", Math.min(limit, bottom) - top + "px");
+}
+
+function setMonsterExpanded(full) {
+    const scroll = monsterDescription.scrollTop;
+    if (full) compactScroll = scroll;
+    monsterClose.hidden = !full;
+    monsterDialog.classList.toggle("expanded", full);
+    updateExpandButton(expandMonster, "Monster recall", full);
+    monsterHeading.setAttribute("aria-label", `${full ? "Back" : "Close"}: ${world.monsterHealth.name}`);
+    positionMonsterDialog();
+    monsterDescription.scrollTop = !full && scroll === expandedScroll ? compactScroll : scroll;
+    expandedScroll = full ? monsterDescription.scrollTop : undefined;
+    monsterDescription.focus({ preventScroll: true });
+    updateMonsterScroll();
+}
+
+function backFromMonsterRecall() {
+    if (monsterClose.hidden) closeMonsterRecall();
+    else setMonsterExpanded(false);
+}
+
+function openMonsterRecall() {
+    if (monsterHealth.disabled || monsterHealth.hidden || !mapSwipeEnabled() || multiTouch) return;
+    cancelControlGesture();
+    cancelMapSwipe();
+    renderHeading(monsterTitle, world.monsterHealth.name, world.monsterHealth.visual);
+    monsterHeading.querySelector(".monster-health-bar").replaceWith(monsterBar.cloneNode(true));
+    monsterDialog.style.setProperty("--monster-health-color", monsterHealth.style.getPropertyValue("--monster-health-color"));
+    monsterDescription.setAttribute("aria-busy", "true");
+    renderDescription(monsterDescription, "Loading…");
+    monsterHealth.setAttribute("aria-expanded", "true");
+    monsterDialog.showModal();
+    setMonsterExpanded(false);
+    worker.postMessage({ type: "monster-recall", request, recall: ++monsterRecallRequest });
+}
+
+for (const surface of [monsterHealth, monsterDialog]) {
+    surface.addEventListener("pointerdown", event => {
+        monsterTap = event.isPrimary && event.button === 0 ? {
+            request, pointer: event.pointerId, button: event.target.closest("button"),
+            x: event.clientX, y: event.clientY, time: event.timeStamp,
+        } : undefined;
+    });
+    const checkTap = event => {
+        if (monsterTap && (monsterTap.pointer !== event.pointerId ||
+            Math.hypot(event.clientX - monsterTap.x, event.clientY - monsterTap.y) > 8)) monsterTap = undefined;
+        if (monsterTap && event.type === "pointerup") monsterTap.released = true;
+    };
+    surface.addEventListener("pointermove", checkTap);
+    surface.addEventListener("pointerup", checkTap);
+    surface.addEventListener("pointercancel", () => { monsterTap = undefined; });
+    surface.addEventListener("lostpointercapture", () => {
+        if (!monsterTap?.released) monsterTap = undefined;
+    });
+    surface.addEventListener("click", event => {
+        const tap = monsterTap;
+        monsterTap = undefined;
+        const button = event.target.closest("button");
+        if (event.detail && (!tap?.released || tap.request !== request || tap.button !== button ||
+            event.timeStamp - tap.time > 500)) return;
+        if (surface === monsterHealth) openMonsterRecall();
+        else if (button === expandMonster) setMonsterExpanded(monsterClose.hidden);
+        else if (button === monsterClose) closeMonsterRecall();
+        else if (button === monsterHeading || monsterClose.hidden) backFromMonsterRecall();
+    });
+}
+monsterDialog.addEventListener("cancel", event => {
+    event.preventDefault();
+    backFromMonsterRecall();
+});
+monsterDescription.addEventListener("scroll", updateMonsterScroll);
+new ResizeObserver(updateMonsterScroll).observe(monsterDescription);
+window.addEventListener("resize", positionMonsterDialog);
+visualViewport?.addEventListener("resize", positionMonsterDialog);
 
 function positionJournalDialog() {
     if (!journalDialog.open) return;
@@ -6811,7 +6960,7 @@ function usesMapSwipe() {
 function mapSwipeEnabled() {
     return usesMapSwipe() && activeView === views.map && !views.map.viewport.hidden && !openPanel && !menu &&
         mapCellActions.hidden && mapLists.hidden && !keyboardOpen &&
-        messagePause.hidden && !journalDialog.open && !messageDialog.open && !document.hidden &&
+        messagePause.hidden && !journalDialog.open && !messageDialog.open && !monsterDialog.open && !document.hidden &&
         !saving && !deletingSave && !stopped && !applyingUpdate;
 }
 
@@ -7159,6 +7308,7 @@ mapResize.observe(views.map.gridElement);
 views.map.viewport.addEventListener("scroll", draw, { passive: true });
 
 function requestBackgroundSave() {
+    closeMonsterRecall();
     cancelControlGesture();
     cancelMapSwipe();
     if (!worker || stopped || backgroundSaveRequested) return;
@@ -7197,7 +7347,8 @@ document.addEventListener("keydown", (event) => {
         return;
     }
     cancelMapSwipe();
-    if (deleteSaveDialog.open || importSaveDialog.open || exportSaveDialog.open || journalDialog.open || messageDialog.open) return;
+    if (deleteSaveDialog.open || importSaveDialog.open || exportSaveDialog.open ||
+        journalDialog.open || messageDialog.open || monsterDialog.open) return;
     if (menu?.search || event.target === knowledgeSearch) {
         if (event.isComposing) return;
         if (event.key === "Escape") {

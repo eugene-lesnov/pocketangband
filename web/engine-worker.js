@@ -37,6 +37,13 @@ self.addEventListener("message", ({ data }) => {
         self.postMessage({ type: "shortcut-choices", request: data.request, action: data.action, rows });
         return;
     }
+    if (data.type === "monster-recall") {
+        if (waiting?.mode !== "command" || data.request !== waiting.request || !waiting.playing ||
+            !waiting.context.worldView || !waiting.monsterCell || !Number.isInteger(data.recall)) return;
+        const detail = waiting.readMonsterRecall(waiting.monsterCell);
+        self.postMessage({ type: "monster-recall", request: data.request, recall: data.recall, detail });
+        return;
+    }
     if (data.type === "list-details") {
         if (waiting?.mode !== "details" || data.request !== waiting.request || !Number.isInteger(data.row)) return;
         const row = waiting.context.list?.[data.row];
@@ -273,8 +280,16 @@ async function play(afterRun) {
         game.shortcutChoices = undefined;
         return rows;
     }
+    function readMonsterRecall({ x, y }) {
+        if (retryingCheckpoint) return;
+        game._web_monster_recall(waiting.request, x, y);
+        return takeDetail();
+    }
     function readListDetails(row) {
         game._web_list_details(row.race, row.object);
+        return takeDetail();
+    }
+    function takeDetail() {
         const detail = game.listDetail;
         game.listDetail = undefined;
         return detail;
@@ -325,7 +340,7 @@ async function play(afterRun) {
                 return;
             }
             waiting = { request: ++request, mode, region, playing, context, menu, readListDetails, readShortcutChoices,
-                quickActions: world?.quickActions };
+                quickActions: world?.quickActions, monsterCell: world?.monsterHealth?.cell, readMonsterRecall };
             pendingAction = listenForAction();
             const data = context.resultsFile?.data;
             if (fileDownloadError) {
@@ -335,6 +350,7 @@ async function play(afterRun) {
             self.postMessage({ type: "waiting", request, mode, region, playing, world, context, menu },
                 data ? [data.buffer] : []);
             world = undefined;
+            return request;
         },
         waitForInput(retry) {
             retryingCheckpoint = false;
