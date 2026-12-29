@@ -1126,6 +1126,13 @@ EM_JS(void, set_menu, (const struct menu *menu, int cursor, const char *prompt, 
         rows: [], actions: [], noKeyboard: !!no_keyboard, choice: !!choice, listChoice: !!list };
 });
 
+EM_JS(void, web_save_section_preview, (int id), {
+    const context = Module['inputContext'] || (Module['inputContext'] = {});
+    if (!context.sectionPreviews) context.sectionPreviews = {};
+    context.sectionPreviews[id] = Module['inputMenu'].rows;
+    Module['inputMenu'] = undefined;
+});
+
 void web_set_menu(const struct menu *menu, int cursor, const char *prompt)
 {
     set_menu(menu, cursor, prompt, menu->web_no_keyboard,
@@ -1318,6 +1325,7 @@ static void render_use_items(struct menu *menu)
         else if (!object_is_carried(player, obj)) my_strcpy(detail, "On the floor", sizeof(detail));
         append_device_failure(detail, sizeof(detail), obj);
         web_add_menu_row(i, name, detail, NULL, use_item_tag(menu, i), true);
+        EM_ASM({ Module['inputMenu'].rows.at(-1).category = $0; }, use_item_category(obj));
         web_set_menu_row_color(obj->kind->base->attr, false);
     }
 }
@@ -3250,6 +3258,10 @@ EM_JS(int, request_input, (const char *mode, int x, int y, int width, int height
     const modeName = UTF8ToString(mode);
     const context = modeName === "target" ? { ...Module['targetOptions'] } :
         modeName === "more" ? {} : Module['inputContext'] ?? {};
+    if (modeName === "save-slots" && context.resultsList) {
+        context.scorePreview = context.resultsList;
+        delete context.resultsList;
+    }
     const stores = Module['storeMenus'];
     const store = modeName === "more" ? stores?.at(-1) : null;
     const menu = modeName === "menu" || modeName === "save-slots" ? Module['inputMenu'] :

@@ -422,7 +422,27 @@ main:has(#character-panel:not([hidden])) #hud-character-level { color: var(--lev
     scroll-padding-block: 0.25rem;
     padding: var(--section-gap) var(--hud-inset);
 }
-#hud-details > section[inert] { visibility: hidden; }
+#hud-details > section[inert]:not(.section-neighbor) { visibility: hidden; }
+#hud-tabs.section-sliding [aria-pressed="true"], .menu-sections.section-sliding button[aria-pressed="true"] { box-shadow: none; }
+.section-indicator {
+    position: fixed;
+    height: 3px;
+    background: var(--accent);
+    transform-origin: left;
+    pointer-events: none;
+    z-index: 5;
+}
+#results-list.section-neighbor { display: block !important; }
+#menu-screen.section-neighbor { display: flex !important; }
+.menu-screen.scroll-menu-items:has(> .menu-sections:not([hidden])) { position: relative; }
+.menu-screen.scroll-menu-items > .section-preview.section-neighbor {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    border: 0;
+    margin: 0;
+    pointer-events: none;
+}
 #hud-overview { margin-top: 1.25rem; }
 #hud-stats table { font-size: inherit; }
 #hud-stats tr { border-color: var(--divider); }
@@ -2767,10 +2787,14 @@ main.trading > .view:has(> #menu-screen:not([hidden])) {
 .menu-rows .visible-list-symbol { min-width: 1.25em; text-align: center; }
 :is(h2, .menu-rows) .visible-list-symbol.term-tile { width: 1.25em; height: 1.25em; }
 .view-bar:has(#character-tabs:not([hidden])) { row-gap: 0.375rem; padding-bottom: 0; }
-#character-tabs { grid-column: 1 / -1; border-top: var(--list-divider); touch-action: pan-y; }
+#character-tabs { grid-column: 1 / -1; border-top: var(--list-divider); }
+#hud-tabs, #hud-details > section, .menu-sections { touch-action: pan-y; }
 .view:has(#character-tabs:not([hidden])) :is(.save-slots, .save-slots .menu-items, #results-list) { touch-action: pan-y; }
+.menu-screen:not([hidden]):has(> .menu-sections:not([hidden])) {
+    touch-action: pan-y;
+    & > .menu-items, & ~ .menu-description { touch-action: pan-y; }
+}
 .knowledge-index .menu-sections { border-bottom: var(--list-divider); }
-.knowledge-index:has(.menu-sections:not([hidden])) > :is(.menu-items, .menu-sections) { touch-action: pan-y; }
 .knowledge-index .menu-items, .search-results .menu-items { flex: 1; }
 .knowledge-index .menu-rows button:disabled small { font-size: 0.75rem; }
 .search-results .menu-summary { padding-block: 0.25rem; color: var(--accent); }
@@ -3068,7 +3092,8 @@ button:enabled:active:not(:where([aria-pressed], [aria-expanded])) { background:
 :is(#quantity, #option-digits, #rest, #keyboard) button { font-variant-numeric: tabular-nums; }
 #unavailable-screen { padding: 1rem; line-height: 1.5; color: var(--muted); }
 button:is(:disabled, [aria-disabled="true"], [inert], .controls[inert] *, .controls > [inert] *,
-    #actions-screen[inert] *, .view[inert] .view-bar *):not(.sliding *, .read-only, .error, #pad-actions > #stop-action) {
+    #actions-screen[inert] *, .view[inert] .view-bar *):not(.sliding *, .read-only, .error, #pad-actions > #stop-action,
+    :where(.menu-sections, #hud-tabs) > [aria-pressed="true"]) {
     color: var(--disabled-ink);
     & :is(kbd, svg, .setting-value, small:not(.shortcut-warning)), &::after { color: inherit; }
     &.confirm-action, &#confirm-key.danger-action { background: var(--action-background, var(--button)); }

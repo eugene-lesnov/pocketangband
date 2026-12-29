@@ -451,19 +451,25 @@ index 317a820..a0f9798 100644
  
  	screen_save();
  	prt("Select the save to use (movement keys and enter or mouse) or quit",
-@@ -878,11 +963,63 @@ static void select_savefile(bool retry, bool *new_game)
+@@ -878,11 +963,69 @@ static void select_savefile(bool retry, bool *new_game)
  	prt("(escape or second mouse button).", 1, 0);
  	prt((retry) ? "The previously selected savefile was unusable." : "",
  		2, 0);
 -	selection = menu_select(m, 0, false);
 +	while (true) {
++#ifdef __EMSCRIPTEN__
++		struct high_score scores[MAX_HISCORES];
++		size_t n = highscore_read(scores, N_ELEMENTS(scores));
++		web_set_results_list("Hall of Fame");
++		for (size_t i = 0; i < n && scores[i].what[0]; i++) {
++			web_add_score_entry(&scores[i], i, false);
++		}
++#endif
 +		selection = menu_select(m, notify, false);
 +#ifdef __EMSCRIPTEN__
 +		if (selection.type == EVT_SELECT) {
 +			m->cursor += first_save;
 +		} else if (selection.type == EVT_KBRD && selection.key.code == '~') {
-+			struct high_score scores[MAX_HISCORES];
-+			size_t n = highscore_read(scores, N_ELEMENTS(scores));
 +			web_set_results_list("Hall of Fame");
 +			for (size_t i = 0; i < n && scores[i].what[0]; i++) {
 +				web_add_score_entry(&scores[i], i, false);
@@ -1853,7 +1859,7 @@ diff --git a/src/ui-input.h b/src/ui-input.h
 index 956ef26..e7e9d6c 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
-@@ -24,6 +24,194 @@
+@@ -24,6 +24,195 @@
  #include "ui-event.h"
  #include "ui-term.h"
  
@@ -1984,6 +1990,7 @@ index 956ef26..e7e9d6c 100644
 +	const char *value, const char *temporary, bool known_rune, int symbol, int label_attr, int symbol_attr);
 +void web_poll_interrupt(void);
 +void web_set_menu(const struct menu *menu, int cursor, const char *prompt);
++void web_save_section_preview(int id);
 +char web_menu_key(const struct menu *menu, int row);
 +void web_set_menu_selection_title(const char *title);
 +void web_set_menu_title(const char *title);
@@ -4683,7 +4690,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  	}
  
  	if (event->type == EVT_KBRD) {
-@@ -1002,6 +1014,74 @@ static bool get_item_action(struct menu *menu, const ui_event *event, int oid)
+@@ -1002,6 +1014,78 @@ static bool get_item_action(struct menu *menu, const ui_event *event, int oid)
  	return false;
  }
  
@@ -4694,22 +4701,10 @@ diff --git a/src/ui-object.c b/src/ui-object.c
 +		((item_mode & SHOW_THROWING) && throwing_num ? SHOW_THROWING : 0);
 +}
 +
-+static void web_render_items(struct menu *menu)
++static void web_item_rows(void)
 +{
-+	int current = player->upkeep->command_wrk;
-+	struct object_menu_data *choices = menu_priv(menu);
-+
-+	web_set_menu(menu, menu->cursor, NULL);
-+	if (prompt && !(item_mode & SHOW_EMPTY)) web_set_menu_selection_title(prompt);
-+	if (item_cmd == CMD_PICKUP) web_set_pickup_menu();
-+	web_set_menu_sections(current, web_item_sections() | current);
-+	if (item_mode & SHOW_EMPTY) {
-+		char burden[80];
-+		format_inven_burden(burden, sizeof(burden));
-+		web_set_inven_burden(burden);
-+	}
-+	for (int i = 0; i < menu->count; i++) {
-+		struct object *obj = choices[i].object;
++	for (int i = 0; i < num_obj; i++) {
++		struct object *obj = items[i].object;
 +		char name[160];
 +		char detail[80] = "";
 +		char price[32] = "";
@@ -4742,16 +4737,32 @@ diff --git a/src/ui-object.c b/src/ui-object.c
 +		} else {
 +			my_strcpy(name, "(nothing)", sizeof(name));
 +		}
-+		if (choices[i].equip_label[0]) {
++		if (items[i].equip_label[0]) {
 +			if (detail[0])
 +				my_strcat(detail, " · ", sizeof(detail));
-+			my_strcat(detail, choices[i].equip_label, sizeof(detail));
++			my_strcat(detail, items[i].equip_label, sizeof(detail));
 +		}
-+		web_add_menu_row(i, name, detail, price, obj ? choices[i].key : 0, obj != NULL);
++		web_add_menu_row(i, name, detail, price, obj ? items[i].key : 0, obj != NULL);
 +		web_set_menu_row_color(object_name_attr(obj), false);
 +		if (obj && (item_mode & SHOW_EMPTY) && (item_mode & WEB_EXAMINE)) web_set_row_link();
 +		if (!(item_mode & SHOW_EMPTY)) web_set_book_link(item_cmd);
 +	}
++}
++
++static void web_render_items(struct menu *menu)
++{
++	int current = player->upkeep->command_wrk;
++
++	web_set_menu(menu, menu->cursor, NULL);
++	if (prompt && !(item_mode & SHOW_EMPTY)) web_set_menu_selection_title(prompt);
++	if (item_cmd == CMD_PICKUP) web_set_pickup_menu();
++	web_set_menu_sections(current, web_item_sections() | current);
++	if (item_mode & SHOW_EMPTY) {
++		char burden[80];
++		format_inven_burden(burden, sizeof(burden));
++		web_set_inven_burden(burden);
++	}
++	web_item_rows();
 +}
 +#endif
 +
@@ -4821,6 +4832,57 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  	/* Require at least one legal choice */
  	if (allow_inven || allow_equip || allow_quiver || allow_floor) {
  		/* Use throwing menu if at all possible */
+@@ -1543,15 +1646,37 @@ bool textui_get_item(struct object **choice, const char *pmt, const char *str,
+
+-			/* Build object list */
+-			wipe_obj_list();
+-			if (player->upkeep->command_wrk == USE_INVEN)
+-				build_obj_list(i2, player->upkeep->inven, tester_m, olist_mode);
+-			else if (player->upkeep->command_wrk == USE_EQUIP)
+-				build_obj_list(e2, NULL, tester_m, olist_mode);
+-			else if (player->upkeep->command_wrk == USE_QUIVER)
+-				build_obj_list(q2, player->upkeep->quiver, tester_m,olist_mode);
+-			else if (player->upkeep->command_wrk == USE_FLOOR)
+-				build_obj_list(f2, floor_list, tester_m, olist_mode);
+-			else if (player->upkeep->command_wrk == SHOW_THROWING)
+-				build_obj_list(throwing_num, throwing_list, tester_m,
+-							   olist_mode);
++#ifdef __EMSCRIPTEN__
++			int current = player->upkeep->command_wrk;
++			int available = web_item_sections();
++			int sources[] = { USE_INVEN, USE_EQUIP, USE_QUIVER, USE_FLOOR, SHOW_THROWING, current };
++			struct menu preview = { 0 };
++			for (size_t k = 0; k < N_ELEMENTS(sources); k++) {
++				int source = sources[k];
++				if (k + 1 < N_ELEMENTS(sources) && (source == current || !(available & source))) continue;
++				wipe_obj_list();
++				switch (source) {
++					case USE_INVEN: build_obj_list(i2, player->upkeep->inven, tester_m, olist_mode); break;
++					case USE_EQUIP: build_obj_list(e2, NULL, tester_m, olist_mode); break;
++					case USE_QUIVER: build_obj_list(q2, player->upkeep->quiver, tester_m, olist_mode); break;
++					case USE_FLOOR: build_obj_list(f2, floor_list, tester_m, olist_mode); break;
++					case SHOW_THROWING: build_obj_list(throwing_num - 1, throwing_list, tester_m, olist_mode); break;
++				}
++				if (source == current) break;
++				web_set_menu(&preview, 0, NULL);
++				web_item_rows();
++				web_save_section_preview(source);
++			}
++#else
++			wipe_obj_list();
++			if (player->upkeep->command_wrk == USE_INVEN)
++				build_obj_list(i2, player->upkeep->inven, tester_m, olist_mode);
++			else if (player->upkeep->command_wrk == USE_EQUIP)
++				build_obj_list(e2, NULL, tester_m, olist_mode);
++			else if (player->upkeep->command_wrk == USE_QUIVER)
++				build_obj_list(q2, player->upkeep->quiver, tester_m,olist_mode);
++			else if (player->upkeep->command_wrk == USE_FLOOR)
++				build_obj_list(f2, floor_list, tester_m, olist_mode);
++			else if (player->upkeep->command_wrk == SHOW_THROWING)
++				build_obj_list(throwing_num, throwing_list, tester_m,
++							   olist_mode);
++#endif
+
 @@ -1654,12 +1759,16 @@ void display_object_recall_interactive(struct object *obj)
  	char header_buf[120];
  	textblock *tb;
@@ -8580,7 +8642,7 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
  	enum equippable_quality qual;
  	int slot;
  	int nmlen;
-@@ -302,8 +311,597 @@ static struct indirect_sort_data sort_dat;
+@@ -302,8 +311,599 @@ static struct indirect_sort_data sort_dat;
  
  
  
@@ -9080,9 +9142,11 @@ diff --git a/src/ui-equip-cmp.c b/src/ui-equip-cmp.c
 +	bool properties = false, restore = false;
 +	int selection = -1, expanded = -1;
 +	for (;;) {
-+		if (selection < 0)
++		if (selection < 0) {
++			web_equipment_index(view, !properties, restore);
++			web_save_section_preview(!properties);
 +			web_equipment_index(view, properties, restore);
-+		else
++		} else
 +			web_equipment_items(view, selection, expanded, restore);
 +		enum web_input_mode previous = web_set_input_mode(WEB_INPUT_MENU);
 +		ui_event event = inkey_ex();
