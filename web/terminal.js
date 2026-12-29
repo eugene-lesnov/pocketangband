@@ -283,8 +283,8 @@ const swipeActionParents = new Map([terminalKeys, targetFooter, continueMessage]
 const mainView = viewTitle.closest(".view");
 const pickerToggle = document.querySelector("#picker-toggle");
 const birthPreview = document.querySelector("#birth-preview");
-const birthToggle = document.querySelector("#birth-toggle");
 const birthCard = document.querySelector("#birth-card");
+const birthCardBody = document.querySelector(".birth-card-body");
 const birthChoice = document.querySelector("#birth-choice");
 const birthDescription = document.querySelector("#birth-description");
 const birthRaceDescription = document.querySelector("#birth-race-description");
@@ -1638,12 +1638,6 @@ function isResultsScreen() {
 }
 
 function closeInputPanel(closeKeyboard = true) {
-    if (!birthPreview.hidden && birthPreview.classList.contains("expanded")) {
-        birthPreview.classList.remove("expanded");
-        updateBirthToggle();
-        pageList.rows.querySelector('[data-menu-cursor]')?.focus({ preventScroll: true });
-        return true;
-    }
     const selection = context.listSelection;
     if (selection?.reading) {
         selection.reading = false;
@@ -2730,8 +2724,6 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     mainView.hidden = statMethod;
     statMethodCharacter.hidden = !statMethod;
     birthPreview.hidden = !menu?.birth || statMethod;
-    if (menu?.birth) renderBirthCard(menu.birth, statMethod);
-    updateBirthToggle();
     picker.hidden = !choosing;
     const textPrompt = isTextPrompt();
     const textParent = textPrompt ? picker : mainView;
@@ -3489,20 +3481,17 @@ function handleWorkerMessage({ data }) {
                 (menuSection && menu?.options !== data.menu?.options) ||
                 data.menu?.birth?.title !== menu?.birth?.title ||
                 data.menu?.title !== menu?.title || !!data.context.outcome !== !!context.outcome;
-            if (changed && menu?.birth) {
+            if (changed && menu?.birth && !menu.choice) {
                 birthScroll.set(menu.id, {
                     cursor: menuCursor, race: menu.birth.race,
                     list: pageList.screen.scrollTop, details: birthPreview.scrollTop, open: birthCard.open,
-                    expanded: birthPreview.classList.contains("expanded"),
                 });
             }
-            const savedBirth = changed && data.menu?.birth && birthScroll.get(data.menu.id);
+            const enteringBirthList = changed && data.menu?.birth && !data.menu.choice;
+            const savedBirth = enteringBirthList && birthScroll.get(data.menu.id);
             const restoreBirth = savedBirth && savedBirth.cursor === data.menu.cursor &&
                 savedBirth.race === data.menu.birth.race;
-            if (changed && data.menu?.birth) {
-                birthCard.open = !!restoreBirth && savedBirth.open;
-                birthPreview.classList.toggle("expanded", !!restoreBirth && savedBirth.expanded);
-            }
+            if (enteringBirthList) birthCard.open = !!restoreBirth && savedBirth.open;
             if (data.mode === "command" || data.mode === "save-slots") {
                 knowledgeStores = false;
                 knowledgePositions.clear();
@@ -3652,9 +3641,9 @@ function handleWorkerMessage({ data }) {
                 detailsScreen.scrollTop = 0;
                 detailsScreen.focus({ preventScroll: true });
             }
-            if (changed && menu?.birth && !menu.choice) {
+            if (enteringBirthList) {
                 const selected = pageList.rows.querySelector('[data-menu-cursor]');
-                (savedBirth?.expanded && restoreBirth ? birthCard.firstElementChild : selected)?.focus({ preventScroll: true });
+                selected?.focus({ preventScroll: true });
                 if (restoreBirth) {
                     pageList.screen.scrollTop = savedBirth.list;
                     birthPreview.scrollTop = savedBirth.details;
@@ -5713,24 +5702,14 @@ function birthModifierRows(rows) {
     })));
 }
 
-function updateBirthToggle() {
-    birthToggle.hidden = birthPreview.hidden;
-    if (birthPreview.hidden) return;
-    const expanded = birthPreview.classList.contains("expanded");
-    updateExpandButton(birthToggle, birthChoice.textContent, expanded);
-}
-
-birthToggle.addEventListener("click", () => {
-    birthPreview.classList.toggle("expanded");
-    updateBirthToggle();
-});
-
 function renderBirthCard(birth, statMethod) {
     const { race, className, stats, skills, abilities, hitDie, xpModifier, infravision } = birth;
-    const container = statMethod ? statMethodCharacter : birthPreview;
+    const card = statMethod ? statMethodCharacter : birthCard;
     const title = [race, className].filter(Boolean).join(" ");
-    if (birthCard.parentElement === container && birthChoice.textContent === title) return;
-    container.append(birthCard);
+    if (birthCardBody.parentElement !== card) {
+        card.firstElementChild.append(birthChoice, birthDescription);
+        card.append(birthCardBody);
+    } else if (birthChoice.textContent === title) return;
     birthChoice.textContent = title;
     birthDescription.textContent = birthDescriptions.get(className || race) ?? "";
     birthRaceDescription.textContent = statMethod ? birthDescriptions.get(race) ?? "" : "";
@@ -5749,7 +5728,7 @@ function renderBirthCard(birth, statMethod) {
     birthAbilities.querySelector("h3").textContent = className ? "Class abilities" : "Race abilities";
     birthAbilities.querySelector("p").textContent = abilities.join(" · ");
     birthSkills.replaceChildren(birthModifierRows(skills));
-    container.scrollTop = 0;
+    (statMethod ? statMethodCharacter : birthPreview).scrollTop = 0;
 }
 
 function renderBirthStats(stats, changed) {
@@ -6215,6 +6194,7 @@ function renderMenu(state, description = state?.listChoice || state?.equipment ?
         return;
     }
     if (state === activeList.state) return;
+    if (state.birth) renderBirthCard(state.birth, state.choice);
     const previous = activeList.state;
     activeList.state = state;
     const active = state.sections?.find((section) => section.active)?.id;
@@ -6663,11 +6643,12 @@ const menuResize = new ResizeObserver((entries) => {
         const previous = lastMenuScrollSize;
         const size = menuScrollSize(scrollArea);
         lastMenuScrollSize = size;
-        const focused = document.activeElement;
         if (previous?.scrollArea === scrollArea && size.width && size.height &&
-            (size.width < previous.width || size.height < previous.height) &&
-            rows.contains(focused) && focused.matches('[data-menu-cursor]')) {
-            scrollMenuRowIntoView(focused, scrollArea);
+            (size.width < previous.width || size.height < previous.height)) {
+            const selected = rows.querySelector('[data-menu-cursor]');
+            if (selected && (menu?.birth || selected === document.activeElement)) {
+                scrollMenuRowIntoView(selected, scrollArea);
+            }
         }
     }
     updatePickerOverflow();

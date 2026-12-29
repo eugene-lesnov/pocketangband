@@ -1687,14 +1687,14 @@ h2 > .visible-list-symbol.term-tile { align-self: center; }
 #trade-details { min-height: 44px; margin: 0 0 0.375rem; overflow: auto; overscroll-behavior: contain; }
 #trade-details summary { position: sticky; top: 0; min-height: 44px; padding-inline: var(--content-inset); }
 #picker-list { min-height: 0; }
-#picker-toggle, #inspection-toggle, #birth-toggle {
+#picker-toggle, #inspection-toggle {
     display: grid;
     justify-self: end;
     width: 44px;
     place-items: center;
     color: var(--accent);
 }
-:is(#picker-toggle, #inspection-toggle, #birth-toggle, #hero-actions, #open-shortcuts)[aria-expanded]::after,
+:is(#picker-toggle, #inspection-toggle, #hero-actions, #open-shortcuts)[aria-expanded]::after,
 :is(.defense-rows button, .equipment-card button, .visible-list-entry)[aria-expanded]::after,
 details > summary::after {
     content: "";
@@ -1704,7 +1704,7 @@ details > summary::after {
     border-left: 2px solid currentColor;
     transform: translateY(-0.125rem) rotate(225deg);
 }
-:is(#picker-toggle, #inspection-toggle, #birth-toggle, #hero-actions, #open-shortcuts)[aria-expanded="false"]::after,
+:is(#picker-toggle, #inspection-toggle, #hero-actions, #open-shortcuts)[aria-expanded="false"]::after,
 :is(.defense-rows button, .equipment-card button, .visible-list-entry)[aria-expanded="true"]::after,
 details[open] > summary::after {
     transform: translateY(0.125rem) rotate(45deg);
@@ -1741,7 +1741,7 @@ details[open] > summary::after {
         @starting-style { transform: translateY(14px); opacity: 0; }
     }
     main #map-lists { --list-start: translateY(14px); }
-    :is(#picker-toggle, #inspection-toggle, #birth-toggle, #hero-actions, #open-shortcuts)::after,
+    :is(#picker-toggle, #inspection-toggle, #hero-actions, #open-shortcuts)::after,
     details > summary::after, .defense-rows button::after {
         transition: transform 120ms ease-in-out;
     }
@@ -2905,17 +2905,14 @@ h2 > .visible-list-symbol,
     max-height: var(--menu-preview-max-height, min(50dvh, max(9rem, calc(100dvh - 17rem))));
     padding: var(--panel-gap);
 }
-#menu-screen.birth-menu:has(~ #birth-preview.expanded:not([hidden])) {
-    visibility: hidden;
-    height: 0;
+#picker-list.birth-menu { display: flex; flex-direction: column; }
+#stat-method-character {
+    min-height: var(--button-min-height);
+    overflow: auto;
+    padding: var(--panel-gap);
 }
-#birth-preview.expanded {
-    grid-area: content-start / 1 / prompt-end / -1;
-    max-height: none;
-}
-#birth-preview.expanded > #birth-card { min-height: 100%; }
-#stat-method-character { padding: 0.25rem; }
-#birth-card {
+#stat-method-character header { display: grid; padding: var(--content-inset); }
+.birth-card {
     --content-inset: var(--row-inset);
     font-size: 0.875rem;
     line-height: 1.4;
@@ -2923,11 +2920,10 @@ h2 > .visible-list-symbol,
 }
 #birth-choice { color: var(--accent); font-size: 1rem; }
 #birth-description { grid-column: 1 / -1; margin-top: 0.375rem; font-weight: 400; }
-#stat-method-character #birth-card:not([open]) #birth-description { display: none; }
 .birth-card-body { display: grid; gap: 0.375rem; }
-#birth-card h3 { margin: 0; color: var(--muted); font-size: 0.875em; }
-#birth-card .character-rows { font-size: inherit; }
-#birth-card .character-rows > div { padding: 0; border: 0; }
+.birth-card h3 { margin: 0; color: var(--muted); font-size: 0.875em; }
+.birth-card .character-rows { font-size: inherit; }
+.birth-card .character-rows > div { padding: 0; border: 0; }
 #birth-adjustments dl {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));

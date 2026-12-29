@@ -59,7 +59,6 @@
         <section class="view" aria-labelledby="view-title">
             <div class="view-bar">
                 <h2 id="view-title">PocketAngband</h2>
-                <button id="birth-toggle" type="button" aria-controls="birth-preview" aria-expanded="false" hidden></button>
                 <fieldset id="character-tabs" class="menu-sections" aria-label="Characters" hidden>
                     <button type="button" data-key="~" aria-controls="menu-screen" aria-pressed="true">Save slots</button>
                     <button type="button" data-key="~" aria-controls="results-list" aria-pressed="false">Hall of Fame</button>
@@ -226,7 +225,7 @@
             </div>
             <p id="menu-description" class="menu-description" aria-live="polite" hidden></p>
             <div id="birth-preview" hidden>
-                <details id="birth-card" class="character-detail">
+                <details id="birth-card" class="character-detail birth-card">
                     <summary>
                         <strong id="birth-choice"></strong>
                         <span id="birth-description"></span>
@@ -450,7 +449,9 @@
                 <p id="picker-prompt" class="menu-description" hidden></p>
                 <p id="picker-warning" class="command-warning" role="status" hidden></p>
                 <div id="picker-list" class="menu-screen" hidden>
-                    <div id="stat-method-character" hidden></div>
+                    <div id="stat-method-character" class="character-detail birth-card" hidden>
+                        <header></header>
+                    </div>
                 </div>
                 <div id="picker-list-shadow" class="scroll-shadow" aria-hidden="true" hidden></div>
                 <p id="picker-description" class="menu-description" aria-live="polite" hidden></p>
