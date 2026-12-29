@@ -2766,6 +2766,8 @@ main.trading > .view:has(> #menu-screen:not([hidden])) {
 .save-slot-row .export-save { border-inline-start: var(--list-divider); }
 .menu-rows .visible-list-symbol { min-width: 1.25em; text-align: center; }
 :is(h2, .menu-rows) .visible-list-symbol.term-tile { width: 1.25em; height: 1.25em; }
+.view-bar:has(#character-tabs:not([hidden])) { row-gap: 0.375rem; padding-bottom: 0; }
+#character-tabs { grid-column: 1 / -1; border-top: var(--list-divider); touch-action: pan-y; }
 .knowledge-index .menu-rows button:disabled small { font-size: 0.75rem; }
 .search-results .menu-items { flex: 1; }
 .search-results .menu-summary { padding-block: 0.25rem; color: var(--accent); }

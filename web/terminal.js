@@ -99,6 +99,10 @@ const messageRecall = document.querySelector("#message-recall");
 const messages = document.querySelector("#messages");
 const knowledgeSearch = document.querySelector("#knowledge-search");
 const knowledgeClear = document.querySelector("#knowledge-clear");
+const characterTabs = document.querySelector("#character-tabs");
+let showingScores = false;
+let slotsScroll = 0;
+let scoresScroll = 0;
 const knowledgeSearchToggle = document.querySelector("#knowledge-search-toggle");
 let knowledgeScroll = 0;
 const knowledgePageSize = 60;
@@ -1877,6 +1881,9 @@ function updateSwipeActions(disabled = request === undefined || saving || deleti
 }
 
 function updateMenuControls(disabled, choosing, showKeyboard) {
+    setActions(characterTabs, mode === "save-slots" || showingScores, disabled);
+    characterTabs.firstElementChild.setAttribute("aria-pressed", String(!showingScores));
+    characterTabs.lastElementChild.setAttribute("aria-pressed", String(showingScores));
     if (mode !== "save-slots") {
         deleteSaveStatus.textContent = "";
         deleteSaveError.textContent = "";
@@ -3261,7 +3268,7 @@ function getViewTitle({ character, outcome }) {
     if (!unavailableScreen.hidden) return "Command unavailable";
     const panelTitle = shortcutGroupName(openPanel) ?? panelTitles[openPanel];
     if (panelTitle !== undefined) return panelTitle;
-    if (mode === "save-slots") return "Save slots";
+    if (mode === "save-slots" || showingScores) return "Characters";
     if (isLooking()) return "Look";
 
     const activeSection = menu?.sections?.find((section) => section.active);
@@ -3421,6 +3428,11 @@ function handleWorkerMessage({ data }) {
                     savePreferences();
                 }
             } else allUseItems = undefined;
+            const returningToSlots = showingScores && data.mode === "save-slots";
+            showingScores = mode === "save-slots" && data.mode === "results-list";
+            if (showingScores) slotsScroll = pageList.scrollArea.scrollTop;
+            else if (returningToSlots) scoresScroll = resultsList.scrollTop;
+            else if (data.mode !== "save-slots") scoresScroll = 0;
             const restoreSaveFocus = deletingSave && data.mode === "save-slots";
             const playFocus = pendingPlayFocus();
             clearPendingInput();
@@ -3596,7 +3608,12 @@ function handleWorkerMessage({ data }) {
                 views.terminal.viewport.scrollTo(0, 0);
             }
             updateControls();
-            if (restoreSaveFocus) focusSelectedSave();
+            if (returningToSlots) {
+                pageList.scrollArea.scrollTop = slotsScroll;
+            } else if (showingScores) {
+                resultsList.scrollTop = scoresScroll;
+            }
+            if (restoreSaveFocus || returningToSlots) focusSelectedSave();
             if (returningToTarget) targetInspect.focus({ preventScroll: true });
             if (isTextEntry(mode) && matchMedia("(pointer: fine)").matches) {
                 const field = mode === "name" ? nameValue : activeTextField();
@@ -4495,6 +4512,7 @@ main.addEventListener("click", (event) => {
     } else {
         input = { type: "key", code: controlled ? key.charCodeAt(0) & 31 : keyCode(key) };
     }
+    if (characterTabs.contains(button) && button.getAttribute("aria-pressed") === "true") return;
     if (button.dataset.knowledge) input.code = keyCode("~");
     if (input.type === "key" && mode === "command" &&
             (playKeys.contains(button) || padActions.contains(button) || mapCellActions.contains(button) ||
@@ -7473,6 +7491,12 @@ document.addEventListener("keydown", (event) => {
         return;
     }
     if (openPanel || listSelection?.reading) return;
+    if (!characterTabs.hidden && !event.ctrlKey && !event.metaKey &&
+        (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+        event.preventDefault();
+        if (!event.repeat) characterTabs.children[event.key === "ArrowLeft" ? 0 : 1].click();
+        return;
+    }
     if (menu?.equipment && event.key !== "Escape") {
         if (!event.ctrlKey && !event.metaKey) navigateEquipment(event);
         return;

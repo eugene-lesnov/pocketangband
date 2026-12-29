@@ -237,13 +237,14 @@ diff --git a/src/ui-game.c b/src/ui-game.c
 index 317a820..a0f9798 100644
 --- a/src/ui-game.c
 +++ b/src/ui-game.c
-@@ -33,6 +33,7 @@
+@@ -33,6 +33,8 @@
  #include "player-calcs.h"
  #include "player-path.h"
  #include "player-properties.h"
 +#include "player-timed.h"
  #include "player-util.h"
  #include "savefile.h"
++#include "score.h"
  #include "target.h"
 @@ -281,7 +284,9 @@ struct cmd_info cmd_debug_effects[] =
  	{ "Map local area", { 'm' }, CMD_WIZ_MAGIC_MAP, NULL, player_can_debug_prereq, 0, NULL, NULL, NULL, 0 },
@@ -436,7 +437,7 @@ index 317a820..a0f9798 100644
 +				details->desc));
 +		} else if (details->desc) {
  			entries[count] = string_make(format("Use %s: %s",
-@@ -871,6 +948,14 @@ static void select_savefile(bool retry, bool *new_game)
+@@ -871,6 +949,13 @@ static void select_savefile(bool retry, bool *new_game)
  	menu_layout(m, &m_region);
  	m->cursor = default_entry;
  	m->flags |= MN_DBL_TAP;
@@ -445,13 +446,12 @@ index 317a820..a0f9798 100644
 +	menu_setpriv(m, count - first_save, entries + first_save);
 +	m->cursor = web_preferred_save_cursor((const char *const *)(names + first_save),
 +		count - first_save, MAX(0, m->cursor - first_save));
-+	if (allow_new_game)
-+		m->switch_keys = "@";
++	m->switch_keys = allow_new_game ? "@~" : "~";
 +#endif
  
  	screen_save();
  	prt("Select the save to use (movement keys and enter or mouse) or quit",
-@@ -878,11 +963,50 @@ static void select_savefile(bool retry, bool *new_game)
+@@ -878,11 +963,63 @@ static void select_savefile(bool retry, bool *new_game)
  	prt("(escape or second mouse button).", 1, 0);
  	prt((retry) ? "The previously selected savefile was unusable." : "",
  		2, 0);
@@ -461,6 +461,19 @@ index 317a820..a0f9798 100644
 +#ifdef __EMSCRIPTEN__
 +		if (selection.type == EVT_SELECT) {
 +			m->cursor += first_save;
++		} else if (selection.type == EVT_KBRD && selection.key.code == '~') {
++			struct high_score scores[MAX_HISCORES];
++			size_t n = highscore_read(scores, N_ELEMENTS(scores));
++			web_set_results_list("Hall of Fame");
++			for (size_t i = 0; i < n && scores[i].what[0]; i++) {
++				web_add_score_entry(&scores[i], i, false);
++			}
++			enum web_input_mode previous = web_set_input_mode(WEB_INPUT_RESULTS_LIST);
++			keycode_t key;
++			do { key = inkey().code; } while (key != ESCAPE && key != '~');
++			web_set_input_mode(previous);
++			if (key == '~') continue;
++			selection.type = EVT_ESCAPE;
 +		} else if (selection.type == EVT_WEB_TRANSFER) {
 +			int row = selection.key.code;
 +			char path[sizeof(savefile)];
@@ -2111,7 +2124,7 @@ index a934411..0846c21 100644
 +					web_add_menu_row(pos, entries[oid].name, NULL, NULL, key,
 +						!(entries[oid].flags & MN_ACT_GRAYED));
 +			}
-+			if (save_slots && menu->switch_keys) {
++			if (save_slots && menu->switch_keys && strchr(menu->switch_keys, '@')) {
 +				web_menu_action('@', "Random character");
 +				web_menu_action(0, "New game");
 +			}
