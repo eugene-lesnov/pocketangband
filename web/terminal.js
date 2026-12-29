@@ -4375,25 +4375,26 @@ function slideControlPages(dx, change) {
     if (!controlSlide) {
         const current = showingPins ? pinnedShortcuts : quickActionKeys;
         const next = showingPins ? quickActionKeys : pinnedShortcuts;
-        const width = current.offsetWidth;
+        const width = current.getBoundingClientRect().width;
         if (!width) return;
+        const gap = 2 * parseFloat(getComputedStyle(current).marginInlineEnd);
         controlRow.classList.add("sliding");
-        controlSlide = { width, animations: [current, next].map(page => {
+        controlSlide = { distance: width + gap, animations: [current, next].map(page => {
             const animation = page.animate([], { duration: 140, easing: "ease-out", fill: "both" });
             animation.pause();
             return animation;
         }) };
     }
-    const { width, animations } = controlSlide;
+    const { distance, animations } = controlSlide;
     const direction = Math.sign(dx) || 1;
-    const offset = direction * Math.min(100, Math.abs(dx) / width * 100);
+    const offset = direction * Math.min(distance, Math.abs(dx));
     const frame = x => ({
-        transform: `translateX(${x}%)`,
-        clipPath: `inset(0 ${Math.max(0, x)}% 0 ${Math.max(0, -x)}%)`,
+        transform: `translateX(${x}px)`,
+        clipPath: `inset(0 ${Math.max(0, x)}px 0 ${Math.max(0, -x)}px)`,
     });
     for (const [index, animation] of animations.entries()) {
-        const start = index * direction * 100;
-        animation.effect.setKeyframes([frame(offset - start), frame((change ? direction * 100 : 0) - start)]);
+        const start = index * direction * distance;
+        animation.effect.setKeyframes([frame(offset - start), frame((change ? direction * distance : 0) - start)]);
         if (change !== undefined) animation.play();
     }
     if (change !== undefined) animations[0].onfinish = () => {
