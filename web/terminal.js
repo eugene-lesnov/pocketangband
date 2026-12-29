@@ -4281,11 +4281,14 @@ if (visualViewport) {
 }
 
 let buttonPress;
+let sectionSwipe;
 let controlGesture;
 let shortcutTap;
 let suppressPointerClick = false;
 document.addEventListener("pointerdown", (event) => {
     cancelControlGesture();
+    if (sectionSwipe && !event.isPrimary) buttonPress = undefined;
+    sectionSwipe = undefined;
     monsterTap = undefined;
     if (!event.isPrimary) return;
     suppressPointerClick = false;
@@ -4400,6 +4403,14 @@ main.addEventListener("pointerdown", (event) => {
     if (mode === "birth-stats") birthStatsScreen.classList.remove("keyboard-navigation");
     const button = event.target.closest("button");
     buttonPress = button ? { button, request, pointer: event.pointerId } : undefined;
+    if (event.pointerType === "touch" && request !== undefined) {
+        const tabs = !characterTabs.hidden ? characterTabs : pageList.sections;
+        const content = showingScores ? resultsList : pageList.screen;
+        if ((tabs === characterTabs || menu?.title === "Knowledge") && !tabs.hidden &&
+            (tabs.contains(event.target) || content.contains(event.target))) {
+            sectionSwipe = { tabs, pointer: event.pointerId, request, x: event.clientX, y: event.clientY };
+        }
+    }
     const swipe = controlRow.classList.contains("has-pins") && controlRow.contains(event.target) &&
         !isShortcutPanel() && mapCellActions.hidden;
     const target = button ?? (swipe ? controlRow : null);
@@ -4455,6 +4466,23 @@ function moveControlGesture(event) {
         controlGesture = undefined;
     }
 }
+
+mainView.addEventListener("pointerup", event => {
+    const swipe = sectionSwipe;
+    if (swipe?.pointer !== event.pointerId) return;
+    sectionSwipe = undefined;
+    const dx = event.clientX - swipe.x;
+    const dy = event.clientY - swipe.y;
+    if (Math.hypot(dx, dy) < 12) return;
+    buttonPress = undefined;
+    suppressPointerClick = true;
+    if (swipe.request === request && Math.abs(dx) >= 32 && Math.abs(dx) >= 1.5 * Math.abs(dy)) {
+        swipe.tabs.children[dx < 0 ? 1 : 0]?.click();
+    }
+});
+mainView.addEventListener("lostpointercapture", event => {
+    if (sectionSwipe?.pointer === event.pointerId) sectionSwipe = undefined;
+});
 
 main.addEventListener("pointermove", moveControlGesture);
 main.addEventListener("pointerup", moveControlGesture);
