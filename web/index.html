@@ -23,7 +23,8 @@
             <button id="retry" type="button" hidden>Try again</button>
         </div>
         <section id="hud" aria-label="Character status" hidden>
-            <div id="vitals" role="group">
+            <div id="vitals">
+                <button id="hud-character" type="button" aria-label="Open Character" aria-controls="character-screen" disabled></button>
                 <span id="hud-vitals" class="vital-values">
                     <span id="hp">
                         <span class="vital-value"><span>HP</span><span id="hp-value"><span></span> / <span></span></span><span id="hp-damage" hidden></span></span>

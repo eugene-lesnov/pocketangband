@@ -280,6 +280,18 @@ main.licenses { --panel-gap: 0.625rem; height: auto; line-height: 1.55; overflow
 #hud #hp { grid-area: 1 / 1; }
 #hud:has(#sp[hidden]) #hp { grid-column: 1 / -1; }
 #hud #sp { grid-area: 1 / 2 / 2 / -1; }
+#hud-character {
+    grid-area: 1 / 1 / 3 / -1;
+    align-self: stretch;
+    min-height: 0;
+    padding: 0;
+    background: transparent;
+}
+#vitals .vital-values { pointer-events: none; }
+#hud-character:enabled:active + .vital-values :is(#hp, #sp, .vital-stats) {
+    background: var(--pressed);
+    border-radius: var(--control-radius);
+}
 #hud #vitals, #vitals .vital-values, #character-panel .vital-stats { display: contents; }
 #hud .vital-stats {
     grid-area: 2 / 3;
@@ -292,7 +304,7 @@ main.licenses { --panel-gap: 0.625rem; height: auto; line-height: 1.55; overflow
 #hud :is(#hp, #sp) { padding-block: 0.25rem; }
 #hud .vital-value { flex-wrap: wrap; }
 #hud :is(#hp-value, #sp-value) > :first-child { font-size: 1.125em; }
-#hud-status { grid-area: 2 / 1 / 3 / 3; }
+#hud-status { grid-area: 2 / 1 / 3 / 3; align-self: stretch; }
 #hud-level { grid-column: 1 / -1; }
 #hud-tabs button, #character-name-edit {
     padding: 0;

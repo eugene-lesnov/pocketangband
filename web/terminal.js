@@ -41,6 +41,7 @@ const zoomOut = document.querySelector("#zoom-out");
 const zoomIn = document.querySelector("#zoom-in");
 const hud = document.querySelector("#hud");
 const vitals = document.querySelector("#vitals");
+const hudCharacter = document.querySelector("#hud-character");
 const hudStatus = document.querySelector("#hud-status");
 const vitalValues = document.querySelector("#hud-vitals");
 const hudCharacterLevel = document.querySelector("#hud-character-level");
@@ -1152,7 +1153,7 @@ function renderWorld(state, previousSpeed) {
     acValue.textContent = state.ac;
     hudCharacterLevel.textContent = state.level;
     renderMonsterHealth(state.monsterHealth);
-    vitals.setAttribute("aria-label", ["Character stats", `HP ${hpValue.textContent}`,
+    hudCharacter.setAttribute("aria-label", ["Open Character", `HP ${hpValue.textContent}`,
         state.damage && `${state.damage} damage`,
         state.magic && `SP ${spValue.textContent}`,
         `Armor class ${state.ac}`, `Level ${state.level}`]
@@ -1922,6 +1923,7 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     const focusStop = keepActions && (document.activeElement === exploreAction ||
         mapCellActions.contains(document.activeElement));
     infoCharacter.disabled = disabled || stopVisible || !(command || context.character);
+    hudCharacter.disabled = infoCharacter.disabled || !!openPanel || mode === "character" || !!mapDirectionAction;
     stopAction.hidden = !stopVisible;
     setActions(playKeys, showPlayActions || keepActions, disabled || stopVisible);
     const commanding = !!world?.quickActions?.commanding;
@@ -1970,6 +1972,7 @@ function getConfirmAction(closesScreen) {
     if (context.resultsList?.action) return [context.resultsList.action.key, context.resultsList.action.label];
     switch (mode) {
         case "birth-review": return ["Enter", "Start game"];
+        case "character": return ["Escape", characterEntry?.trigger === infoCharacter ? "Back" : "Close"];
         case "retire": return ["@", "Retire character and quit"];
         case "confirm": {
             if (isRetirement()) return ["y", "Retire"];
@@ -2001,6 +2004,7 @@ function getConfirmAction(closesScreen) {
 }
 
 function getCancelLabel() {
+    if (openPanel === "character") return panelTrigger === infoCharacter ? "Back" : "Close";
     if (openPanel === "menu" || openPanel === "shortcuts" || isLooking()) return "Close";
     if (mode === "locate") return "Back";
     if (isFailedSaveQuit()) return "Try again";
@@ -6524,6 +6528,7 @@ function openCharacter(trigger, scroll) {
     }
 }
 
+hudCharacter.addEventListener("click", () => openCharacter(hudCharacter));
 infoCharacter.addEventListener("click", () => {
     const scroll = actionsScreen.scrollTop;
     showPanel();
@@ -6734,6 +6739,7 @@ function openMessageRecall(inputRequest, postmortem = false) {
         hudPlaceholder.style.height = hud.offsetHeight + "px";
         hud.replaceWith(hudPlaceholder);
         messageDialog.prepend(hud);
+        hudCharacter.inert = true;
         hud.hidden = hud.inert = false;
         renderHudSummary(world);
     }
@@ -6843,6 +6849,15 @@ function openMonsterRecall() {
 
 for (const surface of [monsterHealth, monsterDialog]) {
     surface.addEventListener("pointerdown", event => {
+        if (surface === monsterHealth) {
+            const name = monsterName.getBoundingClientRect();
+            const bar = monsterBar.getBoundingClientRect();
+            if (event.clientY < name.top || event.clientY > Math.max(name.bottom, bar.bottom) ||
+                event.clientX < Math.min(name.left, bar.left) || event.clientX > Math.max(name.right, bar.right)) {
+                monsterTap = undefined;
+                return;
+            }
+        }
         monsterTap = event.isPrimary && event.button === 0 ? {
             request, pointer: event.pointerId, button: event.target.closest("button"),
             x: event.clientX, y: event.clientY, time: event.timeStamp,
@@ -6936,6 +6951,7 @@ messageDialogClose.form.addEventListener("submit", backFromMessageSearch);
 messageDialog.addEventListener("close", () => {
     if (hud.parentElement === messageDialog) {
         hudPlaceholder.replaceWith(hud);
+        hudCharacter.inert = false;
         updateHudVisibility();
     }
     recalledMessages = [];
