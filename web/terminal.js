@@ -4899,9 +4899,12 @@ function chooseMapDirection(direction) {
     if (target) sendMapAction(mapDirectionAction, target);
 }
 
+function mapActionButton(action) {
+    return mapCellActions.querySelector(`[data-input="map-action"][data-value="${action.code}"]`);
+}
+
 function dismissMapActions() {
-    const code = mapDirectionAction?.code;
-    const returnFocus = mapDirectionAction ? mapCellActions.querySelector(`[data-value="${code}"]`) :
+    const returnFocus = mapDirectionAction ? mapActionButton(mapDirectionAction) :
         context.mapCell?.here ? heroActions : views.map.viewport;
     if (mapDirectionAction) mapDirectionAction = undefined;
     else {
@@ -7757,13 +7760,14 @@ document.addEventListener("keydown", (event) => {
     }
     if ((event.key === "Enter" || event.key === " ") &&
         event.target instanceof Element && event.target.closest("button, a, summary")) return;
-    const stairKey = context.mapCell?.here && ["<", ">"].includes(event.key);
-    if (!mapCellActions.hidden && !mapDirectionAction && (stairKey || event.key === "/")) {
+    if (!mapCellActions.hidden && !mapDirectionAction && mapLists.hidden) {
+        const stairKey = context.mapCell.here && ["<", ">"].includes(event.key);
         const key = keyCode(event.key);
-        const action = context.mapCell.actions.find(action => action.key === key);
-        if (action || stairKey) {
+        const matches = context.mapCell.actions.filter(action => action.key === key);
+        const action = matches.length === 1 ? matches[0] : undefined;
+        if (stairKey || action?.targets || (action && event.key === "/")) {
             event.preventDefault();
-            if (action && !event.repeat) sendMapAction(action);
+            if (action && !event.repeat) mapActionButton(action)?.click();
             return;
         }
     }
