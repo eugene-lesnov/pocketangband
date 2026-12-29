@@ -7769,6 +7769,15 @@ document.addEventListener("keydown", (event) => {
     }
     const navigationMenu = !mapLists.hidden ? mapLists :
         !mapCellActions.hidden && context.mapCell?.here && !mapDirectionAction ? mapCellActions : undefined;
+    if (navigationMenu === mapCellActions && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
+        event.preventDefault();
+        if (mapActionFooter.contains(document.activeElement)) {
+            const buttons = mapActionFooter.querySelectorAll("button:enabled:not([hidden])");
+            const next = event.key === "ArrowLeft" ? buttons[0] : buttons[buttons.length - 1];
+            next?.focus();
+        }
+        return;
+    }
     if (navigationMenu && (["ArrowUp", "ArrowDown"].includes(event.key) ||
         (navigationMenu === mapLists && ["ArrowLeft", "ArrowRight"].includes(event.key)))) {
         event.preventDefault();
