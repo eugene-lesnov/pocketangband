@@ -256,7 +256,7 @@ main.licenses { --panel-gap: 0.625rem; height: auto; line-height: 1.55; overflow
 .save-transfer-dialog .error { color: var(--alert); }
 #choose-import-save { display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
 #import-save-status:empty, #export-save-status:empty,
-#import-save-filename:empty, #export-save-filename:empty { display: none; }
+#import-save-filename:empty, #export-save-character:empty, #export-save-filename:empty { display: none; }
 #import-save-filename, #export-save-filename { color: var(--accent); }
 .in-world .info-action-icon { display: none; }
 #hud, #character-panel {

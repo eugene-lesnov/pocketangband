@@ -197,6 +197,13 @@ self.addEventListener("message", ({ data }) => {
     if (waiting) wakeInput();
 });
 
+function readMemory(game) {
+    const path = game.userDirectory + "/lore.txt";
+    const fs = game.FS;
+    if (!fs.analyzePath(path).exists) return {};
+    return { data: fs.readFile(path), savedAt: fs.stat(path).mtime.getTime() };
+}
+
 async function previewImport(owner, { file, version }) {
     owner.preview?.abort();
     owner.prepared = undefined;
@@ -205,7 +212,7 @@ async function previewImport(owner, { file, version }) {
     owner.preview = controller;
     const reply = { type: "import-preview", request: owner.request, version };
     try {
-        const { character, data } = await validateImport(file, owner.userDirectory, controller.signal);
+        const { character, data } = await validateImport(file, owner.game.userDirectory, controller.signal);
         if (controller.signal.aborted) return;
         owner.prepared = { version, data, savedAt: new Date(file.lastModified) };
         self.postMessage({ ...reply, character });
@@ -368,7 +375,15 @@ async function play(afterRun) {
                 pendingAction = "background-save";
                 return;
             }
-            waiting = { request: ++request, mode, region, playing, context, menu, userDirectory: game.userDirectory, readListDetails, readShortcutChoices,
+            if (mode === "save-slots") {
+                try {
+                    const { data, savedAt } = readMemory(game);
+                    if (data?.length) context.memory = new File([data], "lore.txt", { type: "text/plain", lastModified: savedAt });
+                } catch {
+                    context.memoryError = true;
+                }
+            }
+            waiting = { request: ++request, mode, region, playing, context, menu, game, readListDetails, readShortcutChoices,
                 quickActions: world?.quickActions, monsterCell: world?.monsterHealth?.cell, readMonsterRecall };
             pendingAction = listenForAction();
             const data = context.resultsFile?.data;
