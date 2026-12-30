@@ -6246,8 +6246,6 @@ function renderActionsPanel() {
             return button;
         };
         const commands = panelButton("commands", "Commands");
-        const shortcuts = panelButton("shortcuts", "Shortcuts");
-        shortcuts.disabled = !!world?.quickActions?.commanding;
         const keys = makeButton(keyboardOpen ? "Hide keyboard" : "Keyboard");
         keys.prepend(keyboardIcon.cloneNode(true));
         keys.setAttribute("aria-controls", keyboard.id);
@@ -6267,7 +6265,7 @@ function renderActionsPanel() {
             mapInfoActions, commands, keys,
             group("Interface",
                 panelButton("controls", "Controls", layoutByMapButtonSide[preferences.mapButtonSide]),
-                shortcuts, panelButton("tiles", "Tiles", graphicsModes.get(currentGraphics).label),
+                panelButton("tiles", "Tiles", graphicsModes.get(currentGraphics).label),
                 panelButton("theme", "Theme", themeNames[atlasTheme.choice], light ? "sun" : "moon")),
             group("Game",
                 commandButton("=", "Options", "menu-link"), commandButton("~", "Knowledge", "menu-link"),
