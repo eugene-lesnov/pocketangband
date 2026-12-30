@@ -60,7 +60,7 @@ export function validateImport(source, userDirectory, signal, previous) {
             signal?.removeEventListener("abort", abort);
             clearTimeout(timer);
             validator.terminate();
-            if (error) reject(new Error(error));
+            if (error) reject(Object.assign(new Error(error), { saveIndex: result?.saveIndex }));
             else resolve(result);
         };
         const timer = setTimeout(() => finish("Save validation timed out. Try again."), 60_000);

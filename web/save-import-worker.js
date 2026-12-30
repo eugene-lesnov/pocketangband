@@ -4,21 +4,46 @@ import { readTransferFile, validateSave } from "./save-transfer.js";
 
 self.onmessage = async ({ data: { source, userDirectory, previous } }) => {
     self.onmessage = null;
-    let data, memory;
-    const failure = () => self.postMessage({ ok: false, message: memory ?
+    let data, memory, saveIndex;
+    const failure = () => self.postMessage({ ok: false, saveIndex, message: memory ?
         "Angband could not load this Monster memory. Choose an original lore.txt." :
         "Angband could not load the save. It may be damaged or incompatible with Angband 4.2.6." });
     try {
-        if (source instanceof Blob) {
-            const files = await readTransferFile(source);
-            data = files.data;
-            if (files.lore) memory = mergeMemory(previous, files.lore);
+        if (Array.isArray(source)) {
+            if (!source.length || source.length > 2) throw new Error("Choose one save and one lore.txt at most.");
+            let lore, invalid;
+            for (const [index, file] of source.entries()) {
+                let files;
+                try {
+                    files = await readTransferFile(file);
+                } catch (error) {
+                    invalid = error;
+                    continue;
+                }
+                if (files.data) {
+                    if (data) {
+                        saveIndex = undefined;
+                        throw new Error("Two saves selected. Choose just one.");
+                    }
+                    saveIndex = index;
+                    data = files.data;
+                }
+                if (files.lore) {
+                    if (lore) throw new Error("Two Monster memory files selected. Choose just one.");
+                    lore = files.lore;
+                }
+            }
+            if (invalid) {
+                if (data) throw new Error("The other file is not valid Monster memory. Replace it or use the save only.");
+                throw invalid;
+            }
+            if (lore) memory = mergeMemory(previous, lore);
         } else {
             data = source;
             validateSave(data);
         }
     } catch (error) {
-        self.postMessage({ ok: false, message: error.message });
+        self.postMessage({ ok: false, saveIndex, message: error.message });
         return;
     }
     try {
@@ -44,7 +69,7 @@ self.onmessage = async ({ data: { source, userDirectory, previous } }) => {
             if (data && !character) return failure();
             const merged = memory && game.FS.readFile(userDirectory + "/verified.txt");
             if (memory) memory.verify(merged);
-            self.postMessage({ ok: true, character, data, merged, summary: memory?.summary },
+            self.postMessage({ ok: true, saveIndex, character, data, merged, summary: memory?.summary },
                 [data?.buffer, merged?.buffer].filter(Boolean));
         };
         game.callMain(["-uPLAYER"]);

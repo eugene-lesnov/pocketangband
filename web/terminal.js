@@ -24,6 +24,10 @@ const importSaveDialog = document.querySelector("#import-save-dialog");
 const importSaveForm = document.querySelector("#import-save-form");
 const importSaveFile = document.querySelector("#import-save-file");
 const chooseImportSave = document.querySelector("#choose-import-save");
+const importLoreFile = document.querySelector("#import-lore-file");
+const importMemoryActions = document.querySelector("#import-memory-actions");
+const attachMemory = document.querySelector("#attach-memory");
+const removeMemory = document.querySelector("#remove-memory");
 const importSaveFilename = document.querySelector("#import-save-filename");
 const importSaveStatus = document.querySelector("#import-save-status");
 const cancelImportSave = document.querySelector("#cancel-import-save");
@@ -571,6 +575,9 @@ let saving = false;
 let deletingSave = false;
 let deleteTarget;
 let importRequest;
+let importFiles;
+let selectedSave;
+let refreshingImport = false;
 let importingSave = false;
 let exportFile;
 let importReady = false;
@@ -2310,7 +2317,9 @@ recoveryDialog.addEventListener("submit", (event) => {
 
 function setImportPending(pending) {
     importingSave = pending;
-    for (const control of [importSaveFile, chooseImportSave, cancelImportSave]) control.disabled = pending;
+    for (const control of [importSaveFile, chooseImportSave, cancelImportSave, attachMemory, removeMemory]) {
+        control.disabled = pending;
+    }
     confirmImportSave.disabled = pending || !importReady;
 }
 
@@ -2319,22 +2328,40 @@ function showImportError(message) {
     importSaveStatus.classList.add("error");
 }
 
-function previewImport() {
+function previewImport(files, save) {
+    if (importingSave || !importSaveDialog.open) return;
+    importFiles = files;
+    selectedSave = save;
+    importMemoryActions.hidden = true;
     const version = ++importPreviewVersion;
     importReady = false;
     setImportPending(false);
     importSaveStatus.classList.remove("error");
-    const file = importSaveFile.files[0];
-    importSaveFilename.textContent = file?.name || "";
+    importSaveFilename.textContent = files.length > 2 ? `${files.length} files` : files.map(file => file.name).join(" · ");
     confirmImportSave.textContent = "Import";
-    importSaveStatus.textContent = file ? "Checking file…" : "";
-    worker.postMessage({ type: "preview-import", file, version, request: importRequest });
+    importSaveStatus.textContent = "Checking files…";
+    worker.postMessage({ type: "preview-import", files: files.length > 2 ? [] : files, version, request: importRequest });
+    if (files.length > 2) showImportError("Choose one save and one lore.txt at most.");
 }
 
 chooseImportSave.addEventListener("click", () => importSaveFile.click());
-importSaveFile.addEventListener("change", previewImport);
+importSaveFile.addEventListener("change", () => {
+    if (importSaveFile.files.length) previewImport([...importSaveFile.files]);
+    importSaveFile.value = "";
+});
+attachMemory.addEventListener("click", () => importLoreFile.click());
+importLoreFile.addEventListener("change", () => {
+    if (selectedSave && importLoreFile.files.length) previewImport([selectedSave, importLoreFile.files[0]], selectedSave);
+    importLoreFile.value = "";
+});
+removeMemory.addEventListener("click", () => {
+    if (selectedSave) previewImport([selectedSave]);
+    chooseImportSave.focus({ preventScroll: true });
+});
 importSaveDialog.addEventListener("close", () => {
     importReady = false;
+    importFiles = selectedSave = undefined;
+    importMemoryActions.hidden = true;
     importPreviewVersion++;
     worker?.postMessage({ type: "preview-import", request: importRequest });
 });
@@ -3297,6 +3324,11 @@ function getViewTitle({ character, outcome }) {
 }
 
 function stop(message, failed) {
+    if (refreshingImport) {
+        message = "Import saved. Reopen Characters to refresh the list. Do not import again.";
+        refreshingImport = false;
+        failed = true;
+    }
     closeMonsterRecall();
     stopped = true;
     setImportPending(false);
@@ -3434,7 +3466,8 @@ function handleWorkerMessage({ data }) {
             if (showingScores) slotsScroll = pageList.scrollArea.scrollTop;
             else if (returningToSlots) scoresScroll = resultsList.scrollTop;
             else if (data.mode !== "save-slots") scoresScroll = 0;
-            const restoreSaveFocus = (deletingSave || (!transferStatus.hidden && !mode)) && data.mode === "save-slots";
+            const restoreSaveFocus = (deletingSave || refreshingImport) && data.mode === "save-slots";
+            if (data.mode === "save-slots") refreshingImport = false;
             const playFocus = pendingPlayFocus();
             clearPendingInput();
             const wasChoosing = isChoosing();
@@ -3784,27 +3817,34 @@ function handleWorkerMessage({ data }) {
             break;
         case "import-preview": {
             if (!importSaveDialog.open || data.request !== importRequest || data.version !== importPreviewVersion) break;
+            selectedSave = importFiles[data.saveIndex] ?? selectedSave;
+            importMemoryActions.hidden = !selectedSave;
+            removeMemory.hidden = importFiles.length === 1;
+            attachMemory.textContent = removeMemory.hidden ? "Add lore.txt" : "Replace lore.txt";
             if (data.message) {
                 showImportError(data.message);
                 break;
             }
+            importSaveStatus.replaceChildren();
+            if (data.character) {
+                const { name, level, race, className } = data.character;
+                const label = document.createElement("bdi");
+                label.textContent = name;
+                importSaveStatus.append(label, ` · Lv ${level} · ${race} ${className}`);
+                importReady = true;
+                confirmImportSave.textContent = "Import to new slot";
+            }
             if (data.summary) {
                 const { added, updated, full } = data.summary;
-                importReady = !!(added || updated);
-                confirmImportSave.textContent = "Merge memory";
-                importSaveStatus.textContent = importReady ?
-                    `Monster memory for all characters · ${added} new species · ${updated} updated.` +
+                const changes = !!(added || updated);
+                importReady ||= changes;
+                if (!data.character) confirmImportSave.textContent = "Merge memory";
+                else importSaveStatus.append(document.createElement("br"));
+                importSaveStatus.append(changes ?
+                    `Merge Monster memory for all characters · ${added} new species · ${updated} updated.` +
                     (full >= 50 ? ` Reveals full details for ${full} species, including possible spoilers.` : "") :
-                    "Monster memory is already up to date.";
-                setImportPending(false);
-                break;
+                    "Monster memory is already up to date.");
             }
-            confirmImportSave.textContent = "Import to new slot";
-            const { name, level, race, className } = data.character;
-            const label = document.createElement("bdi");
-            label.textContent = name;
-            importSaveStatus.replaceChildren(label, ` · Lv ${level} · ${race} ${className}`);
-            importReady = true;
             setImportPending(false);
             break;
         }
@@ -3812,6 +3852,7 @@ function handleWorkerMessage({ data }) {
             prepareSaveExport(data);
             break;
         case "save-imported":
+            refreshingImport = true;
             setImportPending(false);
             importSaveDialog.close();
             transferStatus.hidden = false;
@@ -3820,8 +3861,7 @@ function handleWorkerMessage({ data }) {
                     "Monster memory merged for all characters.";
                 break;
             }
-            transferStatus.textContent = `Imported as ${data.slot}.`;
-            delete preferences.shortcuts[data.slot];
+            transferStatus.textContent = `Imported as ${data.slot}.` + (data.merged ? " Monster memory merged." : "");
             preferences.lastSave = data.slot;
             savePreferences();
             break;

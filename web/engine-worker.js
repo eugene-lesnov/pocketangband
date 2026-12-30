@@ -94,8 +94,7 @@ self.addEventListener("message", ({ data }) => {
             } else if (data.recover || !waiting.prepared || waiting.prepared.version !== data.version) {
                 self.postMessage({ type: "save-transfer-error", message: "Choose the file again.", request: waiting.request });
                 return;
-            }
-            else data.prepared = waiting.prepared;
+            } else data.prepared = waiting.prepared;
             data.code = -1;
         }
         input.push(data);
@@ -207,23 +206,25 @@ function readMemory(game) {
     return { data: fs.readFile(path), savedAt: fs.stat(path).mtime.getTime() };
 }
 
-async function previewImport(owner, { file, version }) {
+async function previewImport(owner, { files, version }) {
     owner.preview?.abort();
     owner.prepared = undefined;
-    if (!file) return;
+    if (!files?.length) return;
     const controller = new AbortController();
     owner.preview = controller;
     const reply = { type: "import-preview", request: owner.request, version };
     try {
-        const previous = readMemory(owner.game).data;
-        const { character, data, summary, merged } =
-            await validateImport(file, owner.game.userDirectory, controller.signal, previous);
+        const previous = owner.context.memoryError ? undefined : readMemory(owner.game).data;
+        const { character, data, summary, merged, saveIndex } =
+            await validateImport(files, owner.game.userDirectory, controller.signal, previous);
         if (controller.signal.aborted) return;
+        if (summary && owner.context.memoryError) throw new Error("Could not read local Monster memory.");
         const memory = summary && (summary.added || summary.updated) ? { previous, merged } : undefined;
-        if (data || memory) owner.prepared = { version, data, savedAt: new Date(file.lastModified), memory };
-        self.postMessage({ ...reply, character, summary });
+        const savedAt = data ? new Date(files[saveIndex].lastModified) : undefined;
+        if (data || memory) owner.prepared = { version, data, savedAt, memory };
+        self.postMessage({ ...reply, character, summary, saveIndex });
     } catch (error) {
-        if (!controller.signal.aborted) self.postMessage({ ...reply, message: error.message });
+        if (!controller.signal.aborted) self.postMessage({ ...reply, message: error.message, saveIndex: error.saveIndex });
     }
 }
 
@@ -297,12 +298,13 @@ async function importSaveFile(game, path, { data, savedAt, memory }) {
         });
     });
     const lorePath = game.userDirectory + "/lore.txt";
-    const destination = data ? path : lorePath;
-    const directories = [];
-    for (let directory = destination.slice(0, destination.lastIndexOf("/")); directory.length >= profileDirectory.length;
-        directory = directory.slice(0, directory.lastIndexOf("/"))) {
-        const stat = game.FS.stat(directory);
-        directories.push([directory, { timestamp: stat.mtime, mode: stat.mode }]);
+    const directories = new Map();
+    for (const file of [data && path, memory && lorePath].filter(Boolean)) {
+        for (let directory = file.slice(0, file.lastIndexOf("/")); directory.length >= profileDirectory.length;
+            directory = directory.slice(0, directory.lastIndexOf("/"))) {
+            const stat = game.FS.stat(directory);
+            directories.set(directory, { timestamp: stat.mtime, mode: stat.mode });
+        }
     }
     await new Promise((resolve, reject) => {
         const transaction = db.transaction(game.IDBFS.DB_STORE_NAME, "readwrite");
@@ -542,7 +544,8 @@ async function play(afterRun) {
                     throw new Error("Could not import. Check the available browser storage and try again.");
                 }
                 if (data) preferredSaveSlot = path.split("/").pop();
-                self.postMessage({ type: "save-imported", recovered: transfer.recover, slot: data ? preferredSaveSlot : undefined });
+                self.postMessage({ type: "save-imported", recovered: transfer.recover,
+                    merged: !!transfer.prepared.memory, slot: data ? preferredSaveSlot : undefined });
                 return 1;
             } catch (error) {
                 console.error(error);

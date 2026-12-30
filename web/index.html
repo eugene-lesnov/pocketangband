@@ -655,16 +655,21 @@
     <dialog id="import-save-dialog" class="save-transfer-dialog" aria-labelledby="import-save-title">
         <form id="import-save-form" novalidate>
             <h2 id="import-save-title">Import</h2>
-            <p class="save-transfer-description">Choose an Angband 4.2.6 save for a new slot or lore.txt for shared Monster memory.</p>
+            <p class="save-transfer-description">Choose an Angband 4.2.6 save for a new slot, lore.txt for shared Monster memory, or both.</p>
             <button id="choose-import-save" type="button" aria-describedby="import-save-filename">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M2 19V5h7l2 2h8v4M2 19l3-8h17l-3 8Z"/>
                 </svg>
-                Choose file
+                Choose files
             </button>
-            <input id="import-save-file" type="file" aria-label="Save or Monster memory file" hidden required>
+            <input id="import-save-file" type="file" aria-label="Save or Monster memory files" hidden multiple>
+            <input id="import-lore-file" type="file" aria-label="Monster memory file" hidden>
             <p id="import-save-filename" dir="auto" aria-live="polite"></p>
+            <div class="key-row" id="import-memory-actions" hidden>
+                <button type="button" id="attach-memory">Add lore.txt</button>
+                <button type="button" id="remove-memory">Use save only</button>
+            </div>
             <p id="import-save-status" role="status" aria-live="polite"></p>
             <div class="key-row">
                 <button id="cancel-import-save" type="button">Back</button>
