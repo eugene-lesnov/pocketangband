@@ -646,6 +646,14 @@
         </form>
     </dialog>
     <p id="delete-save-status" role="status"></p>
+    <dialog id="save-error-dialog" class="save-transfer-dialog" aria-labelledby="save-error-title" aria-describedby="save-error-description">
+        <h2 id="save-error-title"></h2>
+        <p id="save-error-description"></p>
+        <form method="dialog" class="key-row">
+            <button autofocus>Close</button>
+            <button id="retry-save" class="confirm-action" type="button">Retry</button>
+        </form>
+    </dialog>
     <dialog id="recover-memory-dialog" class="save-transfer-dialog" aria-labelledby="recover-title" aria-describedby="recover-effect">
         <h2 id="recover-title">Undo Monster memory merge?</h2>
         <p id="recover-effect"></p>

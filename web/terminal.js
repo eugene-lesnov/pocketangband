@@ -11,6 +11,7 @@ const progress = document.querySelector("#download-progress");
 const retry = document.querySelector("#retry");
 const updateApp = document.querySelector("#update-app");
 const updateStatus = document.querySelector("#update-status");
+const saveErrorDialog = document.querySelector("#save-error-dialog");
 const saveStatus = document.querySelector("#save-status");
 const deleteSaveDialog = document.querySelector("#delete-save-dialog");
 const deleteSaveLabel = document.querySelector("#delete-save-label");
@@ -604,6 +605,7 @@ let resultURL;
 let helpPage;
 let helpIndexScroll = 0;
 let keepSaveWarning = false;
+let saveFailure;
 let stopped = false;
 let loadingTiles;
 let backgroundSaveRequested = false;
@@ -3425,6 +3427,7 @@ function stop(message, failed) {
     if (importSaveDialog.open) importSaveDialog.close();
     exportRow = undefined;
     if (exportSaveDialog.open) exportSaveDialog.close();
+    saveErrorDialog.close();
     if (deleteSaveDialog.open) deleteSaveDialog.close();
     if (recoveryDialog.open) recoveryDialog.close();
     playingGame = inspectingChoice = false;
@@ -3448,6 +3451,25 @@ function stop(message, failed) {
     retry.textContent = failed ? "Try again" : "Save slots";
     retry.hidden = false;
     worker.terminate();
+}
+
+document.querySelector("#retry-save").addEventListener("click", () => {
+    if (!saveErrorDialog.open || !worker || stopped) return;
+    saveErrorDialog.close();
+    saveFailure = undefined;
+    worker.postMessage({ type: "background-save" });
+});
+
+function showSaveError(data) {
+    const failure = data.ok ? "memory" : "game";
+    if (data.automatic && saveFailure === failure) return;
+    saveFailure = failure;
+    document.querySelector("#save-error-title").textContent = data.ok ?
+        "Could not save Monster memory" : "Could not save the game";
+    document.querySelector("#save-error-description").textContent = data.ok ?
+        "Your character was saved successfully." :
+        "You may lose recent progress if you close the game.";
+    if (!saveErrorDialog.open) saveErrorDialog.showModal();
 }
 
 function handleWorkerMessage({ data }) {
@@ -4022,10 +4044,17 @@ function handleWorkerMessage({ data }) {
             const complete = data.ok && data.loreSaved;
             keepSaveWarning = (data.outcome || data.quitting) && !complete;
             updateControls();
+            if (!complete && !data.outcome && !data.quitting) {
+                saveStatus.hidden = true;
+                updatePrompt();
+                showSaveError(data);
+                break;
+            }
+            saveFailure = undefined;
+            saveErrorDialog.close();
             if (!data.ok) {
                 saveStatus.textContent = data.outcome ?
-                    "Outcome not saved. An earlier save may still be playable." :
-                    data.quitting ? "" : "Could not save the game. Keep the game open and try Menu → Save.";
+                    "Outcome not saved. An earlier save may still be playable." : "";
             } else if (!data.loreSaved) {
                 saveStatus.textContent = data.outcome ? "Outcome saved. Monster memory could not be saved." :
                     "Game saved. Monster memory could not be saved.";
@@ -4066,6 +4095,8 @@ function handleWorkerMessage({ data }) {
             mapDirectionAction = undefined;
             openPanel = menuView = menuSection = commandOrigin = panelTrigger = characterEntry = undefined;
             keyboardOpen = false;
+            saveFailure = undefined;
+            saveErrorDialog.close();
             if (!keepSaveWarning) saveStatus.hidden = true;
             keepSaveWarning = false;
             clearResultFile();
@@ -7938,7 +7969,7 @@ document.addEventListener("keydown", (event) => {
         return;
     }
     cancelMapSwipe();
-    if (deleteSaveDialog.open || recoveryDialog.open || importSaveDialog.open || exportSaveDialog.open ||
+    if (saveErrorDialog.open || deleteSaveDialog.open || recoveryDialog.open || importSaveDialog.open || exportSaveDialog.open ||
         journalDialog.open || messageDialog.open || monsterDialog.open) return;
     if (menu?.search || event.target === knowledgeSearch) {
         if (event.isComposing) return;
