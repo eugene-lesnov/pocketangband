@@ -192,6 +192,7 @@ const mapSwipeIndicator = document.querySelector("#map-swipe");
 const mapSwipeCell = document.querySelector("#map-swipe-cell");
 const mapSwipeRay = document.querySelector("#map-swipe-ray");
 const mapSwipeLabel = document.querySelector("#map-swipe-label");
+const mapSwipeHint = document.querySelector("#map-swipe-hint");
 const mapSwipeOrigin = document.querySelector("#map-swipe-origin");
 const exploreCamera = new ExploreCamera(discoveryArrow,
     [monsterHealth, pinnedLists, mapOverlay, zoom, mapKeyboardToggle, openMenu, openMapLists], draw);
@@ -636,6 +637,8 @@ let journalExploreStop;
 let journalHistory = false;
 let journalTurnStart;
 let lastJournal;
+let journalShown = false;
+let journalAnimation;
 const preferencesKey = "__POCKETANGBAND_PROFILE__-touch";
 const preferences = loadPreferences();
 main.dataset.mapButtonSide = preferences.mapButtonSide;
@@ -2661,6 +2664,8 @@ function showMessagePause(data) {
     pausedText.hidden = !pausedRecall.hidden;
     continueMessage.setAttribute("aria-describedby", pausedRecall.hidden ? "paused-text" : "paused-message");
     cancelControlGesture();
+    cancelJournalAnimation();
+    mapSwipeHint.classList.remove("visible");
     messagePause.hidden = false;
     updateSwipeActions();
     if (pausedRecall.hidden) {
@@ -2710,6 +2715,51 @@ function setPromptText(element, text) {
     element.scrollTop = 0;
 }
 
+function cancelJournalAnimation() {
+    if (!journalAnimation) return;
+    journalAnimation.overlay.onfinish = null;
+    journalAnimation.overlay.cancel();
+    journalAnimation.slide.cancel();
+    journalAnimation = undefined;
+}
+
+function animateJournal(content, elapsed) {
+    const hiding = content === commandPrompt;
+    const timing = { duration: 150, easing: "ease-out", direction: hiding ? "reverse" : "normal", fill: "forwards" };
+    const overlay = mapOverlay.animate([
+        { opacity: 0, clipPath: "inset(14px 0 0)" },
+        { opacity: 1, clipPath: "inset(0)" }
+    ], timing);
+    const slide = content.animate([{ transform: "translateY(14px)" }, { transform: "none" }], timing);
+    if (elapsed != null) overlay.currentTime = slide.currentTime = timing.duration - elapsed;
+    journalAnimation = { overlay, slide };
+    overlay.onfinish = () => {
+        if (hiding) commandPrompt.hidden = true;
+        cancelJournalAnimation();
+    };
+}
+
+function updateMapPrompt(commandText, hasMessages) {
+    const onMap = playingGame && main.classList.contains("in-world");
+    if (!playingGame) journalShown = false;
+    if (onMap && mode === "command" && !commandText && !hasMessages && !lastJournal &&
+        !commandPrompt.hidden && saveStatus.hidden && !reducedMotion.matches) {
+        if (!journalAnimation) animateJournal(commandPrompt);
+        return;
+    }
+
+    if (onMap && !journal.hidden && !journalShown) {
+        journalShown = true;
+        const elapsed = journalAnimation?.overlay.currentTime;
+        cancelJournalAnimation();
+        if (!reducedMotion.matches) animateJournal(messageRow, elapsed);
+    } else if (journal.hidden || !commandPrompt.hidden) {
+        cancelJournalAnimation();
+    }
+    commandPrompt.hidden = !commandText;
+    setPromptText(commandPrompt, commandText);
+}
+
 function updatePrompt() {
     if (!messagePause.hidden) return;
     const mapCell = context.mapCell;
@@ -2727,22 +2777,20 @@ function updatePrompt() {
     setPromptText(mapActionDescription, actionText);
     const saveNotice = !saveStatus.hidden && !saveStatus.classList.contains("error");
     const commandText = !actionText && !openPanel && !isChoosing() ?
-        mapSwipe?.prompt || shortcutNotice || commandState || text || "" : "";
-    commandPrompt.hidden = hud.hidden || !commandText;
-    if (commandText && mapSwipe?.promptIcon) commandPrompt.dataset.swipeIcon = mapSwipe.promptIcon;
-    else delete commandPrompt.dataset.swipeIcon;
-    setPromptText(commandPrompt, commandText);
+        shortcutNotice || commandState || text || "" : "";
+    const showCommand = !hud.hidden && !!commandText;
     const showResult = context.actionMessages?.length && !openPanel &&
         (context.newMessages || (!activeList.screen.hidden && (menu?.store || menu?.pickup)));
     const showJournal = !hud.hidden || showResult || mainView.classList.contains("shop-view");
     const journalParent = hud.hidden ? messageRow : messageRecall;
     if (journal.parentElement !== journalParent) journalParent.prepend(journal);
     const selecting = isTargeting() || isGridDirection() || !!mapDirectionAction;
-    messageRecall.hidden = !commandPrompt.hidden || isLooking() || (selecting && !showResult);
+    messageRecall.hidden = showCommand || isLooking() || (selecting && !showResult);
     const hasMessages = updateJournal(showJournal);
     journal.hidden = messageRecall.hidden || !characterPanel.hidden || !inspectionPanel.hidden || !showJournal || saveNotice ||
         !hasMessages || (isChoosing() && journalHistory);
     messageRow.hidden = journal.hidden;
+    updateMapPrompt(showCommand ? commandText : "", hasMessages);
     const expandable = canExpandJournal();
     messageRecall.setAttribute("aria-controls", expandable ? "journal-dialog" : "message-dialog");
     messageRecall.title = expandable ? "Recent messages" : "Message recall";
@@ -2894,7 +2942,7 @@ function updateJournal(showHistory) {
     let exploreStop = mode === "command" && context.exploreStop?.message ? context.exploreStop : undefined;
     if (!playingGame) lastJournal = undefined;
     else if (entries || exploreStop) lastJournal = { entries, exploreStop };
-    else if (!lastJournal && world?.lastMessage) lastJournal = { entries: [world.lastMessage] };
+    else if (!lastJournal && world?.lastMessage?.text.trim()) lastJournal = { entries: [world.lastMessage] };
     const history = showHistory && !mainView.classList.contains("shop-view") && !entries && !exploreStop && !!lastJournal &&
         !isTargeting() && !isDirectionPrompt() && !mapDirectionAction;
     if (history) ({ entries, exploreStop } = lastJournal);
@@ -7804,7 +7852,7 @@ function cancelMapSwipe() {
     mapSwipeIndicator.hidden = true;
     mapSwipeCell.hidden = true;
     if (!swipe) return;
-    if (swipe.prompt) updatePrompt();
+    mapSwipeHint.classList.remove("visible");
     if (views.map.viewport.hasPointerCapture(swipe.pointer))
         views.map.viewport.releasePointerCapture(swipe.pointer);
 }
@@ -7855,19 +7903,24 @@ function renderMapSwipe() {
     const action = swipe.aim ? "Aim" : swipe.directional ? targetActionLabel() : swipe.run ? "Run" : "Walk";
     const label = direction ? `${action} ${direction.name}` : "Cancel";
     if (mapSwipeLabel.textContent !== label) mapSwipeLabel.textContent = label;
-    if (swipe.canRun) {
-        const prompt = direction ? action : "Cancel";
-        const icon = direction?.arrow ?? "×";
-        if (swipe.prompt !== prompt || swipe.promptIcon !== icon) {
-            swipe.prompt = prompt;
-            swipe.promptIcon = icon;
-            updatePrompt();
-        }
-    }
     mapSwipeIndicator.classList.toggle("walk-run", swipe.canRun && !!direction);
     mapSwipeIndicator.classList.toggle("run-direction", mode === "run-direction" || !!swipe.run);
     mapSwipeIndicator.classList.toggle("cancelled", !direction);
     const bounds = view.viewport.getBoundingClientRect();
+    if (swipe.canRun) {
+        const hint = direction ? `${direction.arrow} ${action}` : "× Cancel";
+        if (mapSwipeHint.dataset.hint !== hint) mapSwipeHint.dataset.hint = hint;
+        mapSwipeHint.classList.add("visible");
+        if (main.classList.contains("short-map")) {
+            const button = openMenu.getBoundingClientRect();
+            const inset = button.top - bounds.top;
+            const beside = bounds.right - button.right >= mapSwipeHint.offsetWidth + 2 * inset;
+            const left = button.right - bounds.left + (beside ? inset : -mapSwipeHint.offsetWidth);
+            const top = button.bottom - bounds.top + (beside ? -mapSwipeHint.offsetHeight : inset);
+            mapSwipeHint.style.setProperty("--hint-left", `${left}px`);
+            mapSwipeHint.style.setProperty("--hint-top", `${top}px`);
+        }
+    }
     mapSwipeIndicator.style.left = `${bounds.left}px`;
     mapSwipeIndicator.style.top = `${bounds.top}px`;
     mapSwipeIndicator.style.width = `${bounds.width}px`;
@@ -8112,7 +8165,7 @@ const viewResize = new ResizeObserver((entries) => {
     const overlay = entries.find(entry => entry.target === mapOverlay);
     if (overlay) mainView.style.setProperty("--map-overlay-height", `${overlay.contentRect.height}px`);
     if (activeView.viewport.hidden || !entries.some(({ target }) => target === activeView.viewport ||
-        (activeView !== views.terminal && !mapSwipe?.prompt &&
+        (activeView !== views.terminal &&
             (target === viewBar || target === monsterHealth || target === mapOverlay)))) return;
     const height = activeView.viewport.clientHeight;
     const fontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);

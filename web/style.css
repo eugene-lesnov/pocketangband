@@ -620,6 +620,9 @@ dt { color: var(--muted); }
     --journal-lines: 2;
     --journal-text-height: calc(var(--journal-lines) * 1.25 * var(--journal-font-size));
     --journal-height: max(var(--map-button-size), calc(var(--journal-text-height) + 0.5rem));
+    --map-journal-lines: 3;
+    --map-journal-text-height: calc(var(--map-journal-lines) * 1.2 * var(--journal-font-size));
+    --map-journal-height: max(44px, calc(var(--map-journal-text-height) + 0.5rem));
     position: relative;
     display: grid;
     grid-template: "bar" auto "content" minmax(0, 1fr) "prompt" auto "journal" var(--journal-track, auto) "save" auto / minmax(0, 1fr);
@@ -852,7 +855,9 @@ dt { color: var(--muted); }
     flex-direction: column;
 }
 :is(.in-world, .inspecting-map)[data-map-button-side="right"] > .view > .view-bar { inset-inline: auto 0.375rem; }
-.in-world:not(.short-map) > .view { --map-tools-offset: var(--map-overlay-offset, 0px); }
+.in-world:not(.short-map) > .view {
+    --map-tools-offset: var(--map-overlay-offset, calc(var(--map-journal-height) + 2px + var(--panel-gap)));
+}
 :is(.in-world, .inspecting-map) .view-bar #zoom { flex-direction: inherit; }
 .short-map:is(.in-world, .inspecting-map) > .view > .view-bar { flex-direction: row; --zoom-divider: 1px 100%; }
 
@@ -1135,6 +1140,37 @@ main #map { pointer-events: none; }
     overflow: hidden;
 }
 #map-swipe-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+#map-swipe-hint {
+    position: absolute;
+    grid-area: content;
+    --hint-offset: calc(var(--map-button-size) + 2 * var(--overlay-inset));
+    inset-inline-start: var(--hint-offset);
+    inset-block-end: calc(var(--map-tools-offset) + var(--overlay-inset));
+    display: grid;
+    place-items: center;
+    min-height: 32px;
+    width: max-content;
+    white-space: nowrap;
+    z-index: 2;
+    pointer-events: none;
+    padding: var(--panel-gap) var(--row-inset);
+    border: var(--overlay-border);
+    border-radius: var(--panel-radius);
+    background: var(--panel);
+    color: var(--accent);
+    font: var(--journal-font-size)/1.25 system-ui, sans-serif;
+    opacity: 0;
+    &::before, &::after { grid-area: 1 / 1; }
+    &::before { content: "× Cancel"; visibility: hidden; }
+    &::after { content: attr(data-hint); }
+}
+main:not(.in-world) #map-swipe-hint { display: none; }
+[data-map-button-side="right"] #map-swipe-hint { inset-inline: auto var(--hint-offset); }
+.short-map #map-swipe-hint { inset: var(--hint-top) auto auto var(--hint-left); }
+#map-swipe-hint.visible { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+    #map-swipe-hint { transition: opacity 120ms ease-out; }
+}
 #map-swipe.cancelled { color: var(--muted); }
 #map-tiles:not([hidden]) + #map-swipe-cell,
 #map-screen:has(#map-tiles:not([hidden])) + #map-swipe {
@@ -1464,10 +1500,10 @@ main:not(.in-world) #message-recall { grid-area: 1 / 2; margin: 0.25rem 0.25rem 
     margin: 0;
     padding: 0.25rem var(--content-inset);
 }
-.in-world :is(#journal, #command-prompt[data-swipe-icon]), main.swipe-message-pause #paused-recall {
-    --journal-lines: 3;
-    --journal-text-height: calc(var(--journal-lines) * 1.2 * var(--journal-font-size));
-    height: max(44px, calc(var(--journal-text-height) + 0.5rem));
+.in-world #journal, main.swipe-message-pause #paused-recall {
+    --journal-lines: var(--map-journal-lines);
+    --journal-text-height: var(--map-journal-text-height);
+    height: var(--map-journal-height);
 }
 .in-world #journal, main.swipe-message-pause #paused-recall { font-size: var(--journal-font-size); line-height: 1.2; }
 .in-world #journal .journal-entry.notice .journal-text {
@@ -1554,14 +1590,6 @@ main.swipe-message-pause #message-pause:has(#paused-recall:not([hidden])) { heig
     overflow-wrap: anywhere;
     overflow-y: auto;
     text-align: start;
-}
-#command-prompt[data-swipe-icon] {
-    grid-template-columns: 1.2em 1fr;
-    column-gap: 0.25em;
-}
-#command-prompt[data-swipe-icon]::before {
-    content: attr(data-swipe-icon);
-    text-align: center;
 }
 .command-warning { margin: 0; padding: var(--content-inset); color: var(--accent); font-size: 0.875rem; line-height: 1.45; white-space: pre-line; }
 #picker-prompt { margin: 0; padding: var(--content-inset); font-size: 0.875rem; line-height: 1.45; }
