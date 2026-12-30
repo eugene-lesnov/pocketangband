@@ -787,6 +787,7 @@ EM_JS(void, set_menu_symbol, (int graphics, int attr, wchar_t symbol, const char
     const target = UTF8ToString(destination);
     const menu = target === "search" ? Module['knowledgeSearch'] : Module['inputMenu'];
     const owner = target === "detail" ? Module['inputContext'].detail :
+        target === "summary" ? Module['monsterSummary'].at(-1) :
         target === "health" ? Module['worldMonsterHealth'] :
         target === "results" ? Module['inputContext'].resultsList.sections.at(-1).entries.at(-1) :
         target === "card" ? menu.card : menu.rows.at(-1);
@@ -2201,8 +2202,10 @@ EM_JS(void, send_world, (int depth, const char *depth_label, int hp, int max_hp,
         conditions: Module['worldConditions'], stats: Module['worldStats'],
         mapStatus: Module['worldMapStatus'],
         monsterHealth: Module['worldMonsterHealth'],
+        ...(Module['monsterSummary'] ? { monsterSummary: Module['monsterSummary'] } : {}),
         quickActions: commands ? Module['worldQuickActions'] : undefined,
     });
+    Module['monsterSummary'] = undefined;
 });
 
 EM_JS(void, start_message_recall, (void), {
@@ -2429,6 +2432,42 @@ static void publish_stats(void)
 
 static struct loc last_world_grid;
 
+EM_JS(bool, wants_monster_summary, (void), {
+    return Module['monsterListPinned']();
+});
+
+EM_JS(void, add_summary_heading, (const char *text, const char *color), {
+    Module['monsterSummary'].push({ heading: UTF8ToString(text).trim(), color: UTF8ToString(color) });
+});
+
+void web_summary_heading(const char *text, int attr)
+{
+    char color[8];
+    web_text_color(color, sizeof(color), attr);
+    add_summary_heading(text, color);
+}
+
+EM_JS(void, set_summary_entry, (const char *name, const char *sleep, int remaining, const char *color), {
+    Object.assign(Module['monsterSummary'].at(-1), {
+        name: UTF8ToString(name).trim(), sleep: UTF8ToString(sleep), remaining, color: UTF8ToString(color)
+    });
+});
+
+void web_summary_entry(const char *name, const char *sleep, int remaining,
+        int color, wchar_t symbol, int attr)
+{
+    char ink[8];
+    web_text_color(ink, sizeof(ink), color);
+    set_summary_entry(name, sleep, remaining, ink);
+    publish_menu_symbol(attr, symbol, "summary", NULL);
+}
+
+static void web_monster_summary(void)
+{
+    EM_ASM({ Module['monsterSummary'] = []; });
+    web_collect_monster_summary();
+}
+
 static void publish_world(bool commands)
 {
     const term *map = angband_term[WEB_MAP_TERM];
@@ -2462,6 +2501,7 @@ static void publish_world(bool commands)
     if (player->total_energy != damage_energy) last_damage = 0;
     if (commands) {
         publish_quick_actions();
+        if (wants_monster_summary()) web_monster_summary();
         if (pending_damage) last_damage = pending_damage;
         pending_damage = 0;
         damage_energy = player->total_energy;
