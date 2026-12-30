@@ -37,6 +37,8 @@ const exportSaveStatus = document.querySelector("#export-save-status");
 const exportSaveIcon = document.querySelector("#export-save-icon");
 const includeMemory = document.querySelector("#include-memory");
 const exportFormat = document.querySelector("#export-format");
+const exportContents = document.querySelector("#export-contents");
+const desktopTransfer = document.querySelector("#desktop-transfer");
 const exportSaveFilename = document.querySelector("#export-save-filename");
 const confirmExportSave = document.querySelector("#confirm-export-save");
 const viewTitle = document.querySelector("#view-title");
@@ -2393,32 +2395,43 @@ importSaveForm.addEventListener("submit", (event) => {
 function clearSaveExport() {
     exportFile = exportOptions = undefined;
     includeMemory.hidden = exportFormat.hidden = true;
+    exportContents.hidden = desktopTransfer.hidden = true;
+    desktopTransfer.open = false;
     exportSaveFilename.textContent = "";
     confirmExportSave.disabled = true;
     exportSaveStatus.classList.remove("error");
 }
 
 function chooseExportFormat(zip) {
-    const { original, privateZip, hasArtifacts } = exportOptions;
+    const { original, privateZip, hasArtifacts, memoryOnly } = exportOptions;
     includeMemory.hidden = !zip || !privateZip;
     const include = !privateZip || includeMemory.getAttribute("aria-pressed") === "true";
     exportFile = zip ? (include ? exportOptions.zip : privateZip) : original;
     exportSaveFilename.textContent = exportFile.name;
+    const withMemory = zip && include && (!hasArtifacts || !!privateZip);
+    exportContents.hidden = !zip;
+    document.querySelector("#export-artifacts").hidden = !hasArtifacts;
+    document.querySelector("#export-memory").hidden = !withMemory;
+    desktopTransfer.hidden = false;
+    document.querySelector("#desktop-zip").hidden = !zip;
+    document.querySelector("#desktop-save").hidden = !!memoryOnly;
+    document.querySelector("#desktop-artifacts").hidden = !zip || !hasArtifacts;
+    document.querySelector("#desktop-memory").hidden = !memoryOnly && !withMemory;
     if (!exportFormat.hidden) {
         exportFormat.children[0].setAttribute("aria-pressed", String(!zip));
         exportFormat.children[1].setAttribute("aria-pressed", String(zip));
         const description = exportSaveDialog.querySelector(".save-transfer-description");
-        if (hasArtifacts) {
-            description.textContent = !zip ? "Save only. Choose Transfer ZIP to keep the exact random artifact set." :
-                privateZip && include ? "Includes the save, random artifacts and Monster memory from all characters." :
-                "Includes the save and matching random artifacts. No shared Monster memory.";
-        } else {
-            description.textContent = zip ?
-                "Includes this save and Monster memory from all characters (lore.txt). Import the ZIP directly in PocketAngband." :
-                "Only this character. Choose Transfer ZIP to include Monster memory from all characters.";
-        }
+        description.textContent = zip ?
+            "Best for moving between devices. Import directly in PocketAngband." :
+            "Only your character and their progress. Works in Angband 4.2.6. " +
+            (hasArtifacts ? "Choose Transfer ZIP to keep the exact random artifact set." :
+                "Choose Transfer ZIP to include shared Monster memory.");
     }
 }
+
+desktopTransfer.addEventListener("toggle", () => {
+    if (desktopTransfer.open) desktopTransfer.scrollIntoView({ block: "nearest" });
+});
 
 includeMemory.addEventListener("click", () => {
     includeMemory.setAttribute("aria-pressed", String(includeMemory.getAttribute("aria-pressed") !== "true"));
@@ -2996,7 +3009,7 @@ function controlsHelp() {
             "Use Theme to change the interface colors and Tiles to switch between ASCII and graphical tiles."],
         ["Saves & transfers",
             "Choose Menu → Save and quit before transferring a character. In Save slots, use Export save beside the character to save a copy.",
-            "Original save shares only the character. Transfer ZIP can include shared Monster memory. With random artifacts, the ZIP keeps the matching set when available. Choose Include Monster memory to add discoveries from all characters too.",
+            "Original save shares only the character. Transfer ZIP keeps the matching random artifact set when available. Check the ZIP contents before sharing. Monster memory includes discoveries from all characters.",
             "In PocketAngband choose Import and select the ZIP directly, a save, lore.txt, or both files. Choose Skip memory for a ZIP or Use save only for separate files to skip the merge. Undo Monster memory merge keeps all characters and is available until memory changes.",
             "For Angband 4.2.6 on desktop, extract the ZIP first. Put the save in the save folder and any random artifact file in archive. Never overwrite another set. Back up your existing lore.txt before replacing it or you will lose local discoveries.",
             "Delete save permanently removes the selected save from this device."]
@@ -3909,6 +3922,7 @@ function handleWorkerMessage({ data }) {
                 else importSaveStatus.append(document.createElement("br"));
                 importSaveStatus.append(changes ?
                     `Merge Monster memory for all characters · ${added} new species · ${updated} updated.` +
+                    " You can undo this merge until Monster memory changes." +
                     (full >= 50 ? ` Reveals full details for ${full} species, including possible spoilers.` : "") :
                     "Monster memory is already up to date.");
                 if (changes && (context.canRecover || context.previousMemory)) {
@@ -4918,6 +4932,7 @@ main.addEventListener("click", (event) => {
         if (mode !== "save-slots" || request === undefined) return;
         importRequest = request;
         importSaveForm.reset();
+        importSaveForm.querySelector("details").open = false;
         importMemoryActions.hidden = true;
         confirmImportSave.textContent = "Import";
         importSaveFilename.textContent = "";
@@ -4954,11 +4969,11 @@ main.addEventListener("click", (event) => {
         exportSaveDialog.querySelector(".save-transfer-description").textContent = previous ?
             "Monster memory has changed since the merge. Export the earlier copy without losing later discoveries." : memory ?
             "All characters share these discoveries. Import this file on another device." :
-            "Use this save in PocketAngband on another device or in Angband 4.2.6.";
+            "This save contains your character and their progress. Use it in PocketAngband or Angband 4.2.6.";
         document.querySelector("#export-save-character").textContent = row ? saveSlotLabel(row) : "";
         exportSaveStatus.textContent = "Preparing files…";
         exportSaveDialog.showModal();
-        if (memory) prepareSaveExport({ original: memory });
+        if (memory) prepareSaveExport({ original: memory, memoryOnly: true });
         updateControls();
         return;
     }
@@ -6543,6 +6558,45 @@ function navigateSectionList(event) {
     (next < 0 ? search ?? choices[0] : choices[next])?.focus();
 }
 
+function memoryActions() {
+    const group = document.createElement("fieldset");
+    group.className = "memory-actions";
+    group.setAttribute("aria-label", "Monster memory");
+
+    function addAction(type, label, announcement, hint) {
+        const button = makeInput(type, -1, announcement);
+        button.setAttribute("aria-haspopup", "dialog");
+        const title = document.createElement("span");
+        title.textContent = label;
+        if (hint) {
+            const detail = document.createElement("small");
+            detail.textContent = hint;
+            title.append(detail);
+            button.setAttribute("aria-description", hint);
+        }
+        const verb = document.createElement("span");
+        verb.textContent = type === "recover-memory" ? "Undo" : "Export";
+        if (type !== "recover-memory") verb.append(exportSaveIcon.content.cloneNode(true));
+        button.replaceChildren(title, verb);
+        group.append(button);
+    }
+
+    if (context.memory) {
+        addAction("export-memory", "Monster memory", "Export Monster memory", "Shared by all characters");
+    } else if (context.memoryError) {
+        const message = document.createElement("p");
+        message.className = "error";
+        message.textContent = "Could not read Monster memory.";
+        group.append(message);
+    }
+    if (context.canRecover) {
+        addAction("recover-memory", "Last merge", "Undo Monster memory merge");
+    } else if (context.previousMemory) {
+        addAction("export-previous", "Previous memory", "Export previous Monster memory");
+    }
+    return group;
+}
+
 function renderMenu(state, description = state?.listChoice || state?.equipment ? "" : state?.description ?? "") {
     const { screen: menuScreen, description: menuDescription, rows: menuRows,
         sections: menuSections, summary: menuSummary, items: menuItems, empty: menuEmpty } = activeList;
@@ -6777,21 +6831,8 @@ function renderMenu(state, description = state?.listChoice || state?.equipment ?
             (ending ? endings : choices).push(button);
         }
     }
-    if (saveSlots && context.memory) {
-        const memory = makeInput("export-memory", -1, "Export Monster memory");
-        memory.setAttribute("aria-haspopup", "dialog");
-        choices.push(memory);
-    } else if (saveSlots && context.memoryError) {
-        const message = document.createElement("p");
-        message.className = "error";
-        message.textContent = "Could not read Monster memory.";
-        choices.push(message);
-    }
-    if (saveSlots && (context.canRecover || context.previousMemory)) {
-        const recovery = context.canRecover ? makeInput("recover-memory", -1, "Undo Monster memory merge") :
-            makeInput("export-previous", -1, "Export previous Monster memory");
-        recovery.setAttribute("aria-haspopup", "dialog");
-        choices.push(recovery);
+    if (saveSlots && (context.memory || context.memoryError || context.canRecover || context.previousMemory)) {
+        choices.push(memoryActions());
     }
     menuRows.replaceChildren(...choices);
     outcomeActions.replaceChildren(...endings);

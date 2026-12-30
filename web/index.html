@@ -655,8 +655,15 @@
     <dialog id="import-save-dialog" class="save-transfer-dialog" aria-labelledby="import-save-title">
         <form id="import-save-form" novalidate>
             <h2 id="import-save-title">Import</h2>
-            <p class="save-transfer-description">Choose a transfer ZIP, an Angband 4.2.6 save, or lore.txt. You can select a save and Monster memory together.</p>
-            <button id="choose-import-save" type="button" aria-describedby="import-save-filename">
+            <p class="save-transfer-description"><span>Choose a ZIP, a save, or lore.txt. </span>Each character gets a new slot. Existing saves stay intact.</p>
+            <details>
+                <summary>What can I import?</summary>
+                <p>A <strong>save file</strong> holds one character and their progress in PocketAngband or Angband 4.2.6.</p>
+                <p><strong>Monster memory (lore.txt)</strong> merges discoveries for all characters, keeping the higher counts. Character progress stays unchanged.</p>
+                <p>Select both files together or choose the save first and tap <strong>Add lore.txt</strong>.</p>
+                <p>A <strong>transfer ZIP</strong> holds one save plus optional Monster memory and random artifacts. Import it directly.</p>
+            </details>
+            <button id="choose-import-save" type="button" autofocus aria-describedby="import-save-filename">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M2 19V5h7l2 2h8v4M2 19l3-8h17l-3 8Z"/>
@@ -686,9 +693,21 @@
                 <button type="button" aria-pressed="true">Original save</button>
                 <button type="button" aria-pressed="false">Transfer ZIP</button>
             </fieldset>
+            <ul id="export-contents" aria-label="ZIP contents" aria-live="polite" hidden>
+                <li>Character save</li>
+                <li id="export-artifacts">Random artifacts</li>
+                <li id="export-memory">Monster memory from all characters</li>
+            </ul>
             <button id="include-memory" type="button" aria-pressed="false" hidden>Include Monster memory</button>
             <p id="export-save-filename" dir="auto"></p>
             <p id="export-save-status" role="status" aria-live="polite">Preparing files…</p>
+            <details id="desktop-transfer">
+                <summary>Using desktop Angband?</summary>
+                <p id="desktop-zip">Extract the ZIP first.</p>
+                <p id="desktop-save">Put the character file in <strong>save/</strong> in your Angband 4.2.6 user directory. Use a new filename to keep existing saves.</p>
+                <p id="desktop-artifacts">Put the matching random artifact file in <strong>archive/</strong>. Never overwrite a different set.</p>
+                <p id="desktop-memory">Back up <strong>lore.txt</strong> in your Angband user directory first. Replacing it can erase local discoveries.</p>
+            </details>
         </div>
         <form method="dialog" class="key-row">
             <button>Back</button>

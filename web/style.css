@@ -249,6 +249,9 @@ main.licenses { --panel-gap: 0.625rem; height: auto; line-height: 1.55; overflow
 #delete-save-warning { color: var(--muted); font-size: 0.875rem; }
 #delete-save-dialog .key-row { display: grid; }
 .save-transfer-dialog[open] { display: grid; gap: var(--section-gap); }
+@media (max-height: 680px) {
+    .save-transfer-dialog { --section-gap: 0.5rem; }
+}
 :is(#import-save-dialog, #export-save-dialog)[open] { grid-template-rows: minmax(0, 1fr) auto; }
 #import-save-form, #export-save-dialog > div {
     display: grid;
@@ -258,6 +261,11 @@ main.licenses { --panel-gap: 0.625rem; height: auto; line-height: 1.55; overflow
 }
 .save-transfer-dialog p { font-size: 0.875rem; overflow-wrap: anywhere; }
 .save-transfer-description { color: var(--muted); }
+#import-save-form:has(#import-save-filename:not(:empty)) .save-transfer-description span { display: none; }
+.save-transfer-dialog details p { margin: 0.5rem var(--content-inset) 0; line-height: 1.45; }
+#export-contents { display: grid; gap: 0.25rem; margin: 0; padding: 0; list-style: none; font-size: 0.875rem; }
+#export-contents li { display: flex; gap: 0.5rem; }
+#export-contents li::before { content: "✓"; color: var(--accent); }
 .save-transfer-dialog .key-row { display: flex; }
 .save-transfer-dialog .key-row > * { flex: 1; min-width: 0; }
 .save-transfer-dialog .error { color: var(--alert); }
@@ -2451,7 +2459,7 @@ details > summary::after {
     margin-inline-end: 0.25rem;
     color: var(--accent);
 }
-.character-detail summary {
+.character-detail summary, .save-transfer-dialog summary {
     min-height: 44px;
     padding: var(--section-gap) var(--content-inset);
     font-size: 0.875rem;
@@ -2776,7 +2784,20 @@ main.trading > .view:has(> #menu-screen:not([hidden])) {
 }
 .in-store .menu-rows .price { font-variant-numeric: tabular-nums; }
 #trade-summary, #edit-value, .in-store #menu-actions, .in-store #confirm-key { font-variant-numeric: tabular-nums; }
-.save-slots .menu-empty { text-align: center; padding: 2rem 0.75rem; font-size: 1rem; }
+.save-slots .menu-items { display: flex; flex-direction: column; flex: 1; }
+.save-slots .menu-rows { flex: 1 0 auto; }
+.save-slots .menu-empty { order: -1; text-align: center; padding: 2rem 0.75rem; font-size: 1rem; }
+.memory-actions { display: grid; margin-block-start: auto; padding-block-start: var(--section-gap); }
+.memory-actions > * { border-top: var(--list-divider); }
+.memory-actions small { margin-top: 0.125rem; }
+.memory-actions button > span:last-child {
+    display: flex;
+    align-items: center;
+    gap: var(--panel-gap);
+    color: var(--accent);
+    font-weight: 500;
+}
+.memory-actions button:disabled > span:last-child { color: var(--disabled-ink); }
 .save-slot-row small { font-weight: 500; margin-bottom: 0.25rem; }
 .save-slot-row [aria-current="true"] small { color: var(--accent); }
 .save-slot-row .delete-save svg { color: var(--alert); }
