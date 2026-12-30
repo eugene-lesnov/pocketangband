@@ -2994,6 +2994,7 @@ function updateView(state = world, region = views.target.crop, returningToTarget
     if (choosing) pickerExpanded = menuExpanded(pickerKey(), pickerExpanded);
     main.classList.toggle("picker-expanded", choosing && pickerExpanded);
     const statMethod = !!menu?.birth && menu.choice;
+    main.classList.toggle("stat-method", !!statMethod);
     mainView.hidden = statMethod;
     statMethodCharacter.hidden = !statMethod;
     birthPreview.hidden = !menu?.birth || statMethod;
