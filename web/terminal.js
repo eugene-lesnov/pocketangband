@@ -6128,6 +6128,7 @@ function renderActionsPanel() {
         const theme = openPanel === "theme";
         const label = document.createElement("h3");
         label.textContent = theme ? "Appearance" : "Control layout";
+        label.hidden = theme;
         const choices = document.createElement("div");
         choices.className = "setting-choices";
         choices.setAttribute("role", "group");
