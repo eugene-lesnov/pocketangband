@@ -1614,6 +1614,8 @@ main:has(#shortcut-sheet:not([hidden])) > #hud,
 }
 #shortcut-sheet #actions-screen { min-height: 0; padding: 0; border-top: 0; overflow-anchor: none; }
 #shortcut-sheet #actions-screen:has(> .shortcut-option) { border-top: var(--list-divider); }
+#shortcut-sheet #actions-screen:has(> button.shortcut-option:first-child) { padding-top: var(--overlay-inset); }
+#shortcut-sheet:has(#command-search-toggle:not([hidden])) #actions-screen > h3 { margin-bottom: var(--overlay-inset); }
 #shortcut-sheet #terminal-keys { flex: none; margin-block-start: var(--panel-gap); }
 #shortcut-feedback {
     flex: none;
