@@ -3,7 +3,6 @@ import { ExploreCamera, avoidMapControls } from "./explore-camera.js";
 import { renderInscriptionHelp } from "./inscriptions.js";
 import { applyOfflineUpdate, checkOfflineUpdate, offlineController, prepareOffline } from "./offline.js";
 import { graphicsModes, loadTiles, styleTerminalTile, tileAt } from "./tiles.js";
-import { readSaveFile } from "./save-transfer.js";
 
 const main = document.querySelector("main");
 const launch = document.querySelector("#launch");
@@ -2310,29 +2309,24 @@ function showImportError(message) {
     importSaveStatus.classList.add("error");
 }
 
-async function previewImport() {
+function previewImport() {
     const version = ++importPreviewVersion;
     importReady = false;
     setImportPending(false);
     importSaveStatus.classList.remove("error");
     const file = importSaveFile.files[0];
     importSaveFilename.textContent = file?.name || "";
-    importSaveStatus.textContent = file ? "Reading save…" : "";
-    if (!file) return;
-    try {
-        await readSaveFile(file);
-        if (version !== importPreviewVersion || !importSaveDialog.open) return;
-        importReady = true;
-        importSaveStatus.textContent = "File checked. Existing saves will be kept.";
-        setImportPending(false);
-    } catch (error) {
-        if (version === importPreviewVersion && importSaveDialog.open) showImportError(error.message);
-    }
+    importSaveStatus.textContent = file ? "Checking save…" : "";
+    worker.postMessage({ type: "preview-import", file, version, request: importRequest });
 }
 
 chooseImportSave.addEventListener("click", () => importSaveFile.click());
 importSaveFile.addEventListener("change", previewImport);
-importSaveDialog.addEventListener("close", () => { importPreviewVersion++; importReady = false; });
+importSaveDialog.addEventListener("close", () => {
+    importReady = false;
+    importPreviewVersion++;
+    worker?.postMessage({ type: "preview-import", request: importRequest });
+});
 importSaveDialog.addEventListener("cancel", (event) => {
     if (importingSave) event.preventDefault();
 });
@@ -2341,13 +2335,13 @@ importSaveForm.addEventListener("submit", (event) => {
     event.preventDefault();
     if (importingSave || !importReady) return;
     if (mode !== "save-slots" || request !== importRequest ||
-        !sendInput({ type: "import-save", file: importSaveFile.files[0] })) {
+        !sendInput({ type: "import-save", version: importPreviewVersion })) {
         showImportError("The save slot selection changed. Close this dialog and try again.");
         return;
     }
     setImportPending(true);
     importSaveStatus.classList.remove("error");
-    importSaveStatus.textContent = "Checking and importing save…";
+    importSaveStatus.textContent = "Importing save…";
     updateControls();
 });
 
@@ -3776,6 +3770,20 @@ function handleWorkerMessage({ data }) {
         case "file-download":
             downloadFile(data);
             break;
+        case "import-preview": {
+            if (!importSaveDialog.open || data.request !== importRequest || data.version !== importPreviewVersion) break;
+            if (data.message) {
+                showImportError(data.message);
+                break;
+            }
+            const { name, level, race, className } = data.character;
+            const label = document.createElement("bdi");
+            label.textContent = name;
+            importSaveStatus.replaceChildren(label, ` · Lv ${level} · ${race} ${className}`);
+            importReady = true;
+            setImportPending(false);
+            break;
+        }
         case "save-exported":
             prepareSaveExport(data);
             break;
@@ -3795,6 +3803,9 @@ function handleWorkerMessage({ data }) {
                 updateControls();
             }
             if (importSaveDialog.open) {
+                importReady = false;
+                setImportPending(false);
+                importSaveFile.value = "";
                 showImportError(data.message);
                 importRequest = data.request;
             } else if (exportSaveDialog.open) {
@@ -3866,6 +3877,7 @@ function handleWorkerMessage({ data }) {
             renderMessageRecall();
             break;
         case "restarting":
+            if (importSaveDialog.open) importSaveDialog.close();
             closeMonsterRecall();
             clearPendingInput();
             graphicsRestored = false;

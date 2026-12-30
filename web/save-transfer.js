@@ -51,10 +51,12 @@ export function validateSave(data) {
     if (offset !== data.length) throw new Error("The save file contains unexpected data.");
 }
 
-export function validateImport(data, userDirectory) {
+export function validateImport(source, userDirectory, signal) {
     return new Promise((resolve, reject) => {
         const validator = new Worker(new URL("./save-import-worker.js", import.meta.url), { type: "module" });
+        const abort = () => finish("Import cancelled.");
         const finish = (error, result) => {
+            signal?.removeEventListener("abort", abort);
             clearTimeout(timer);
             validator.terminate();
             if (error) reject(new Error(error));
@@ -62,11 +64,12 @@ export function validateImport(data, userDirectory) {
         };
         const timer = setTimeout(() => finish("Save validation timed out. Try again."), 60_000);
         validator.onmessage = ({ data }) => finish(data.ok ? undefined : data.message ||
-            "Angband could not load this save. Use an Angband 4.2.6 save file.", data.character);
+            "Angband could not load this save. Use an Angband 4.2.6 save file.", data);
         validator.onerror = (event) => {
             event.preventDefault();
             finish("Angband could not load this save. It may be damaged or incompatible.");
         };
-        validator.postMessage({ data, userDirectory });
+        signal?.addEventListener("abort", abort, { once: true });
+        validator.postMessage({ source, userDirectory });
     });
 }

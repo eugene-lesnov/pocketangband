@@ -914,9 +914,9 @@ EM_JS(bool, web_validating_import, (void), {
 
 EM_JS(void, report_import_validation, (bool ok, const char *name, int level, const char *race,
         const char *class_name), {
-    self.postMessage({ ok: !!ok, character: ok ? {
+    Module['reportImport'](ok ? {
         name: UTF8ToString(name), level, race: UTF8ToString(race), className: UTF8ToString(class_name),
-    } : undefined });
+    } : undefined);
 });
 
 void web_show_splash(bool startup)
@@ -927,6 +927,7 @@ void web_show_splash(bool startup)
             ok ? player->race->name : "", ok ? player->class->name : "");
         quit(NULL);
     }
+    if (startup) EM_ASM({ Module['userDirectory'] = UTF8ToString($0); }, ANGBAND_DIR_USER);
     if (startup && skip_splash()) return;
     enum web_input_mode previous = web_set_input_mode(WEB_INPUT_SPLASH);
     set_splash_version(buildver);

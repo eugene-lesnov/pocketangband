@@ -1,6 +1,6 @@
 import createAngband from "./angband.js";
 import { graphicsModes } from "./tiles.js";
-import { validateImport, saveFilename, readSaveFile } from "./save-transfer.js";
+import { validateImport, saveFilename } from "./save-transfer.js";
 
 const profileDirectory = "/__POCKETANGBAND_PROFILE__-profile";
 let preferredSaveSlot = new URL(self.location.href).searchParams.get("slot") || "";
@@ -14,6 +14,7 @@ let commandState;
 let readMessageRecall;
 
 function wakeInput(action) {
+    waiting.preview?.abort();
     clearTimeout(waiting.retryTimer);
     const { wake } = waiting;
     waiting = undefined;
@@ -75,6 +76,10 @@ self.addEventListener("message", ({ data }) => {
         wakeInput();
         return;
     }
+    if (data.type === "preview-import") {
+        if (waiting?.mode === "save-slots" && waiting.request === data.request) void previewImport(waiting, data);
+        return;
+    }
     if (data.type === "import-save" || data.type === "export-save") {
         if (waiting?.mode !== "save-slots" || data.request !== waiting.request ||
             (data.type === "export-save" && !waiting.menu?.rows.some((row) => row.index === data.code && row.enabled))) {
@@ -82,7 +87,14 @@ self.addEventListener("message", ({ data }) => {
                 request: waiting?.request });
             return;
         }
-        if (data.type === "import-save") data.code = -1;
+        if (data.type === "import-save") {
+            if (!waiting.prepared || waiting.prepared.version !== data.version) {
+                self.postMessage({ type: "save-transfer-error", message: "Choose the file again.", request: waiting.request });
+                return;
+            }
+            data.prepared = waiting.prepared;
+            data.code = -1;
+        }
         input.push(data);
         wakeInput();
         return;
@@ -184,6 +196,23 @@ self.addEventListener("message", ({ data }) => {
     runningRequest = waiting?.playing && data.type !== "set-tiles" ? waiting.request : undefined;
     if (waiting) wakeInput();
 });
+
+async function previewImport(owner, { file, version }) {
+    owner.preview?.abort();
+    owner.prepared = undefined;
+    if (!file) return;
+    const controller = new AbortController();
+    owner.preview = controller;
+    const reply = { type: "import-preview", request: owner.request, version };
+    try {
+        const { character, data } = await validateImport(file, owner.userDirectory, controller.signal);
+        if (controller.signal.aborted) return;
+        owner.prepared = { version, data, savedAt: new Date(file.lastModified) };
+        self.postMessage({ ...reply, character });
+    } catch (error) {
+        if (!controller.signal.aborted) self.postMessage({ ...reply, message: error.message });
+    }
+}
 
 function syncProfile(fs, populate) {
     return new Promise((resolve, reject) => {
@@ -339,7 +368,7 @@ async function play(afterRun) {
                 pendingAction = "background-save";
                 return;
             }
-            waiting = { request: ++request, mode, region, playing, context, menu, readListDetails, readShortcutChoices,
+            waiting = { request: ++request, mode, region, playing, context, menu, userDirectory: game.userDirectory, readListDetails, readShortcutChoices,
                 quickActions: world?.quickActions, monsterCell: world?.monsterHealth?.cell, readMonsterRecall };
             pendingAction = listenForAction();
             const data = context.resultsFile?.data;
@@ -419,17 +448,15 @@ async function play(afterRun) {
                 if (transfer.type === "export-save") {
                     const data = fs.readFile(path);
                     const savedAt = fs.stat(path).mtime;
-                    const character = await validateImport(data, userDirectory);
+                    const { character } = await validateImport(data, userDirectory);
                     const filename = saveFilename(character, savedAt);
                     self.postMessage({ type: "save-exported", filename, savedAt: savedAt.getTime(), data }, [data.buffer]);
                     return 0;
                 }
-                const file = transfer.file;
-                const data = await readSaveFile(file);
-                await validateImport(data, userDirectory);
+                const { data, savedAt } = transfer.prepared;
                 if (fs.analyzePath(path).exists) throw new Error("The save slot is already in use. Try again.");
                 try {
-                    await importSaveFile(game, path, data, new Date(file.lastModified ?? Date.now()));
+                    await importSaveFile(game, path, data, savedAt);
                 } catch (error) {
                     console.error(error);
                     throw new Error("Could not store the imported save. Check the available browser storage and try again.");
