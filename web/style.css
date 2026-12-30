@@ -2785,6 +2785,7 @@ main.trading > .view:has(> #menu-screen:not([hidden])) {
 .in-store .menu-rows .price { font-variant-numeric: tabular-nums; }
 #trade-summary, #edit-value, .in-store #menu-actions, .in-store #confirm-key { font-variant-numeric: tabular-nums; }
 .save-slots .menu-items { display: flex; flex-direction: column; flex: 1; }
+.save-slots .menu-items:has(.memory-actions) { margin-block-end: 0; }
 .save-slots .menu-rows { flex: 1 0 auto; }
 .save-slots .menu-empty { order: -1; text-align: center; padding: 2rem 0.75rem; font-size: 1rem; }
 .memory-actions { display: grid; margin-block-start: auto; padding-block-start: var(--section-gap); }
