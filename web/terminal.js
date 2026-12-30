@@ -35,6 +35,7 @@ const confirmImportSave = document.querySelector("#confirm-import-save");
 const exportSaveDialog = document.querySelector("#export-save-dialog");
 const exportSaveStatus = document.querySelector("#export-save-status");
 const exportSaveIcon = document.querySelector("#export-save-icon");
+const includeMemory = document.querySelector("#include-memory");
 const exportFormat = document.querySelector("#export-format");
 const exportSaveFilename = document.querySelector("#export-save-filename");
 const confirmExportSave = document.querySelector("#confirm-export-save");
@@ -2387,23 +2388,38 @@ importSaveForm.addEventListener("submit", (event) => {
 
 function clearSaveExport() {
     exportFile = exportOptions = undefined;
-    exportFormat.hidden = true;
+    includeMemory.hidden = exportFormat.hidden = true;
     exportSaveFilename.textContent = "";
     confirmExportSave.disabled = true;
     exportSaveStatus.classList.remove("error");
 }
 
 function chooseExportFormat(zip) {
-    exportFile = zip ? exportOptions.zip : exportOptions.original;
+    const { original, privateZip, hasArtifacts } = exportOptions;
+    includeMemory.hidden = !zip || !privateZip;
+    const include = !privateZip || includeMemory.getAttribute("aria-pressed") === "true";
+    exportFile = zip ? (include ? exportOptions.zip : privateZip) : original;
     exportSaveFilename.textContent = exportFile.name;
     if (!exportFormat.hidden) {
         exportFormat.children[0].setAttribute("aria-pressed", String(!zip));
         exportFormat.children[1].setAttribute("aria-pressed", String(zip));
-        exportSaveDialog.querySelector(".save-transfer-description").textContent = zip ?
-            "Includes this save and Monster memory from all characters (lore.txt). Import the ZIP directly in PocketAngband." :
-            "Only this character. Choose Transfer ZIP to include Monster memory from all characters.";
+        const description = exportSaveDialog.querySelector(".save-transfer-description");
+        if (hasArtifacts) {
+            description.textContent = !zip ? "Save only. Choose Transfer ZIP to keep the exact random artifact set." :
+                privateZip && include ? "Includes the save, random artifacts and Monster memory from all characters." :
+                "Includes the save and matching random artifacts. No shared Monster memory.";
+        } else {
+            description.textContent = zip ?
+                "Includes this save and Monster memory from all characters (lore.txt). Import the ZIP directly in PocketAngband." :
+                "Only this character. Choose Transfer ZIP to include Monster memory from all characters.";
+        }
     }
 }
+
+includeMemory.addEventListener("click", () => {
+    includeMemory.setAttribute("aria-pressed", String(includeMemory.getAttribute("aria-pressed") !== "true"));
+    chooseExportFormat(true);
+});
 
 for (const button of exportFormat.children) {
     button.addEventListener("click", () => chooseExportFormat(button === exportFormat.lastElementChild));
@@ -2413,6 +2429,7 @@ function prepareSaveExport(options) {
     if (!exportSaveDialog.open) return;
     clearSaveExport();
     exportOptions = options;
+    includeMemory.setAttribute("aria-pressed", "false");
     exportFormat.hidden = !options.zip;
     chooseExportFormat(false);
     exportSaveStatus.textContent = options.warning || "";
@@ -2423,7 +2440,7 @@ function prepareSaveExport(options) {
 confirmExportSave.addEventListener("click", async () => {
     const file = exportFile;
     if (!file) return;
-    confirmExportSave.disabled = exportFormat.disabled = true;
+    confirmExportSave.disabled = includeMemory.disabled = exportFormat.disabled = true;
     exportSaveStatus.textContent = exportOptions.warning || "";
     exportSaveStatus.classList.toggle("error", !!exportOptions.warning);
     try {
@@ -2453,7 +2470,7 @@ confirmExportSave.addEventListener("click", async () => {
             exportSaveStatus.classList.add("error");
         }
     } finally {
-        exportFormat.disabled = false;
+        includeMemory.disabled = exportFormat.disabled = false;
         confirmExportSave.disabled = !exportFile;
     }
 });
@@ -2963,9 +2980,9 @@ function controlsHelp() {
             "Use Theme to change the interface colors and Tiles to switch between ASCII and graphical tiles."],
         ["Saves & transfers",
             "Choose Menu → Save and quit before transferring a character. In Save slots, use Export save beside the character to save a copy.",
-            "Original save shares only the character. Transfer ZIP includes Monster memory from all characters when available. You can also export Monster memory separately.",
-            "In PocketAngband choose Import and select the ZIP directly, a save, lore.txt, or both files. Use save only to skip the merge. Undo Monster memory merge keeps all characters and is available until memory changes.",
-            "For Angband 4.2.6 on desktop, extract the ZIP first. Put the save in the save folder. Back up your existing lore.txt before replacing it or you will lose local discoveries.",
+            "Original save shares only the character. Transfer ZIP can include shared Monster memory. With random artifacts, the ZIP keeps the matching set when available. Choose Include Monster memory to add discoveries from all characters too.",
+            "In PocketAngband choose Import and select the ZIP directly, a save, lore.txt, or both files. Choose Skip memory for a ZIP or Use save only for separate files to skip the merge. Undo Monster memory merge keeps all characters and is available until memory changes.",
+            "For Angband 4.2.6 on desktop, extract the ZIP first. Put the save in the save folder and any random artifact file in archive. Never overwrite another set. Back up your existing lore.txt before replacing it or you will lose local discoveries.",
             "Delete save permanently removes the selected save from this device."]
     ];
     for (const [title, ...instructions] of sections) {
@@ -3845,6 +3862,7 @@ function handleWorkerMessage({ data }) {
             if (!importSaveDialog.open || data.request !== importRequest || data.version !== importPreviewVersion) break;
             selectedSave = importFiles[data.saveIndex] ?? selectedSave;
             attachMemory.hidden = !!data.archive;
+            removeMemory.textContent = data.archive ? "Skip memory" : "Use save only";
             removeMemory.hidden = data.archive ? data.saveOnly || (!data.summary && !data.message) : importFiles.length === 1;
             importMemoryActions.hidden = !selectedSave || (attachMemory.hidden && removeMemory.hidden);
             attachMemory.textContent = removeMemory.hidden ? "Add lore.txt" : "Replace lore.txt";
@@ -3859,6 +3877,7 @@ function handleWorkerMessage({ data }) {
                 label.textContent = name;
                 importSaveStatus.append(label, ` · Lv ${level} · ${race} ${className}`);
                 if (data.saveOnly) importSaveStatus.append(" · Monster memory excluded");
+                if (data.artifactStatus) importSaveStatus.append(document.createElement("br"), data.artifactStatus);
                 importReady = true;
                 confirmImportSave.textContent = "Import to new slot";
             }

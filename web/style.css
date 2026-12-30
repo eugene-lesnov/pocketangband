@@ -1492,6 +1492,7 @@ main.swipe-message-pause #message-pause:has(#paused-recall:not([hidden])) { heig
     .controls:has(> .key-panel:not([hidden])) #picker-prompt { padding-block: 0.25rem; line-height: 1.25; }
 }
 #picker .command-warning { border-top: var(--list-divider); }
+#include-memory[aria-pressed="true"]::after,
 #actions-screen .setting-choices button[aria-pressed="true"]::after,
 #actions-screen [data-input="set-tiles"][aria-current="true"]::after {
     content: "✓";

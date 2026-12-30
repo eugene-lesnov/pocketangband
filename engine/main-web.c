@@ -913,9 +913,10 @@ EM_JS(bool, web_validating_import, (void), {
 });
 
 EM_JS(void, report_import_validation, (bool ok, const char *name, int level, const char *race,
-        const char *class_name), {
+        const char *class_name, bool random_artifacts, uint32_t seed), {
     Module['reportImport'](ok ? {
         name: UTF8ToString(name), level, race: UTF8ToString(race), className: UTF8ToString(class_name),
+        artifactSeed: random_artifacts ? (seed >>> 0).toString(16).padStart(8, "0") : undefined,
     } : undefined);
 });
 
@@ -925,7 +926,8 @@ void web_show_splash(bool startup)
         if (EM_ASM_INT({ return !!Module['validateMemory']; }) && !lore_save("verified.txt")) quit(NULL);
         bool ok = EM_ASM_INT({ return !!Module['validateCharacter']; }) && savefile_load("/import-save", false);
         report_import_validation(ok, ok ? player->full_name : "", ok ? player->lev : 0,
-            ok ? player->race->name : "", ok ? player->class->name : "");
+            ok ? player->race->name : "", ok ? player->class->name : "",
+            ok && OPT(player, birth_randarts), seed_randart);
         quit(NULL);
     }
     if (startup) EM_ASM({ Module['userDirectory'] = UTF8ToString($0); }, ANGBAND_DIR_USER);

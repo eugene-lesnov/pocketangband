@@ -141,11 +141,13 @@ export async function readZip(bytes) {
         const { path, offset, packed, method, crc, size } = entry;
         check(path.startsWith(root));
         const relative = path.slice(root.length);
-        if (relative.startsWith("archive/")) {
-            throw new Error("This ZIP contains unsupported random artifacts. Choose the original save.");
+        const artifact = /^archive\/randart_([0-9a-f]{8})\.txt$/.exec(relative);
+        if (artifact) {
+            if (files.artifactSeed) throw new Error("Choose a ZIP containing only the matching random artifact set.");
+            files.artifactSeed = artifact[1];
         }
-        const key = entry === saves[0] ? "data" : relative === "lore.txt" ? "lore" : undefined;
-        if (!key) check(entry.folder && (!relative || relative === "save/"));
+        const key = entry === saves[0] ? "data" : relative === "lore.txt" ? "lore" : artifact ? "artifacts" : undefined;
+        if (!key) check(entry.folder && (!relative || relative === "save/" || relative === "archive/"));
         else check(size && size <= (key === "data" ? 32 : 4) * mib);
         const data = await unpack(bytes.subarray(offset, offset + packed), method, size);
         check(crc32(data) === crc);

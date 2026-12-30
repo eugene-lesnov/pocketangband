@@ -1,7 +1,7 @@
 import createAngband from "./angband.js";
 import { graphicsModes } from "./tiles.js";
 import { transferZip } from "./transfer-zip.js";
-import { validateImport, saveFilename } from "./save-transfer.js";
+import { artifactPath, validateImport, saveFilename } from "./save-transfer.js";
 
 const profileDirectory = "/__POCKETANGBAND_PROFILE__-profile";
 const recoveryPath = profileDirectory + "/memory-recovery";
@@ -207,6 +207,33 @@ function readMemory(game) {
     return { data: fs.readFile(path), savedAt: fs.stat(path).mtime.getTime() };
 }
 
+const artifactConflict = "A different random artifact set already uses this seed. Import on another profile to keep both.";
+const incompatibleArtifacts = "The random artifact set is incomplete or incompatible with this Angband 4.2.6 save.";
+
+async function checkArtifacts(game, result, signal) {
+    const seed = result.character?.artifactSeed;
+    if (!seed) return;
+    const relative = artifactPath(seed);
+    const path = game.userDirectory + "/" + relative;
+    const local = game.FS.analyzePath(path).exists ? game.FS.readFile(path) : undefined;
+    const incoming = result.supplied?.bytes;
+    if (local && incoming && !sameBytes(local, incoming)) throw new Error(artifactConflict);
+    const bytes = incoming ?? local;
+    if (bytes) {
+        const decoder = new TextDecoder("utf-8", { fatal: true });
+        try {
+            if (bytes.length > 4 * 1024 * 1024 ||
+                decoder.decode(bytes).replaceAll("\r\n", "\n") !== decoder.decode(result.generated)) {
+                throw new Error(incompatibleArtifacts);
+            }
+            await validateImport(result.data, game.userDirectory, { signal, artifacts: { seed, bytes } });
+        } catch {
+            throw new Error(incompatibleArtifacts);
+        }
+    }
+    return { relative, path, local, bytes };
+}
+
 async function previewImport(owner, { files, version, saveOnly }) {
     owner.preview?.abort();
     owner.prepared = undefined;
@@ -216,14 +243,17 @@ async function previewImport(owner, { files, version, saveOnly }) {
     const reply = { type: "import-preview", request: owner.request, version };
     try {
         const previous = owner.context.memoryError ? undefined : readMemory(owner.game).data;
-        const { character, data, summary, merged, saveIndex, archive } =
-            await validateImport(files, owner.game.userDirectory, controller.signal, previous, saveOnly);
+        const result = await validateImport(files, owner.game.userDirectory, { signal: controller.signal, previous, saveOnly });
+        const { character, data, summary, merged, saveIndex, archive } = result;
+        const artifacts = await checkArtifacts(owner.game, result, controller.signal);
         if (controller.signal.aborted) return;
         if (summary && owner.context.memoryError) throw new Error("Could not read local Monster memory.");
         const memory = summary && (summary.added || summary.updated) ? { previous, merged } : undefined;
         const savedAt = data ? new Date(files[saveIndex].lastModified) : undefined;
-        if (data || memory) owner.prepared = { version, data, savedAt, memory };
-        self.postMessage({ ...reply, character, summary, saveIndex, archive, saveOnly });
+        if (data || memory) owner.prepared = { version, data, savedAt, memory, artifacts };
+        self.postMessage({ ...reply, character, summary, saveIndex, archive, saveOnly,
+            artifactStatus: artifacts && (artifacts.local ? "Using matching local random artifacts." :
+                artifacts.bytes ? "Includes matching random artifacts." : "No artifact file. Angband will regenerate random artifacts.") });
     } catch (error) {
         if (!controller.signal.aborted) self.postMessage({ ...reply, message: error.message,
             saveIndex: error.saveIndex, archive: error.archive });
@@ -292,7 +322,7 @@ function readRecovery(game, current, context) {
     if (before?.length) context.previousMemory = new File([before], "lore.txt", { type: "text/plain" });
 }
 
-async function importSaveFile(game, path, { data, savedAt, memory }) {
+async function importSaveFile(game, path, { data, savedAt, memory, artifacts }) {
     const db = await new Promise((resolve, reject) => {
         game.IDBFS.getDB(profileDirectory, (error, database) => {
             if (error) reject(error);
@@ -301,7 +331,7 @@ async function importSaveFile(game, path, { data, savedAt, memory }) {
     });
     const lorePath = game.userDirectory + "/lore.txt";
     const directories = new Map();
-    for (const file of [data && path, memory && lorePath].filter(Boolean)) {
+    for (const file of [data && path, memory && lorePath, artifacts?.path].filter(Boolean)) {
         for (let directory = file.slice(0, file.lastIndexOf("/")); directory.length >= profileDirectory.length;
             directory = directory.slice(0, directory.lastIndexOf("/"))) {
             const stat = game.FS.stat(directory);
@@ -318,6 +348,17 @@ async function importSaveFile(game, path, { data, savedAt, memory }) {
             if (data) {
                 store.delete(characterIdPath(path.split("/").pop()));
                 store.add({ timestamp: savedAt, mode: 0o100666, contents: data }, path);
+            }
+            if (artifacts) {
+                const current = store.get(artifacts.path);
+                current.onsuccess = () => {
+                    if (!sameBytes(current.result?.contents, artifacts.local)) {
+                        transaction.abort();
+                        reject(new Error("Random artifacts changed. Choose the file again."));
+                    } else if (artifacts.bytes && !artifacts.local) {
+                        store.add({ timestamp: new Date(), mode: 0o100666, contents: artifacts.bytes }, artifacts.path);
+                    }
+                };
             }
             if (memory) {
                 if (memory.backup) {
@@ -531,20 +572,31 @@ async function play(afterRun) {
                 if (transfer.type === "export-save") {
                     const data = fs.readFile(path);
                     const savedAt = fs.stat(path).mtime;
-                    const { character } = await validateImport(data, userDirectory);
-                    const filename = saveFilename(character, savedAt);
+                    const result = await validateImport(data, userDirectory);
+                    const filename = saveFilename(result.character, savedAt);
                     const original = new File([data], filename, { type: "application/octet-stream", lastModified: savedAt });
-                    let zip, warning;
+                    let zip, privateZip, warning, hasArtifacts = false;
                     try {
+                        const artifacts = await checkArtifacts(game, result);
+                        const entries = [["save/" + filename, data]];
+                        if (artifacts?.bytes) {
+                            entries.push([artifacts.relative, artifacts.bytes]);
+                            hasArtifacts = true;
+                        } else if (artifacts) {
+                            warning = "No archived set. Angband will regenerate random artifacts from the save.";
+                        }
                         const lore = readMemory(game).data;
                         if (lore?.length) {
                             if (lore.length > 4 * 1024 * 1024) throw new Error();
-                            zip = transferZip(filename, savedAt, [["save/" + filename, data], ["lore.txt", lore]]);
+                            if (hasArtifacts) privateZip = transferZip(filename, savedAt, entries);
+                            entries.push(["lore.txt", lore]);
                         }
-                    } catch {
-                        warning = "Could not prepare the ZIP with Monster memory. Only the original save is available.";
+                        if (entries.length > 1) zip = transferZip(filename, savedAt, entries);
+                    } catch (error) {
+                        warning = (error.message === incompatibleArtifacts ? incompatibleArtifacts : "Could not prepare the ZIP.") +
+                            " Only the original save is available.";
                     }
-                    self.postMessage({ type: "save-exported", original, zip, warning });
+                    self.postMessage({ type: "save-exported", original, zip, privateZip, hasArtifacts, warning });
                     return 0;
                 }
                 const { data } = transfer.prepared;

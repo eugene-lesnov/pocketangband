@@ -60,8 +60,13 @@ export function validateSave(data) {
     if (offset !== data.length) throw new Error("The save file contains unexpected data.");
 }
 
-export function validateImport(source, userDirectory, signal, previous, saveOnly) {
+export function artifactPath(seed) {
+    return "archive/randart_" + seed + ".txt";
+}
+
+export function validateImport(source, userDirectory, { signal, previous, saveOnly, artifacts } = {}) {
     return new Promise((resolve, reject) => {
+        if (signal?.aborted) return reject(new Error("Import cancelled."));
         const validator = new Worker(new URL("./save-import-worker.js", import.meta.url), { type: "module" });
         const abort = () => finish("Import cancelled.");
         const finish = (error, result) => {
@@ -79,6 +84,6 @@ export function validateImport(source, userDirectory, signal, previous, saveOnly
             finish("Angband could not load this save. It may be damaged or incompatible.");
         };
         signal?.addEventListener("abort", abort, { once: true });
-        validator.postMessage({ source, userDirectory, previous, saveOnly });
+        validator.postMessage({ source, userDirectory, previous, saveOnly, artifacts });
     });
 }

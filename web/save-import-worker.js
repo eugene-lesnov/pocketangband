@@ -1,10 +1,10 @@
 import createAngband from "./angband.js";
 import { mergeMemory } from "./monster-memory.js";
-import { readTransferFile, validateSave } from "./save-transfer.js";
+import { artifactPath, readTransferFile, validateSave } from "./save-transfer.js";
 
-self.onmessage = async ({ data: { source, userDirectory, previous, saveOnly } }) => {
+self.onmessage = async ({ data: { source, userDirectory, previous, saveOnly, artifacts } }) => {
     self.onmessage = null;
-    let data, memory, saveIndex, archive;
+    let data, memory, saveIndex, archive, supplied;
     const failure = () => self.postMessage({ ok: false, saveIndex, archive, message: memory ?
         "Angband could not load this Monster memory. Choose an original lore.txt." :
         "Angband could not load the save. It may be damaged or incompatible with Angband 4.2.6." });
@@ -23,6 +23,7 @@ self.onmessage = async ({ data: { source, userDirectory, previous, saveOnly } })
                 if (files.archive) {
                     if (source.length !== 1) throw new Error("Choose the ZIP on its own.");
                     archive = true;
+                    if (files.artifacts) supplied = { seed: files.artifactSeed, bytes: files.artifacts };
                 }
                 if (files.data) {
                     if (data) {
@@ -66,6 +67,7 @@ self.onmessage = async ({ data: { source, userDirectory, previous, saveOnly } })
         game.FS.mkdirTree(userDirectory);
         game.FS.mkdirTree(userDirectory + "/archive");
         if (data) game.FS.writeFile("/import-save", data);
+        if (artifacts) game.FS.writeFile(userDirectory + "/" + artifactPath(artifacts.seed), artifacts.bytes);
         if (memory) game.FS.writeFile(userDirectory + "/lore.txt", memory.bytes);
         game.validateMemory = !!memory;
         game.validateCharacter = !!data;
@@ -73,8 +75,14 @@ self.onmessage = async ({ data: { source, userDirectory, previous, saveOnly } })
             if (data && !character) return failure();
             const merged = memory && game.FS.readFile(userDirectory + "/verified.txt");
             if (memory) memory.verify(merged);
-            self.postMessage({ ok: true, saveIndex, archive, character, data, merged, summary: memory?.summary },
-                [data?.buffer, merged?.buffer].filter(Boolean));
+            const seed = character?.artifactSeed;
+            if ((supplied && seed !== supplied.seed) || (artifacts && seed !== artifacts.seed)) {
+                self.postMessage({ ok: false, message: "The random artifact set does not match this character." });
+                return;
+            }
+            const generated = seed && !artifacts ? game.FS.readFile(userDirectory + "/" + artifactPath(seed)) : undefined;
+            self.postMessage({ ok: true, saveIndex, archive, character, data, merged, supplied, generated,
+                summary: memory?.summary }, [data?.buffer, merged?.buffer, supplied?.bytes.buffer, generated?.buffer].filter(Boolean));
         };
         game.callMain(["-uPLAYER"]);
     } catch {
