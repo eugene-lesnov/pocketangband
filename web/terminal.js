@@ -144,6 +144,14 @@ const pinnedShortcuts = document.querySelector("#pinned-shortcuts");
 const openShortcuts = document.querySelector("#open-shortcuts");
 const shortcutSheet = document.querySelector("#shortcut-sheet");
 const shortcutBackdrop = document.querySelector("#shortcut-backdrop");
+const commandSearchToggle = knowledgeSearchToggle.cloneNode(true);
+commandSearchToggle.id = "command-search-toggle";
+commandSearchToggle.setAttribute("aria-controls", "command-search");
+const commandSearch = knowledgeSearch.cloneNode();
+commandSearch.id = "command-search";
+commandSearch.placeholder = "Search commands";
+commandSearch.setAttribute("aria-label", commandSearch.placeholder);
+const shortcutHeader = document.querySelector("#shortcut-header");
 const shortcutTitle = document.querySelector("#shortcut-title");
 const shortcutFeedback = document.querySelector("#shortcut-feedback");
 const shortcutActions = document.querySelector("#shortcut-actions");
@@ -1652,6 +1660,10 @@ function isResultsScreen() {
 }
 
 function closeInputPanel(closeKeyboard = true) {
+    if (!commandSearch.hidden) {
+        commandSearchToggle.click();
+        return true;
+    }
     const selection = context.listSelection;
     if (selection?.reading) {
         selection.reading = false;
@@ -1743,8 +1755,13 @@ function updateMenuSheet() {
         }
     }
     if (openPanel !== "shortcuts") shortcutActions.hidden = true;
-    shortcutTitle.hidden = !shortcuts || openPanel === "shortcuts";
-    if (!shortcutTitle.hidden) shortcutTitle.textContent = shortcutGroupName(openPanel) ?? panelTitles[openPanel];
+    shortcutHeader.hidden = !shortcuts || openPanel === "shortcuts";
+    if (!shortcutHeader.hidden) shortcutTitle.textContent = shortcutGroupName(openPanel) ?? panelTitles[openPanel];
+    shortcutHeader.classList.toggle("view-bar", openPanel === "shortcutCommands");
+    if (openPanel !== "commands" && openPanel !== "shortcutCommands") {
+        commandSearch.hidden = commandSearchToggle.hidden = true;
+        commandSearch.oninput = null;
+    }
     const visible = !!menuSection || (!!openPanel && !shortcuts && openPanel !== "character");
     if (visible === !menuBackdrop.hidden) return;
     for (const element of [views.map.viewport, hud]) {
@@ -1908,6 +1925,7 @@ function updateMenuControls(disabled, choosing, showKeyboard) {
     actionsScreen.hidden = !openPanel || openPanel === "character";
     actionsScreen.inert = actionsScreen.hidden || disabled ||
         (openPanel === "tiles" && actionsScreen.contains(loadingTiles ?? null));
+    commandSearch.disabled = commandSearchToggle.disabled = actionsScreen.inert;
     shortcutActions.disabled = actionsScreen.inert;
     setActions(menuActions, (!!menu?.actions.length || mode === "save-slots") && !openPanel && !showKeyboard, disabled);
     activeList.rows.disabled = activeList.sections.disabled = disabled;
@@ -5701,6 +5719,65 @@ function shortcutGroupButton(panel, label) {
     return button;
 }
 
+function setCommandSearchOpen(open) {
+    commandSearch.hidden = !open;
+    commandSearchToggle.setAttribute("aria-expanded", String(open));
+    commandSearchToggle.setAttribute("aria-label", open ? "Close search" : "Search commands");
+    if (!open) commandSearch.value = "";
+}
+
+commandSearchToggle.addEventListener("click", () => {
+    const opening = commandSearch.hidden;
+    const filtered = !!commandSearch.value.trim();
+    setCommandSearchOpen(opening);
+    if (filtered) commandSearch.oninput();
+    (opening ? commandSearch : commandSearchToggle).focus({ preventScroll: true });
+});
+
+commandSearch.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || event.isComposing) event.stopPropagation();
+});
+
+function renderCommandList(rows) {
+    const header = openPanel === "shortcutCommands" ? shortcutHeader : viewBar;
+    header.append(commandSearchToggle, commandSearch);
+    commandSearchToggle.hidden = false;
+    setCommandSearchOpen(false);
+    const empty = document.createElement("div");
+    empty.className = "menu-empty";
+    empty.setAttribute("role", "status");
+
+    function filterCommands() {
+        const query = commandSearch.value.trim().toLowerCase();
+        let heading;
+        let matched = false;
+        for (const row of rows) {
+            if (row.tagName === "H3") {
+                heading = row;
+                heading.hidden = true;
+            } else {
+                row.hidden = !row.getAttribute("aria-label").toLowerCase().includes(query);
+                if (!row.hidden) {
+                    matched = true;
+                    if (heading) heading.hidden = false;
+                }
+            }
+        }
+        if (shortcutPreview?.button.hidden) {
+            shortcutPreview.button.removeAttribute("aria-current");
+            shortcutPreview = undefined;
+            shortcutFeedback.hidden = pinShortcut.hidden = assignShortcut.hidden = true;
+        }
+        empty.hidden = matched;
+        empty.textContent = matched ? "" : "No matching commands.";
+        actionsScreen.scrollTop = 0;
+    }
+
+    commandSearch.oninput = filterCommands;
+    actionsScreen.replaceChildren(...rows, empty);
+    filterCommands();
+}
+
 function renderShortcutCommands() {
     shortcutDetails.hidden = pinShortcut.hidden = assignShortcut.hidden = true;
     const saved = new Set(shortcutEntries().map(entry => entry.binding));
@@ -5734,7 +5811,7 @@ function renderShortcutCommands() {
             buttons.push(button);
         }
     }
-    actionsScreen.replaceChildren(...buttons);
+    renderCommandList(buttons);
 }
 
 function renderShortcutEditor() {
@@ -5952,7 +6029,7 @@ function renderActionsPanel() {
         return;
     }
     if (openPanel === "commands" && world?.quickActions?.commanding) {
-        actionsScreen.replaceChildren(...monsterCommandsList.map(([key, label]) => {
+        renderCommandList(monsterCommandsList.map(([key, label]) => {
             const button = makeInput("quick-action", keyCode(key), label);
             button.dataset.key = key;
             addMenuShortcut(button, key);
@@ -6037,7 +6114,7 @@ function renderActionsPanel() {
             heading.textContent = title;
             grouped.push(heading, ...rows.filter((_, index) => keys.includes(commands[index][0])));
         }
-        actionsScreen.replaceChildren(...grouped);
+        renderCommandList(grouped);
     }
 }
 
