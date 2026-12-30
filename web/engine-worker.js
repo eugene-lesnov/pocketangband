@@ -1,5 +1,6 @@
 import createAngband from "./angband.js";
 import { graphicsModes } from "./tiles.js";
+import { transferZip } from "./transfer-zip.js";
 import { validateImport, saveFilename } from "./save-transfer.js";
 
 const profileDirectory = "/__POCKETANGBAND_PROFILE__-profile";
@@ -532,7 +533,18 @@ async function play(afterRun) {
                     const savedAt = fs.stat(path).mtime;
                     const { character } = await validateImport(data, userDirectory);
                     const filename = saveFilename(character, savedAt);
-                    self.postMessage({ type: "save-exported", filename, savedAt: savedAt.getTime(), data }, [data.buffer]);
+                    const original = new File([data], filename, { type: "application/octet-stream", lastModified: savedAt });
+                    let zip, warning;
+                    try {
+                        const lore = readMemory(game).data;
+                        if (lore?.length) {
+                            if (lore.length > 4 * 1024 * 1024) throw new Error();
+                            zip = transferZip(filename, savedAt, [["save/" + filename, data], ["lore.txt", lore]]);
+                        }
+                    } catch {
+                        warning = "Could not prepare the ZIP with Monster memory. Only the original save is available.";
+                    }
+                    self.postMessage({ type: "save-exported", original, zip, warning });
                     return 0;
                 }
                 const { data } = transfer.prepared;

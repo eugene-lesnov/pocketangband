@@ -18,7 +18,9 @@ export async function readTransferFile(file) {
 }
 
 export function saveFilename({ name, level, race, className }, savedAt) {
-    const safeName = name.replace(/[<>:"/\\|?*\p{C}]/gu, "_").trim().replace(/[. ]+$/, "") || "Character";
+    const cleaned = name.replace(/[<>:"/\\|?*\p{C}]/gu, "_").trim().replace(/[. ]+$/, "") || "Character";
+    const short = [...cleaned].slice(0, 40).join("");
+    const safeName = /^(con|prn|aux|nul|com\d|lpt\d)\./i.test(short) ? "_" + short : short;
     const [year, month, day, hour, minute] = [savedAt.getFullYear(), savedAt.getMonth() + 1,
         savedAt.getDate(), savedAt.getHours(), savedAt.getMinutes()].map(value => String(value).padStart(2, "0"));
     return `${safeName}-L${level}-${race}-${className}-${year}-${month}-${day}_${hour}-${minute}`;
