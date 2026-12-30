@@ -1,13 +1,14 @@
 const maxSaveBytes = 32 * 1024 * 1024;
 
-export async function readSaveFile(file) {
+export async function readTransferFile(file) {
     if (!(file instanceof Blob)) throw new Error("Choose an Angband 4.2.6 save file.");
     if (!file.size) throw new Error("The save file is empty.");
     if (file.size > maxSaveBytes) throw new Error("The save file is too large (maximum 32 MB).");
     const data = new Uint8Array(await file.arrayBuffer());
     if (data[0] === 80 && data[1] === 75) throw new Error("Extract the ZIP archive and choose the save file inside it.");
+    if (new TextDecoder().decode(data.subarray(0, 5)) === "name:") return { lore: data };
     validateSave(data);
-    return data;
+    return { data };
 }
 
 export function saveFilename({ name, level, race, className }, savedAt) {
@@ -51,7 +52,7 @@ export function validateSave(data) {
     if (offset !== data.length) throw new Error("The save file contains unexpected data.");
 }
 
-export function validateImport(source, userDirectory, signal) {
+export function validateImport(source, userDirectory, signal, previous) {
     return new Promise((resolve, reject) => {
         const validator = new Worker(new URL("./save-import-worker.js", import.meta.url), { type: "module" });
         const abort = () => finish("Import cancelled.");
@@ -70,6 +71,6 @@ export function validateImport(source, userDirectory, signal) {
             finish("Angband could not load this save. It may be damaged or incompatible.");
         };
         signal?.addEventListener("abort", abort, { once: true });
-        validator.postMessage({ source, userDirectory });
+        validator.postMessage({ source, userDirectory, previous });
     });
 }

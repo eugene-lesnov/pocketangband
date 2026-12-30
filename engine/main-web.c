@@ -922,7 +922,8 @@ EM_JS(void, report_import_validation, (bool ok, const char *name, int level, con
 void web_show_splash(bool startup)
 {
     if (startup && web_validating_import()) {
-        bool ok = savefile_load("/import-save", false);
+        if (EM_ASM_INT({ return !!Module['validateMemory']; }) && !lore_save("verified.txt")) quit(NULL);
+        bool ok = EM_ASM_INT({ return !!Module['validateCharacter']; }) && savefile_load("/import-save", false);
         report_import_validation(ok, ok ? player->full_name : "", ok ? player->lev : 0,
             ok ? player->race->name : "", ok ? player->class->name : "");
         quit(NULL);

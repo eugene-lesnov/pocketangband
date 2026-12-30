@@ -2316,7 +2316,8 @@ function previewImport() {
     importSaveStatus.classList.remove("error");
     const file = importSaveFile.files[0];
     importSaveFilename.textContent = file?.name || "";
-    importSaveStatus.textContent = file ? "Checking save…" : "";
+    confirmImportSave.textContent = "Import";
+    importSaveStatus.textContent = file ? "Checking file…" : "";
     worker.postMessage({ type: "preview-import", file, version, request: importRequest });
 }
 
@@ -2341,7 +2342,7 @@ importSaveForm.addEventListener("submit", (event) => {
     }
     setImportPending(true);
     importSaveStatus.classList.remove("error");
-    importSaveStatus.textContent = "Importing save…";
+    importSaveStatus.textContent = "Importing…";
     updateControls();
 });
 
@@ -2902,7 +2903,7 @@ function controlsHelp() {
             "Use Theme to change the interface colors and Tiles to switch between ASCII and graphical tiles."],
         ["Saves & transfers",
             "Choose Menu → Save and quit before transferring a character. In Save slots, use Export save beside the character to save a copy.",
-            "On the other device, choose Import save, select the file and tap Import to new slot. Delete save permanently removes the selected save from this device."]
+            "On the other device, choose Import, select the file and tap Import to new slot. Delete save permanently removes the selected save from this device."]
     ];
     for (const [title, ...instructions] of sections) {
         const section = document.createElement("details");
@@ -3776,6 +3777,18 @@ function handleWorkerMessage({ data }) {
                 showImportError(data.message);
                 break;
             }
+            if (data.summary) {
+                const { added, updated, full } = data.summary;
+                importReady = !!(added || updated);
+                confirmImportSave.textContent = "Merge memory";
+                importSaveStatus.textContent = importReady ?
+                    `Monster memory for all characters · ${added} new species · ${updated} updated.` +
+                    (full >= 50 ? ` Reveals full details for ${full} species, including possible spoilers.` : "") :
+                    "Monster memory is already up to date.";
+                setImportPending(false);
+                break;
+            }
+            confirmImportSave.textContent = "Import to new slot";
             const { name, level, race, className } = data.character;
             const label = document.createElement("bdi");
             label.textContent = name;
@@ -3790,8 +3803,12 @@ function handleWorkerMessage({ data }) {
         case "save-imported":
             setImportPending(false);
             importSaveDialog.close();
-            transferStatus.textContent = `Imported as ${data.slot}.`;
             transferStatus.hidden = false;
+            if (!data.slot) {
+                transferStatus.textContent = "Monster memory merged for all characters.";
+                break;
+            }
+            transferStatus.textContent = `Imported as ${data.slot}.`;
             delete preferences.shortcuts[data.slot];
             preferences.lastSave = data.slot;
             savePreferences();
@@ -4778,6 +4795,7 @@ main.addEventListener("click", (event) => {
         if (mode !== "save-slots" || request === undefined) return;
         importRequest = request;
         importSaveForm.reset();
+        confirmImportSave.textContent = "Import";
         importSaveFilename.textContent = "";
         importReady = false;
         importSaveStatus.textContent = "";
@@ -6643,7 +6661,7 @@ function renderMenu(state, description = state?.listChoice || state?.equipment ?
         return button;
     }));
     if (saveSlots) {
-        const importSave = makeInput("import-save", -1, "Import save");
+        const importSave = makeInput("import-save", -1, "Import");
         importSave.setAttribute("aria-haspopup", "dialog");
         menuActions.prepend(importSave);
     }

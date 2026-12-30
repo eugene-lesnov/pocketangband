@@ -3,6 +3,7 @@ import { graphicsModes } from "./tiles.js";
 import { validateImport, saveFilename } from "./save-transfer.js";
 
 const profileDirectory = "/__POCKETANGBAND_PROFILE__-profile";
+const recoveryPath = profileDirectory + "/memory-recovery";
 let preferredSaveSlot = new URL(self.location.href).searchParams.get("slot") || "";
 const input = [];
 let waiting;
@@ -212,10 +213,13 @@ async function previewImport(owner, { file, version }) {
     owner.preview = controller;
     const reply = { type: "import-preview", request: owner.request, version };
     try {
-        const { character, data } = await validateImport(file, owner.game.userDirectory, controller.signal);
+        const previous = readMemory(owner.game).data;
+        const { character, data, summary, merged } =
+            await validateImport(file, owner.game.userDirectory, controller.signal, previous);
         if (controller.signal.aborted) return;
-        owner.prepared = { version, data, savedAt: new Date(file.lastModified) };
-        self.postMessage({ ...reply, character });
+        const memory = summary && (summary.added || summary.updated) ? { previous, merged } : undefined;
+        if (data || memory) owner.prepared = { version, data, savedAt: new Date(file.lastModified), memory };
+        self.postMessage({ ...reply, character, summary });
     } catch (error) {
         if (!controller.signal.aborted) self.postMessage({ ...reply, message: error.message });
     }
@@ -255,15 +259,30 @@ function characterIdPath(slot) {
     return `${profileDirectory}/character-${slot}.id`;
 }
 
-async function importSaveFile(game, path, data, savedAt) {
+function sameBytes(a, b) {
+    return a === b || (a && b && a.length === b.length && a.every((byte, i) => byte === b[i]));
+}
+
+function memoryBackup({ previous, merged }) {
+    const size = previous?.length ?? 0;
+    const bytes = new Uint8Array(4 + size + merged.length);
+    new DataView(bytes.buffer).setInt32(0, previous ? size : -1);
+    if (previous) bytes.set(previous, 4);
+    bytes.set(merged, 4 + size);
+    return bytes;
+}
+
+async function importSaveFile(game, path, { data, savedAt, memory }) {
     const db = await new Promise((resolve, reject) => {
         game.IDBFS.getDB(profileDirectory, (error, database) => {
             if (error) reject(error);
             else resolve(database);
         });
     });
+    const lorePath = game.userDirectory + "/lore.txt";
+    const destination = data ? path : lorePath;
     const directories = [];
-    for (let directory = path.slice(0, path.lastIndexOf("/")); directory.length >= profileDirectory.length;
+    for (let directory = destination.slice(0, destination.lastIndexOf("/")); directory.length >= profileDirectory.length;
         directory = directory.slice(0, directory.lastIndexOf("/"))) {
         const stat = game.FS.stat(directory);
         directories.push([directory, { timestamp: stat.mtime, mode: stat.mode }]);
@@ -275,8 +294,23 @@ async function importSaveFile(game, path, data, savedAt) {
         try {
             const store = transaction.objectStore(game.IDBFS.DB_STORE_NAME);
             for (const [directory, entry] of directories) store.put(entry, directory);
-            store.delete(characterIdPath(path.split("/").pop()));
-            store.add({ timestamp: savedAt, mode: 0o100666, contents: data }, path);
+            if (data) {
+                store.delete(characterIdPath(path.split("/").pop()));
+                store.add({ timestamp: savedAt, mode: 0o100666, contents: data }, path);
+            }
+            if (memory) {
+                const current = store.get(lorePath);
+                current.onsuccess = () => {
+                    if (!sameBytes(current.result?.contents, memory.previous)) {
+                        transaction.abort();
+                        reject(new Error("Monster memory changed. Choose the file again."));
+                        return;
+                    }
+                    const entry = { timestamp: new Date(), mode: 0o100666 };
+                    store.put({ ...entry, contents: memoryBackup(memory) }, recoveryPath);
+                    store.put({ ...entry, contents: memory.merged }, lorePath);
+                };
+            }
         } catch (error) {
             transaction.abort();
             reject(error);
@@ -468,16 +502,17 @@ async function play(afterRun) {
                     self.postMessage({ type: "save-exported", filename, savedAt: savedAt.getTime(), data }, [data.buffer]);
                     return 0;
                 }
-                const { data, savedAt } = transfer.prepared;
-                if (fs.analyzePath(path).exists) throw new Error("The save slot is already in use. Try again.");
+                const { data } = transfer.prepared;
+                if (data && fs.analyzePath(path).exists) throw new Error("The save slot is already in use. Try again.");
                 try {
-                    await importSaveFile(game, path, data, savedAt);
+                    await importSaveFile(game, path, transfer.prepared);
                 } catch (error) {
                     console.error(error);
-                    throw new Error("Could not store the imported save. Check the available browser storage and try again.");
+                    if (error?.name === "Error") throw error;
+                    throw new Error("Could not import. Check the available browser storage and try again.");
                 }
-                preferredSaveSlot = path.split("/").pop();
-                self.postMessage({ type: "save-imported", slot: preferredSaveSlot });
+                if (data) preferredSaveSlot = path.split("/").pop();
+                self.postMessage({ type: "save-imported", slot: data ? preferredSaveSlot : undefined });
                 return 1;
             } catch (error) {
                 console.error(error);

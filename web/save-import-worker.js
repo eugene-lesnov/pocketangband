@@ -1,14 +1,19 @@
 import createAngband from "./angband.js";
-import { readSaveFile, validateSave } from "./save-transfer.js";
+import { mergeMemory } from "./monster-memory.js";
+import { readTransferFile, validateSave } from "./save-transfer.js";
 
-self.onmessage = async ({ data: { source, userDirectory } }) => {
+self.onmessage = async ({ data: { source, userDirectory, previous } }) => {
     self.onmessage = null;
-    const failure = () => self.postMessage({ ok: false, message:
+    let data, memory;
+    const failure = () => self.postMessage({ ok: false, message: memory ?
+        "Angband could not load this Monster memory. Choose an original lore.txt." :
         "Angband could not load the save. It may be damaged or incompatible with Angband 4.2.6." });
-    let data;
     try {
-        if (source instanceof Blob) data = await readSaveFile(source);
-        else {
+        if (source instanceof Blob) {
+            const files = await readTransferFile(source);
+            data = files.data;
+            if (files.lore) memory = mergeMemory(previous, files.lore);
+        } else {
             data = source;
             validateSave(data);
         }
@@ -31,8 +36,17 @@ self.onmessage = async ({ data: { source, userDirectory } }) => {
         });
         game.FS.mkdirTree(userDirectory);
         game.FS.mkdirTree(userDirectory + "/archive");
-        game.FS.writeFile("/import-save", data);
-        game.reportImport = (character) => self.postMessage({ ok: !!character, character, data }, [data.buffer]);
+        if (data) game.FS.writeFile("/import-save", data);
+        if (memory) game.FS.writeFile(userDirectory + "/lore.txt", memory.bytes);
+        game.validateMemory = !!memory;
+        game.validateCharacter = !!data;
+        game.reportImport = (character) => {
+            if (data && !character) return failure();
+            const merged = memory && game.FS.readFile(userDirectory + "/verified.txt");
+            if (memory) memory.verify(merged);
+            self.postMessage({ ok: true, character, data, merged, summary: memory?.summary },
+                [data?.buffer, merged?.buffer].filter(Boolean));
+        };
         game.callMain(["-uPLAYER"]);
     } catch {
         failure();
