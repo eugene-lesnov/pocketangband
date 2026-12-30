@@ -671,23 +671,25 @@
                 <button type="button" id="remove-memory">Use save only</button>
             </div>
             <p id="import-save-status" role="status" aria-live="polite"></p>
-            <div class="key-row">
-                <button id="cancel-import-save" type="button">Back</button>
-                <button id="confirm-import-save" class="confirm-action" type="submit">Import to new slot</button>
-            </div>
         </form>
+        <div class="key-row">
+            <button id="cancel-import-save" type="button">Back</button>
+            <button id="confirm-import-save" class="confirm-action" type="submit" form="import-save-form">Import</button>
+        </div>
     </dialog>
     <dialog id="export-save-dialog" class="save-transfer-dialog" aria-labelledby="export-save-title">
-        <h2 id="export-save-title">Export save</h2>
-        <p class="save-transfer-description"></p>
-        <p id="export-save-character"></p>
-        <fieldset id="export-format" class="menu-sections" aria-label="Export format" hidden>
-            <button type="button" aria-pressed="true">Original save</button>
-            <button type="button" aria-pressed="false">Transfer ZIP</button>
-        </fieldset>
-        <button id="include-memory" type="button" aria-pressed="false" hidden>Include Monster memory</button>
-        <p id="export-save-filename" dir="auto"></p>
-        <p id="export-save-status" role="status" aria-live="polite">Preparing files…</p>
+        <div>
+            <h2 id="export-save-title">Export save</h2>
+            <p class="save-transfer-description"></p>
+            <p id="export-save-character"></p>
+            <fieldset id="export-format" class="menu-sections" aria-label="Export format" hidden>
+                <button type="button" aria-pressed="true">Original save</button>
+                <button type="button" aria-pressed="false">Transfer ZIP</button>
+            </fieldset>
+            <button id="include-memory" type="button" aria-pressed="false" hidden>Include Monster memory</button>
+            <p id="export-save-filename" dir="auto"></p>
+            <p id="export-save-status" role="status" aria-live="polite">Preparing files…</p>
+        </div>
         <form method="dialog" class="key-row">
             <button>Back</button>
             <button id="confirm-export-save" class="confirm-action" type="button" disabled>Export</button>

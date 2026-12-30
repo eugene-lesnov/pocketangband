@@ -583,6 +583,7 @@ let refreshingImport = false;
 let importingSave = false;
 let exportFile;
 let exportOptions;
+let exportRow;
 let importReady = false;
 let importPreviewVersion = 0;
 let availableUpdate;
@@ -2302,6 +2303,7 @@ deleteSaveDialog.addEventListener("submit", (event) => {
     deletingSave = true;
     deleteSaveStatus.textContent = "";
     deleteSaveError.textContent = "";
+    transferStatus.hidden = true;
     updateControls();
 });
 
@@ -2329,6 +2331,7 @@ function setImportPending(pending) {
 function showImportError(message) {
     importSaveStatus.textContent = message;
     importSaveStatus.classList.add("error");
+    importSaveStatus.scrollIntoView({ block: "nearest" });
 }
 
 function previewImport(files, save, saveOnly = false) {
@@ -2362,6 +2365,7 @@ removeMemory.addEventListener("click", () => {
     chooseImportSave.focus({ preventScroll: true });
 });
 importSaveDialog.addEventListener("close", () => {
+    if (importSaveDialog.open) return;
     importReady = false;
     importFiles = selectedSave = undefined;
     importMemoryActions.hidden = true;
@@ -2474,7 +2478,19 @@ confirmExportSave.addEventListener("click", async () => {
         confirmExportSave.disabled = !exportFile;
     }
 });
-exportSaveDialog.addEventListener("close", clearSaveExport);
+function restoreExportFocus() {
+    if (exportRow === undefined || exportSaveDialog.open || request === undefined) return;
+    if (mode === "save-slots") {
+        activeList.rows.querySelector(`[data-input="export-save"][data-value="${exportRow}"]`)?.focus({ preventScroll: true });
+    }
+    exportRow = undefined;
+}
+
+exportSaveDialog.addEventListener("close", () => {
+    if (exportSaveDialog.open) return;
+    clearSaveExport();
+    restoreExportFocus();
+});
 
 function setActions(group, visible, disabled) {
     group.hidden = !visible;
@@ -3376,6 +3392,7 @@ function stop(message, failed) {
     stopped = true;
     setImportPending(false);
     if (importSaveDialog.open) importSaveDialog.close();
+    exportRow = undefined;
     if (exportSaveDialog.open) exportSaveDialog.close();
     if (deleteSaveDialog.open) deleteSaveDialog.close();
     if (recoveryDialog.open) recoveryDialog.close();
@@ -3695,7 +3712,8 @@ function handleWorkerMessage({ data }) {
             } else if (showingScores) {
                 resultsList.scrollTop = scoresScroll;
             }
-            if (restoreSaveFocus || returningToSlots) focusSelectedSave();
+            if (restoreSaveFocus || returningToSlots) focusSelectedSave(restoreSaveFocus);
+            restoreExportFocus();
             if (returningToTarget) targetInspect.focus({ preventScroll: true });
             if (isTextEntry(mode) && matchMedia("(pointer: fine)").matches) {
                 const field = mode === "name" ? nameValue : activeTextField();
@@ -3872,10 +3890,12 @@ function handleWorkerMessage({ data }) {
             }
             importSaveStatus.replaceChildren();
             if (data.character) {
-                const { name, level, race, className } = data.character;
+                const { name, level, race, className, turns, dead } = data.character;
                 const label = document.createElement("bdi");
                 label.textContent = name;
                 importSaveStatus.append(label, ` · Lv ${level} · ${race} ${className}`);
+                if (dead) importSaveStatus.append(" · Dead");
+                if (turns >= 0) importSaveStatus.append(` · ${resultNumber.format(turns)} game turn${turns === 1 ? "" : "s"}`);
                 if (data.saveOnly) importSaveStatus.append(" · Monster memory excluded");
                 if (data.artifactStatus) importSaveStatus.append(document.createElement("br"), data.artifactStatus);
                 importReady = true;
@@ -3891,8 +3911,12 @@ function handleWorkerMessage({ data }) {
                     `Merge Monster memory for all characters · ${added} new species · ${updated} updated.` +
                     (full >= 50 ? ` Reveals full details for ${full} species, including possible spoilers.` : "") :
                     "Monster memory is already up to date.");
+                if (changes && (context.canRecover || context.previousMemory)) {
+                    importSaveStatus.append(" This replaces the previous Monster memory backup.");
+                }
             }
             setImportPending(false);
+            importSaveStatus.scrollIntoView({ block: "nearest" });
             break;
         }
         case "save-exported":
@@ -4894,6 +4918,7 @@ main.addEventListener("click", (event) => {
         if (mode !== "save-slots" || request === undefined) return;
         importRequest = request;
         importSaveForm.reset();
+        importMemoryActions.hidden = true;
         confirmImportSave.textContent = "Import";
         importSaveFilename.textContent = "";
         importReady = false;
@@ -4919,6 +4944,7 @@ main.addEventListener("click", (event) => {
         if (mode !== "save-slots" || request === undefined) return;
         if (input.type === "export-save") {
             if (!sendInput(input)) return;
+            exportRow = input.code;
         } else if (!memory) return;
         else button.focus({ preventScroll: true });
         clearSaveExport();
@@ -6134,9 +6160,10 @@ function saveSlotLabel(row) {
         (_, slot, turns) => slot + resultNumber.format(Number(turns)));
 }
 
-function focusSelectedSave() {
-    const selected = activeList.rows.querySelector('[data-menu-cursor]') ??
-        menuActions.querySelector('button[data-input="new-game"]');
+function focusSelectedSave(reveal = false) {
+    const row = activeList.rows.querySelector('[data-menu-cursor]');
+    if (reveal && row) scrollMenuRowIntoView(row, activeList.scrollArea);
+    const selected = row ?? menuActions.querySelector('button[data-input="new-game"]');
     (selected ?? activeList.rows).focus({ preventScroll: true });
 }
 

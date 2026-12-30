@@ -248,7 +248,14 @@ main.licenses { --panel-gap: 0.625rem; height: auto; line-height: 1.55; overflow
 .save-transfer-dialog [role="status"]:empty { display: none; }
 #delete-save-warning { color: var(--muted); font-size: 0.875rem; }
 #delete-save-dialog .key-row { display: grid; }
-.save-transfer-dialog[open], #import-save-form { display: grid; gap: var(--section-gap); }
+.save-transfer-dialog[open] { display: grid; gap: var(--section-gap); }
+:is(#import-save-dialog, #export-save-dialog)[open] { grid-template-rows: minmax(0, 1fr) auto; }
+#import-save-form, #export-save-dialog > div {
+    display: grid;
+    gap: var(--section-gap);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
 .save-transfer-dialog p { font-size: 0.875rem; overflow-wrap: anywhere; }
 .save-transfer-description { color: var(--muted); }
 .save-transfer-dialog .key-row { display: flex; }

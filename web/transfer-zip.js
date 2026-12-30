@@ -148,7 +148,7 @@ export async function readZip(bytes) {
         }
         const key = entry === saves[0] ? "data" : relative === "lore.txt" ? "lore" : artifact ? "artifacts" : undefined;
         if (!key) check(entry.folder && (!relative || relative === "save/" || relative === "archive/"));
-        else check(size && size <= (key === "data" ? 32 : 4) * mib);
+        else check((size || key === "lore") && size <= (key === "data" ? 32 : 4) * mib);
         const data = await unpack(bytes.subarray(offset, offset + packed), method, size);
         check(crc32(data) === crc);
         if (key) files[key] = data;

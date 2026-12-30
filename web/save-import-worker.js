@@ -5,9 +5,12 @@ import { artifactPath, readTransferFile, validateSave } from "./save-transfer.js
 self.onmessage = async ({ data: { source, userDirectory, previous, saveOnly, artifacts } }) => {
     self.onmessage = null;
     let data, memory, saveIndex, archive, supplied;
-    const failure = () => self.postMessage({ ok: false, saveIndex, archive, message: memory ?
-        "Angband could not load this Monster memory. Choose an original lore.txt." :
-        "Angband could not load the save. It may be damaged or incompatible with Angband 4.2.6." });
+    const failure = () => {
+        let message = "Angband could not load the save. It may be damaged or incompatible with Angband 4.2.6.";
+        if (memory) message = data ? "Angband could not load the save and Monster memory together. Try the save alone." :
+            "Angband could not load this Monster memory. Choose an original lore.txt.";
+        self.postMessage({ ok: false, saveIndex: memory ? saveIndex : undefined, archive, message });
+    };
     try {
         if (Array.isArray(source)) {
             if (!source.length || source.length > 2) throw new Error("Choose one save and one lore.txt at most.");
@@ -33,7 +36,7 @@ self.onmessage = async ({ data: { source, userDirectory, previous, saveOnly, art
                     saveIndex = index;
                     data = files.data;
                 }
-                if (files.lore) {
+                if (files.lore?.length) {
                     if (lore) throw new Error("Two Monster memory files selected. Choose just one.");
                     lore = files.lore;
                 }

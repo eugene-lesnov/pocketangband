@@ -217,15 +217,21 @@ async function checkArtifacts(game, result, signal) {
     const path = game.userDirectory + "/" + relative;
     const local = game.FS.analyzePath(path).exists ? game.FS.readFile(path) : undefined;
     const incoming = result.supplied?.bytes;
-    if (local && incoming && !sameBytes(local, incoming)) throw new Error(artifactConflict);
-    const bytes = incoming ?? local;
+    const bytes = local ?? incoming;
     if (bytes) {
-        const decoder = new TextDecoder("utf-8", { fatal: true });
-        try {
-            if (bytes.length > 4 * 1024 * 1024 ||
-                decoder.decode(bytes).replaceAll("\r\n", "\n") !== decoder.decode(result.generated)) {
+        const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+        const text = data => {
+            if (data.length > 4 * 1024 * 1024) throw new Error(incompatibleArtifacts);
+            try {
+                return decoder.decode(data).replaceAll("\r\n", "\n");
+            } catch {
                 throw new Error(incompatibleArtifacts);
             }
+        };
+        const contents = text(bytes);
+        if (local && incoming && contents !== text(incoming)) throw new Error(artifactConflict);
+        if (contents !== text(result.generated)) throw new Error(incompatibleArtifacts);
+        try {
             await validateImport(result.data, game.userDirectory, { signal, artifacts: { seed, bytes } });
         } catch {
             throw new Error(incompatibleArtifacts);
