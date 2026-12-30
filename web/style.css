@@ -1840,18 +1840,24 @@ details[open] > summary::after {
         from { background: var(--pressed); }
     }
     .shortcut-added { animation: shortcut-added 850ms ease-out; }
-    #shortcut-sheet {
-        transition: transform 150ms ease-out, opacity 150ms ease-out;
+    #shortcut-sheet, .map-actions-panel {
+        transition: transform var(--menu-open-time) ease-out, opacity var(--menu-open-time) ease-out;
         @starting-style { transform: translateY(14px); opacity: 0; }
+    }
+    #shortcut-sheet[inert],
+    .game-controls-row:has(#hero-actions:not([hidden])) > #map-cell-actions[hidden] > .map-actions-panel {
+        transform: translateY(14px);
+        opacity: 0;
+        transition: transform var(--menu-close-time) ease-in, opacity var(--menu-close-time) ease-in;
     }
     main #map-lists { --list-start: translateY(14px); }
     :is(#picker-toggle, #inspection-toggle, #hero-actions, #open-shortcuts)::after,
     details > summary::after, .defense-rows button::after {
         transition: transform 120ms ease-in-out;
     }
-    :is(#map-lists, #map-cell-actions) > * {
+    #map-lists > * {
         transition: transform var(--menu-open-time) ease-out;
-        @starting-style { transform: var(--list-start, translateY(100%)); }
+        @starting-style { transform: var(--list-start); }
     }
     #map-lists, #map-cell-actions { transition: none; }
     main:has(#open-map-lists:enabled:not([hidden])) #map-lists[hidden] {
@@ -1865,10 +1871,6 @@ details[open] > summary::after {
     }
     .game-controls-row:has(#hero-actions:not([hidden])) > #map-cell-actions[hidden] {
         transition: display var(--menu-close-time) allow-discrete;
-        > * {
-            transform: translateY(100%);
-            transition: transform var(--menu-close-time) ease-in;
-        }
     }
 }
 .game-controls-row {

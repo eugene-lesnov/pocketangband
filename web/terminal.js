@@ -1812,6 +1812,10 @@ function closeInputPanel(closeKeyboard = true) {
         dismissMenu();
         return true;
     }
+    if (isShortcutPanel()) {
+        closeShortcuts();
+        return true;
+    }
     if (openPanel) {
         const trigger = panelTrigger;
         showPanel();
@@ -4690,7 +4694,15 @@ function bindMapControl(button, action) {
     });
 }
 
-function closeShortcuts() {
+async function closeShortcuts() {
+    if (shortcutSheet.inert || shortcutSheet.hidden) return;
+    const panel = openPanel;
+    shortcutSheet.inert = true;
+    openShortcuts.setAttribute("aria-expanded", "false");
+    const transitions = shortcutSheet.getAnimations();
+    if (transitions.length) await Promise.allSettled(transitions.map(animation => animation.finished));
+    shortcutSheet.inert = false;
+    if (openPanel !== panel) return;
     showPanel();
     openShortcuts.focus({ preventScroll: true });
 }
