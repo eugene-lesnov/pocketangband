@@ -7243,7 +7243,18 @@ function toggleKeyboard() {
 }
 
 keyboardToggle.addEventListener("click", toggleKeyboard);
-bindMapControl(mapKeyboardToggle, toggleKeyboard);
+bindMapControl(mapKeyboardToggle, async () => {
+    if (keyboard.inert) return;
+    if (keyboardOpen && !reducedMotion.matches) {
+        const currentRequest = request;
+        keyboard.inert = keyboardUtilities.inert = true;
+        const transitions = [...keyboard.getAnimations(), ...keyboardUtilities.getAnimations()];
+        await Promise.allSettled(transitions.map(animation => animation.finished));
+        keyboard.inert = keyboardUtilities.inert = false;
+        if (request !== currentRequest || keyboard.hidden || mapKeyboardToggle.disabled) return;
+    }
+    toggleKeyboard();
+});
 
 function showPlayerActions() {
     if (mode !== "command" || request === undefined || !context.worldView || !world ||

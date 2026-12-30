@@ -1840,11 +1840,13 @@ details[open] > summary::after {
         from { background: var(--pressed); }
     }
     .shortcut-added { animation: shortcut-added 850ms ease-out; }
-    #shortcut-sheet, .map-actions-panel {
+    #shortcut-sheet, .map-actions-panel,
+    main:has(#map-keyboard-toggle:enabled:not([hidden])) :is(#keyboard, #keyboard-utilities) {
         transition: transform var(--menu-open-time) ease-out, opacity var(--menu-open-time) ease-out;
         @starting-style { transform: translateY(14px); opacity: 0; }
     }
     #shortcut-sheet[inert],
+    main:has(#map-keyboard-toggle:not([hidden])) :is(#keyboard, #keyboard-utilities)[inert],
     .game-controls-row:has(#hero-actions:not([hidden])) > #map-cell-actions[hidden] > .map-actions-panel {
         transform: translateY(14px);
         opacity: 0;
