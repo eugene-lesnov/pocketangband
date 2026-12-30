@@ -88,7 +88,12 @@
                     </svg>
                 </button>
                 <button id="map-keyboard-toggle" type="button" aria-controls="keyboard" aria-expanded="false"
-                    aria-label="Show keyboard" disabled hidden></button>
+                    aria-label="Show keyboard" disabled hidden>
+                    <svg class="keyboard-icon" width="24" height="18" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+                        <rect x="1" y="2" width="22" height="14" rx="2"/>
+                        <path d="M5.5 6h1m3 0h1m3 0h1m3 0h1M5.5 9h1m3 0h1m3 0h1m3 0h1M8 12h8"/>
+                    </svg>
+                </button>
                 <button id="open-menu" type="button" aria-label="Menu" aria-controls="actions-screen" disabled hidden>
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                         stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
@@ -474,6 +479,11 @@
                 <output id="edit-value" aria-atomic="true" hidden></output>
                 <p id="trade-summary" aria-live="polite" hidden></p>
             </section>
+            <dialog id="store-commands" aria-label="Actions">
+                <div class="map-actions-panel">
+                    <div class="action-buttons"></div>
+                </div>
+            </dialog>
             <fieldset id="menu-actions" aria-label="Menu actions" disabled hidden></fieldset>
             <p id="option-save-status" role="status" hidden></p>
             <fieldset id="quantity" class="key-panel" aria-label="Quantity" disabled hidden></fieldset>
@@ -539,7 +549,7 @@
                 <fieldset id="map-cell-actions" aria-label="Cell actions" disabled hidden>
                     <div class="map-actions-panel">
                         <p id="map-action-description" role="status" hidden></p>
-                        <div id="map-action-buttons"></div>
+                        <div id="map-action-buttons" class="action-buttons"></div>
                         <div id="map-action-footer">
                             <button id="close-map-cell-actions" type="button">Back</button>
                         </div>
@@ -560,12 +570,8 @@
                     <fieldset id="keyboard-utilities" aria-label="Keyboard controls" disabled hidden></fieldset>
                     <fieldset id="terminal-keys" aria-label="Angband controls" disabled>
                         <button id="cancel-key" type="button" data-key="Escape">Back</button>
-                        <button id="keyboard-toggle" type="button" aria-controls="keyboard" aria-expanded="false" aria-label="Show keyboard">
-                            <svg class="keyboard-icon" width="24" height="18" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
-                                <rect x="1" y="2" width="22" height="14" rx="2"/>
-                                <path d="M5.5 6h1m3 0h1m3 0h1m3 0h1M5.5 9h1m3 0h1m3 0h1m3 0h1M8 12h8"/>
-                            </svg>
-                        </button>
+                        <button id="store-more" type="button" aria-label="Actions" aria-haspopup="dialog"
+                            aria-controls="store-commands" aria-expanded="false" hidden>Actions</button>
                         <button id="edit-history" type="button" data-key="n" hidden>Edit history</button>
                         <button id="birth-start-over" type="button" data-key="s" hidden>Start over</button>
                         <button id="birth-reroll" type="button" data-key="r" hidden>Reroll</button>

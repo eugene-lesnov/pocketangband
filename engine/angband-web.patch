@@ -2487,7 +2487,7 @@ diff --git a/src/ui-store.c b/src/ui-store.c
  		case KTRL('P'): do_cmd_messages(); break;
  		case ')': do_cmd_save_screen(); break;
  
-@@ -865,15 +913,117 @@ static bool store_process_command_key(struct keypress kp)
+@@ -865,15 +913,120 @@ static bool store_process_command_key(struct keypress kp)
  /**
   * Select an item from the store's stock, and return the stock index
   */
@@ -2517,8 +2517,11 @@ diff --git a/src/ui-store.c b/src/ui-store.c
 +	bool item_actions = (ctx->flags & STORE_ITEM_ACTIONS) && m->cursor >= 0 && m->cursor < m->count;
 +	bool stack = item_actions && ctx->list[m->cursor]->number > 1;
 +	store_menu_set_selections(m, ctx->inspect_only);
-+	if (item_actions) m->cmd_keys = stack ? "pgolx" : "pglx";
-+	m->web_no_keyboard = item_actions || ctx->inspect_only || (m->flags & MN_NO_ACTION) != 0;
++	if (item_actions) {
++		if (OPT(player, rogue_like_commands)) m->cmd_keys = stack ? "pgolxie|wTP~{}\x04" : "pglxie|wTP~{}\x04";
++		else m->cmd_keys = stack ? "pgolxie|wtb~{}k" : "pglxie|wtb~{}k";
++	}
++	m->web_no_keyboard = ctx->inspect_only || (m->flags & MN_NO_ACTION) != 0;
 +	web_set_menu(m, m->cursor, NULL);
 +	web_set_store(store, ctx->inspect_only, item_actions);
 +	for (int i = 0; i < m->count; i++) {

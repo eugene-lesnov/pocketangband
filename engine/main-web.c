@@ -1428,9 +1428,9 @@ EM_JS(void, web_set_inven_burden, (const char *burden), {
 });
 
 EM_JS(void, set_store, (const char *name, bool home, bool inspect_only, bool item_actions,
-        const char *owner, int max_cost, bool no_selling), {
+        const char *owner, int max_cost, bool no_selling, bool roguelike), {
     const store = { name: UTF8ToString(name), home: !!home,
-        inspectOnly: !!inspect_only, itemActions: !!item_actions };
+        inspectOnly: !!inspect_only, itemActions: !!item_actions, roguelike: !!roguelike };
     if (owner) {
         store.owner = UTF8ToString(owner);
         store.maxCost = max_cost;
@@ -1444,7 +1444,8 @@ void web_set_store(const struct store *store, bool inspect_only, bool item_actio
     bool home = store->feat == FEAT_HOME;
     const struct owner *owner = !home && inspect_only ? store->owner : NULL;
     set_store(home ? "Your Home" : f_info[store->feat].name, home, inspect_only, item_actions,
-        owner ? owner->name : NULL, owner ? owner->max_cost : 0, OPT(player, birth_no_selling));
+        owner ? owner->name : NULL, owner ? owner->max_cost : 0, OPT(player, birth_no_selling),
+        OPT(player, rogue_like_commands));
 }
 
 static struct store *pending_store;
