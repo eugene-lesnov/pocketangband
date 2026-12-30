@@ -2328,7 +2328,7 @@ function showImportError(message) {
     importSaveStatus.classList.add("error");
 }
 
-function previewImport(files, save) {
+function previewImport(files, save, saveOnly = false) {
     if (importingSave || !importSaveDialog.open) return;
     importFiles = files;
     selectedSave = save;
@@ -2340,7 +2340,7 @@ function previewImport(files, save) {
     importSaveFilename.textContent = files.length > 2 ? `${files.length} files` : files.map(file => file.name).join(" · ");
     confirmImportSave.textContent = "Import";
     importSaveStatus.textContent = "Checking files…";
-    worker.postMessage({ type: "preview-import", files: files.length > 2 ? [] : files, version, request: importRequest });
+    worker.postMessage({ type: "preview-import", saveOnly, files: files.length > 2 ? [] : files, version, request: importRequest });
     if (files.length > 2) showImportError("Choose one save and one lore.txt at most.");
 }
 
@@ -2355,7 +2355,7 @@ importLoreFile.addEventListener("change", () => {
     importLoreFile.value = "";
 });
 removeMemory.addEventListener("click", () => {
-    if (selectedSave) previewImport([selectedSave]);
+    if (selectedSave) previewImport([selectedSave], undefined, attachMemory.hidden);
     chooseImportSave.focus({ preventScroll: true });
 });
 importSaveDialog.addEventListener("close", () => {
@@ -3818,8 +3818,9 @@ function handleWorkerMessage({ data }) {
         case "import-preview": {
             if (!importSaveDialog.open || data.request !== importRequest || data.version !== importPreviewVersion) break;
             selectedSave = importFiles[data.saveIndex] ?? selectedSave;
-            importMemoryActions.hidden = !selectedSave;
-            removeMemory.hidden = importFiles.length === 1;
+            attachMemory.hidden = !!data.archive;
+            removeMemory.hidden = data.archive ? data.saveOnly || (!data.summary && !data.message) : importFiles.length === 1;
+            importMemoryActions.hidden = !selectedSave || (attachMemory.hidden && removeMemory.hidden);
             attachMemory.textContent = removeMemory.hidden ? "Add lore.txt" : "Replace lore.txt";
             if (data.message) {
                 showImportError(data.message);
@@ -3831,6 +3832,7 @@ function handleWorkerMessage({ data }) {
                 const label = document.createElement("bdi");
                 label.textContent = name;
                 importSaveStatus.append(label, ` · Lv ${level} · ${race} ${className}`);
+                if (data.saveOnly) importSaveStatus.append(" · Monster memory excluded");
                 importReady = true;
                 confirmImportSave.textContent = "Import to new slot";
             }

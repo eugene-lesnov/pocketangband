@@ -1,11 +1,17 @@
+import { readZip } from "./transfer-zip.js";
+
 const maxSaveBytes = 32 * 1024 * 1024;
 
 export async function readTransferFile(file) {
     if (!(file instanceof Blob)) throw new Error("Choose an Angband 4.2.6 save file.");
-    if (!file.size) throw new Error("The save file is empty.");
-    if (file.size > maxSaveBytes) throw new Error("The save file is too large (maximum 32 MB).");
+    if (!file.size) throw new Error("The file is empty.");
+    if (file.size > 40 * 1024 * 1024) throw new Error("The file is too large (maximum 40 MB).");
     const data = new Uint8Array(await file.arrayBuffer());
-    if (data[0] === 80 && data[1] === 75) throw new Error("Extract the ZIP archive and choose the save file inside it.");
+    if (data[0] === 80 && data[1] === 75) {
+        const files = await readZip(data);
+        validateSave(files.data);
+        return files;
+    }
     if (new TextDecoder().decode(data.subarray(0, 5)) === "name:") return { lore: data };
     validateSave(data);
     return { data };
@@ -52,7 +58,7 @@ export function validateSave(data) {
     if (offset !== data.length) throw new Error("The save file contains unexpected data.");
 }
 
-export function validateImport(source, userDirectory, signal, previous) {
+export function validateImport(source, userDirectory, signal, previous, saveOnly) {
     return new Promise((resolve, reject) => {
         const validator = new Worker(new URL("./save-import-worker.js", import.meta.url), { type: "module" });
         const abort = () => finish("Import cancelled.");
@@ -60,7 +66,7 @@ export function validateImport(source, userDirectory, signal, previous) {
             signal?.removeEventListener("abort", abort);
             clearTimeout(timer);
             validator.terminate();
-            if (error) reject(Object.assign(new Error(error), { saveIndex: result?.saveIndex }));
+            if (error) reject(Object.assign(new Error(error), { saveIndex: result?.saveIndex, archive: result?.archive }));
             else resolve(result);
         };
         const timer = setTimeout(() => finish("Save validation timed out. Try again."), 60_000);
@@ -71,6 +77,6 @@ export function validateImport(source, userDirectory, signal, previous) {
             finish("Angband could not load this save. It may be damaged or incompatible.");
         };
         signal?.addEventListener("abort", abort, { once: true });
-        validator.postMessage({ source, userDirectory, previous });
+        validator.postMessage({ source, userDirectory, previous, saveOnly });
     });
 }

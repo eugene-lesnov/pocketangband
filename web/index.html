@@ -655,7 +655,7 @@
     <dialog id="import-save-dialog" class="save-transfer-dialog" aria-labelledby="import-save-title">
         <form id="import-save-form" novalidate>
             <h2 id="import-save-title">Import</h2>
-            <p class="save-transfer-description">Choose an Angband 4.2.6 save for a new slot, lore.txt for shared Monster memory, or both.</p>
+            <p class="save-transfer-description">Choose a transfer ZIP, an Angband 4.2.6 save, or lore.txt. You can select a save and Monster memory together.</p>
             <button id="choose-import-save" type="button" aria-describedby="import-save-filename">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -663,7 +663,7 @@
                 </svg>
                 Choose files
             </button>
-            <input id="import-save-file" type="file" aria-label="Save or Monster memory files" hidden multiple>
+            <input id="import-save-file" type="file" aria-label="Transfer ZIP, save or Monster memory files" hidden multiple>
             <input id="import-lore-file" type="file" aria-label="Monster memory file" hidden>
             <p id="import-save-filename" dir="auto" aria-live="polite"></p>
             <div class="key-row" id="import-memory-actions" hidden>

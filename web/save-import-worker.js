@@ -2,10 +2,10 @@ import createAngband from "./angband.js";
 import { mergeMemory } from "./monster-memory.js";
 import { readTransferFile, validateSave } from "./save-transfer.js";
 
-self.onmessage = async ({ data: { source, userDirectory, previous } }) => {
+self.onmessage = async ({ data: { source, userDirectory, previous, saveOnly } }) => {
     self.onmessage = null;
-    let data, memory, saveIndex;
-    const failure = () => self.postMessage({ ok: false, saveIndex, message: memory ?
+    let data, memory, saveIndex, archive;
+    const failure = () => self.postMessage({ ok: false, saveIndex, archive, message: memory ?
         "Angband could not load this Monster memory. Choose an original lore.txt." :
         "Angband could not load the save. It may be damaged or incompatible with Angband 4.2.6." });
     try {
@@ -19,6 +19,10 @@ self.onmessage = async ({ data: { source, userDirectory, previous } }) => {
                 } catch (error) {
                     invalid = error;
                     continue;
+                }
+                if (files.archive) {
+                    if (source.length !== 1) throw new Error("Choose the ZIP on its own.");
+                    archive = true;
                 }
                 if (files.data) {
                     if (data) {
@@ -37,13 +41,13 @@ self.onmessage = async ({ data: { source, userDirectory, previous } }) => {
                 if (data) throw new Error("The other file is not valid Monster memory. Replace it or use the save only.");
                 throw invalid;
             }
-            if (lore) memory = mergeMemory(previous, lore);
+            if (lore && !saveOnly) memory = mergeMemory(previous, lore);
         } else {
             data = source;
             validateSave(data);
         }
     } catch (error) {
-        self.postMessage({ ok: false, saveIndex, message: error.message });
+        self.postMessage({ ok: false, saveIndex, archive, message: error.message });
         return;
     }
     try {
@@ -69,7 +73,7 @@ self.onmessage = async ({ data: { source, userDirectory, previous } }) => {
             if (data && !character) return failure();
             const merged = memory && game.FS.readFile(userDirectory + "/verified.txt");
             if (memory) memory.verify(merged);
-            self.postMessage({ ok: true, saveIndex, character, data, merged, summary: memory?.summary },
+            self.postMessage({ ok: true, saveIndex, archive, character, data, merged, summary: memory?.summary },
                 [data?.buffer, merged?.buffer].filter(Boolean));
         };
         game.callMain(["-uPLAYER"]);
