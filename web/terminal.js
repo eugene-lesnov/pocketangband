@@ -19,6 +19,7 @@ const deleteSaveIcon = document.querySelector("#delete-save-icon");
 const deleteSaveStatus = document.querySelector("#delete-save-status");
 const deleteSaveError = document.querySelector("#delete-save-error");
 const transferStatus = document.querySelector("#save-transfer-status");
+const recoveryDialog = document.querySelector("#recover-memory-dialog");
 const importSaveDialog = document.querySelector("#import-save-dialog");
 const importSaveForm = document.querySelector("#import-save-form");
 const importSaveFile = document.querySelector("#import-save-file");
@@ -2298,6 +2299,15 @@ deleteSaveDialog.addEventListener("close", () => {
     if (!deleteSaveDialog.open) deleteTarget = undefined;
 });
 
+recoveryDialog.addEventListener("submit", (event) => {
+    if (event.submitter?.id !== "recover-memory") return;
+    if (mode !== "save-slots" || request !== Number(recoveryDialog.dataset.request) ||
+        !sendInput({ type: "import-save", recover: true })) return;
+    deleteSaveError.textContent = "";
+    transferStatus.hidden = true;
+    updateControls();
+});
+
 function setImportPending(pending) {
     importingSave = pending;
     for (const control of [importSaveFile, chooseImportSave, cancelImportSave]) control.disabled = pending;
@@ -3293,6 +3303,7 @@ function stop(message, failed) {
     if (importSaveDialog.open) importSaveDialog.close();
     if (exportSaveDialog.open) exportSaveDialog.close();
     if (deleteSaveDialog.open) deleteSaveDialog.close();
+    if (recoveryDialog.open) recoveryDialog.close();
     playingGame = inspectingChoice = false;
     inventoryView = undefined;
     request = mode = undefined;
@@ -3423,7 +3434,7 @@ function handleWorkerMessage({ data }) {
             if (showingScores) slotsScroll = pageList.scrollArea.scrollTop;
             else if (returningToSlots) scoresScroll = resultsList.scrollTop;
             else if (data.mode !== "save-slots") scoresScroll = 0;
-            const restoreSaveFocus = deletingSave && data.mode === "save-slots";
+            const restoreSaveFocus = (deletingSave || (!transferStatus.hidden && !mode)) && data.mode === "save-slots";
             const playFocus = pendingPlayFocus();
             clearPendingInput();
             const wasChoosing = isChoosing();
@@ -3805,7 +3816,8 @@ function handleWorkerMessage({ data }) {
             importSaveDialog.close();
             transferStatus.hidden = false;
             if (!data.slot) {
-                transferStatus.textContent = "Monster memory merged for all characters.";
+                transferStatus.textContent = data.recovered ? "Monster memory restored. All characters kept." :
+                    "Monster memory merged for all characters.";
                 break;
             }
             transferStatus.textContent = `Imported as ${data.slot}.`;
@@ -4804,20 +4816,36 @@ main.addEventListener("click", (event) => {
         importSaveDialog.showModal();
         return;
     }
-    if (input.type === "export-save" || input.type === "export-memory") {
-        const memory = input.type === "export-memory";
+    if (input.type === "recover-memory") {
+        if (mode !== "save-slots" || request === undefined || !context.canRecover) return;
+        recoveryDialog.dataset.request = request;
+        document.querySelector("#recover-effect").textContent = context.wasEmpty ?
+            "Clear shared Monster memory, which was empty before the last merge. All characters will be kept." :
+            "Restore Monster memory for all characters to just before the last merge. All characters will be kept.";
+        button.focus({ preventScroll: true });
+        recoveryDialog.showModal();
+        return;
+    }
+    if (["export-save", "export-memory", "export-previous"].includes(input.type)) {
+        const previous = input.type === "export-previous";
+        const memory = previous ? context.previousMemory : input.type === "export-memory" && context.memory;
         if (mode !== "save-slots" || request === undefined) return;
-        if (memory ? !context.memory : !sendInput(input)) return;
+        if (input.type === "export-save") {
+            if (!sendInput(input)) return;
+        } else if (!memory) return;
+        else button.focus({ preventScroll: true });
         clearSaveExport();
         const row = menu.rows.find(row => row.index === input.code);
-        document.querySelector("#export-save-title").textContent = memory ? "Export Monster memory" : "Export save";
-        exportSaveDialog.querySelector(".save-transfer-description").textContent = memory ?
+        document.querySelector("#export-save-title").textContent = previous ? "Export previous memory" :
+            memory ? "Export Monster memory" : "Export save";
+        exportSaveDialog.querySelector(".save-transfer-description").textContent = previous ?
+            "Monster memory has changed since the merge. Export the earlier copy without losing later discoveries." : memory ?
             "All characters share these discoveries. Import this file on another device." :
             "Use this save in PocketAngband on another device or in Angband 4.2.6.";
         document.querySelector("#export-save-character").textContent = row ? saveSlotLabel(row) : "";
         exportSaveStatus.textContent = "Preparing files…";
         exportSaveDialog.showModal();
-        if (memory) prepareSaveExport({ filename: context.memory.name, data: context.memory });
+        if (memory) prepareSaveExport({ filename: memory.name, data: memory });
         updateControls();
         return;
     }
@@ -5087,6 +5115,7 @@ for (const [button, key] of [[closeMapCellActions, "Escape"], [stopAction, "Esca
     [cancelTarget, "Escape"], [lookCenter, "p"], [standStillAction, "5"],
     [monsterSort, "x"],
     [messageDialogClose, "Escape"], [cancelImportSave, "Escape"],
+    [recoveryDialog.querySelector("button"), "Escape"],
     [deleteSaveDialog.querySelector("button"), "Escape"], [exportSaveDialog.querySelector("form button"), "Escape"],
     [continueMessage, "Enter"], [document.querySelector("#confirm-name"), "Enter"]]) setKeyHint(button, key);
 
@@ -6644,6 +6673,12 @@ function renderMenu(state, description = state?.listChoice || state?.equipment ?
         message.textContent = "Could not read Monster memory.";
         choices.push(message);
     }
+    if (saveSlots && (context.canRecover || context.previousMemory)) {
+        const recovery = context.canRecover ? makeInput("recover-memory", -1, "Undo Monster memory merge") :
+            makeInput("export-previous", -1, "Export previous Monster memory");
+        recovery.setAttribute("aria-haspopup", "dialog");
+        choices.push(recovery);
+    }
     menuRows.replaceChildren(...choices);
     outcomeActions.replaceChildren(...endings);
     const focusedAction = menuActions.contains(document.activeElement) ?
@@ -7671,7 +7706,7 @@ document.addEventListener("keydown", (event) => {
         return;
     }
     cancelMapSwipe();
-    if (deleteSaveDialog.open || importSaveDialog.open || exportSaveDialog.open ||
+    if (deleteSaveDialog.open || recoveryDialog.open || importSaveDialog.open || exportSaveDialog.open ||
         journalDialog.open || messageDialog.open || monsterDialog.open) return;
     if (menu?.search || event.target === knowledgeSearch) {
         if (event.isComposing) return;

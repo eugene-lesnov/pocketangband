@@ -89,11 +89,13 @@ self.addEventListener("message", ({ data }) => {
             return;
         }
         if (data.type === "import-save") {
-            if (!waiting.prepared || waiting.prepared.version !== data.version) {
+            if (data.recover && waiting.recovery) {
+                data.prepared = { memory: waiting.recovery };
+            } else if (data.recover || !waiting.prepared || waiting.prepared.version !== data.version) {
                 self.postMessage({ type: "save-transfer-error", message: "Choose the file again.", request: waiting.request });
                 return;
             }
-            data.prepared = waiting.prepared;
+            else data.prepared = waiting.prepared;
             data.code = -1;
         }
         input.push(data);
@@ -272,6 +274,21 @@ function memoryBackup({ previous, merged }) {
     return bytes;
 }
 
+function readRecovery(game, current, context) {
+    if (!game.FS.analyzePath(recoveryPath).exists) return;
+    const backup = game.FS.readFile(recoveryPath);
+    const size = new DataView(backup.buffer, backup.byteOffset, backup.byteLength).getInt32(0);
+    if (size < -1 || 4 + Math.max(0, size) >= backup.length) throw new Error("Invalid recovery file.");
+    const before = size < 0 ? undefined : backup.subarray(4, 4 + size);
+    const after = backup.subarray(4 + Math.max(0, size));
+    if (sameBytes(current, after)) {
+        context.canRecover = true;
+        context.wasEmpty = !before?.length;
+        return { backup, previous: current, merged: before?.slice() };
+    }
+    if (before?.length) context.previousMemory = new File([before], "lore.txt", { type: "text/plain" });
+}
+
 async function importSaveFile(game, path, { data, savedAt, memory }) {
     const db = await new Promise((resolve, reject) => {
         game.IDBFS.getDB(profileDirectory, (error, database) => {
@@ -299,6 +316,15 @@ async function importSaveFile(game, path, { data, savedAt, memory }) {
                 store.add({ timestamp: savedAt, mode: 0o100666, contents: data }, path);
             }
             if (memory) {
+                if (memory.backup) {
+                    const snapshot = store.get(recoveryPath);
+                    snapshot.onsuccess = () => {
+                        if (!sameBytes(snapshot.result?.contents, memory.backup)) {
+                            transaction.abort();
+                            reject(new Error("Recovery data changed. Reopen Characters."));
+                        }
+                    };
+                }
                 const current = store.get(lorePath);
                 current.onsuccess = () => {
                     if (!sameBytes(current.result?.contents, memory.previous)) {
@@ -307,8 +333,10 @@ async function importSaveFile(game, path, { data, savedAt, memory }) {
                         return;
                     }
                     const entry = { timestamp: new Date(), mode: 0o100666 };
-                    store.put({ ...entry, contents: memoryBackup(memory) }, recoveryPath);
-                    store.put({ ...entry, contents: memory.merged }, lorePath);
+                    if (memory.backup) store.delete(recoveryPath);
+                    else store.put({ ...entry, contents: memoryBackup(memory) }, recoveryPath);
+                    if (memory.merged) store.put({ ...entry, contents: memory.merged }, lorePath);
+                    else store.delete(lorePath);
                 };
             }
         } catch (error) {
@@ -409,15 +437,17 @@ async function play(afterRun) {
                 pendingAction = "background-save";
                 return;
             }
+            let recovery;
             if (mode === "save-slots") {
                 try {
                     const { data, savedAt } = readMemory(game);
                     if (data?.length) context.memory = new File([data], "lore.txt", { type: "text/plain", lastModified: savedAt });
+                    recovery = readRecovery(game, data, context);
                 } catch {
                     context.memoryError = true;
                 }
             }
-            waiting = { request: ++request, mode, region, playing, context, menu, game, readListDetails, readShortcutChoices,
+            waiting = { request: ++request, mode, region, playing, context, menu, game, recovery, readListDetails, readShortcutChoices,
                 quickActions: world?.quickActions, monsterCell: world?.monsterHealth?.cell, readMonsterRecall };
             pendingAction = listenForAction();
             const data = context.resultsFile?.data;
@@ -512,7 +542,7 @@ async function play(afterRun) {
                     throw new Error("Could not import. Check the available browser storage and try again.");
                 }
                 if (data) preferredSaveSlot = path.split("/").pop();
-                self.postMessage({ type: "save-imported", slot: data ? preferredSaveSlot : undefined });
+                self.postMessage({ type: "save-imported", recovered: transfer.recover, slot: data ? preferredSaveSlot : undefined });
                 return 1;
             } catch (error) {
                 console.error(error);
