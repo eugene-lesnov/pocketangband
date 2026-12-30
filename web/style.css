@@ -1162,9 +1162,11 @@ main #map { pointer-events: none; }
     color: var(--accent);
     font: var(--journal-font-size)/1.25 system-ui, sans-serif;
     opacity: 0;
-    &::before, &::after { grid-area: 1 / 1; }
-    &::before { content: "× Cancel"; visibility: hidden; }
-    &::after { content: attr(data-hint); }
+    grid-template-columns: 1.25em auto;
+    column-gap: 0.25em;
+    &::before { content: attr(data-arrow); }
+    &::after { content: "Cancel"; visibility: hidden; }
+    &::after, & > span { grid-area: 1 / 2; justify-self: start; }
 }
 main:not(.in-world) #map-swipe-hint { display: none; }
 [data-map-button-side="right"] #map-swipe-hint { inset-inline: auto var(--hint-offset); }

@@ -7909,8 +7909,10 @@ function renderMapSwipe() {
     mapSwipeIndicator.classList.toggle("cancelled", !direction);
     const bounds = view.viewport.getBoundingClientRect();
     if (swipe.canRun) {
-        const hint = direction ? `${direction.arrow} ${action}` : "× Cancel";
-        if (mapSwipeHint.dataset.hint !== hint) mapSwipeHint.dataset.hint = hint;
+        const arrow = direction ? direction.arrow : "×";
+        const hint = direction ? action : "Cancel";
+        if (mapSwipeHint.dataset.arrow !== arrow) mapSwipeHint.dataset.arrow = arrow;
+        if (mapSwipeHint.textContent !== hint) mapSwipeHint.firstElementChild.textContent = hint;
         mapSwipeHint.classList.add("visible");
         if (main.classList.contains("short-map")) {
             const button = openMenu.getBoundingClientRect();
