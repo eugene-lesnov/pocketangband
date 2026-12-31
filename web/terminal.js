@@ -2789,9 +2789,10 @@ function updatePrompt() {
     const journalParent = hud.hidden ? messageRow : messageRecall;
     if (journal.parentElement !== journalParent) journalParent.prepend(journal);
     const selecting = isTargeting() || isGridDirection() || !!mapDirectionAction;
-    messageRecall.hidden = showCommand || isLooking() || (selecting && !showResult);
+    const hideJournal = showCommand || isLooking() || (selecting && !showResult);
+    messageRecall.hidden = hud.hidden || hideJournal;
     const hasMessages = updateJournal(showJournal);
-    journal.hidden = messageRecall.hidden || !characterPanel.hidden || !inspectionPanel.hidden || !showJournal || saveNotice ||
+    journal.hidden = hideJournal || !characterPanel.hidden || !inspectionPanel.hidden || !showJournal || saveNotice ||
         !hasMessages || (isChoosing() && journalHistory);
     messageRow.hidden = journal.hidden;
     updateMapPrompt(showCommand ? commandText : "", hasMessages);
