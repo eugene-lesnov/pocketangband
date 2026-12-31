@@ -305,6 +305,19 @@ function characterIdPath(slot) {
     return `${profileDirectory}/character-${slot}.id`;
 }
 
+function ammoPath(slot) {
+    return `${profileDirectory}/character-${slot}.ammo`;
+}
+
+async function ammoDigest(fs, path, positions) {
+    const save = fs.readFile(path);
+    const metadata = new TextEncoder().encode(JSON.stringify(positions));
+    const bytes = new Uint8Array(save.length + metadata.length);
+    bytes.set(save);
+    bytes.set(metadata, save.length);
+    return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+}
+
 function sameBytes(a, b) {
     return a === b || (a && b && a.length === b.length && a.every((byte, i) => byte === b[i]));
 }
@@ -357,7 +370,9 @@ async function importSaveFile(game, path, { data, savedAt, memory, artifacts }) 
             const store = transaction.objectStore(game.IDBFS.DB_STORE_NAME);
             for (const [directory, entry] of directories) store.put(entry, directory);
             if (data) {
-                store.delete(characterIdPath(path.split("/").pop()));
+                const slot = path.split("/").pop();
+                store.delete(characterIdPath(slot));
+                store.delete(ammoPath(slot));
                 store.add({ timestamp: savedAt, mode: 0o100666, contents: data }, path);
             }
             if (artifacts) {
@@ -551,8 +566,10 @@ async function play(afterRun) {
         async deleteSaveFile(path, panic) {
             const fs = game.FS;
             const paths = panic ? [path, panic] : [path];
-            const idPath = characterIdPath(path.split("/").pop());
-            if (fs.analyzePath(idPath).exists) paths.push(idPath);
+            const slot = path.split("/").pop();
+            for (const file of [characterIdPath(slot), ammoPath(slot)]) {
+                if (fs.analyzePath(file).exists) paths.push(file);
+            }
             try {
                 const keys = paths.map((file) => {
                     const entry = fs.analyzePath(file, true);
@@ -630,6 +647,19 @@ async function play(afterRun) {
                 return 0;
             }
         },
+        async readAmmoDefaults(slot, path, count) {
+            const file = ammoPath(slot);
+            try {
+                if (!game.FS.analyzePath(file).exists) return Array(count).fill(0);
+                const { positions, digest } = JSON.parse(game.FS.readFile(file, { encoding: "utf8" }));
+                if (Array.isArray(positions) && positions.length === count &&
+                    positions.every(n => Number.isInteger(n) && n >= -1 && n <= 0x7fffffff) &&
+                    sameBytes(await ammoDigest(game.FS, path, positions), digest)) return positions;
+            } catch (error) {
+                console.error(error);
+            }
+            return Array(count).fill(-1);
+        },
         async persistProfile(saved, outcome, automatic, loreSaved, quitting) {
             let ok = false;
             if (saved) {
@@ -649,7 +679,19 @@ async function play(afterRun) {
                         console.error(error);
                     }
                 }
-                ok = await game.syncProfile();
+                try {
+                    const file = ammoPath(game.saveSlot);
+                    const positions = game.ammoPositions;
+                    if (positions.some(Boolean)) {
+                        const digest = await ammoDigest(game.FS, game.savePath, positions);
+                        game.FS.writeFile(file, JSON.stringify({ positions, digest }));
+                    } else if (game.FS.analyzePath(file).exists) {
+                        game.FS.unlink(file);
+                    }
+                    ok = await game.syncProfile();
+                } catch (error) {
+                    console.error(error);
+                }
                 if (ok) {
                     backgroundSavePending = false;
                     if (!outcome) preferredSaveSlot = game.saveSlot;

@@ -351,10 +351,11 @@ index 317a820..a0f9798 100644
  			msg("Cancelled.");
  		}
  	}
-@@ -717,6 +754,19 @@ static bool start_game(bool new_game)
+@@ -717,6 +754,20 @@ static bool start_game(bool new_game)
  	}
  
 +#ifdef __EMSCRIPTEN__
++	web_load_ammo_defaults(exists && !new_game && !player->is_dead ? loadpath : NULL);
 +	if (exists && player->is_dead && !new_game) {
 +		update_player_object_knowledge(player);
 +		calc_bonuses(player, &player->state, false, false);
@@ -1859,7 +1860,7 @@ diff --git a/src/ui-input.h b/src/ui-input.h
 index 956ef26..e7e9d6c 100644
 --- a/src/ui-input.h
 +++ b/src/ui-input.h
-@@ -24,6 +24,199 @@
+@@ -24,6 +24,206 @@
  #include "ui-event.h"
  #include "ui-term.h"
  
@@ -1886,6 +1887,13 @@ index 956ef26..e7e9d6c 100644
 +bool web_prepare_shortcut(struct command *cmd, bool confirm);
 +bool web_requires_manual_aim(void);
 +void web_merge_shortcut(unsigned from, unsigned to);
++bool web_is_default_ammo(const struct object *obj);
++bool web_missing_default_ammo(int tval);
++void web_set_default_ammo(struct object *obj, bool clear);
++void web_remove_ammo(const struct object *obj);
++void web_load_ammo_defaults(const char *path);
++bool web_choose_default_ammo(struct object **ammo);
++bool web_repeat_default_fire(struct command *cmd);
 +const char *web_set_prompt(const char *prompt);
 +bool web_get_command_string(struct command *cmd, const char *title, const char *prompt, char *buf, size_t size);
 +bool web_edit_autoinscription(struct object_kind *kind, const char *rune, const char *note,
@@ -3454,6 +3462,21 @@ diff --git a/src/obj-gear.c b/src/obj-gear.c
 index fb85519..1ee7434 100644
 --- a/src/obj-gear.c
 +++ b/src/obj-gear.c
+@@ -31,2 +31,5 @@
+ #include "player-calcs.h"
++#ifdef __EMSCRIPTEN__
++#include "ui-input.h"
++#endif
+ #include "player-util.h"
+@@ -479,5 +482,8 @@ static bool gear_excise_object(struct player *p, struct object *obj)
+ {
+ 	int i;
+
++#ifdef __EMSCRIPTEN__
++	web_remove_ammo(obj);
++#endif
+ 	pile_excise(&p->gear_k, obj->known);
+ 	pile_excise(&p->gear, obj);
 @@ -526,7 +526,7 @@ struct object *gear_object_for_use(struct player *p, struct object *obj,
  {
  	struct object *usable;
@@ -3935,12 +3958,13 @@ diff --git a/src/cmd-core.h b/src/cmd-core.h
 index 0aec1e4..32d86be 100644
 --- a/src/cmd-core.h
 +++ b/src/cmd-core.h
-@@ -253,6 +253,11 @@ struct command {
+@@ -253,6 +253,12 @@ struct command {
  
  	/* Arguments */
  	struct cmd_arg arg[CMD_MAX_ARGS];
 +#ifdef __EMSCRIPTEN__
 +	bool fire_at_nearest;
++	bool web_default_ammo;
 +	size_t web_shortcut;
 +	int hit_dir;
 +#endif
@@ -3987,7 +4011,7 @@ index b2ac4fc..61f2be3 100644
  
  struct command *cmdq_peek(void)
  {
-@@ -301,6 +315,15 @@ errr cmdq_push_copy(struct command *cmd)
+@@ -301,6 +315,16 @@ errr cmdq_push_copy(struct command *cmd)
  		 * If we're repeating a command, we duplicate the previous
  		 * command in the next command "slot".
  		 */
@@ -3997,6 +4021,7 @@ index b2ac4fc..61f2be3 100644
 +		if (previous->code == CMD_SLEEP) return 1;
 +		if (previous->hit_dir && !web_can_repeat_hit(previous))
 +			return 1;
++		if (previous->web_default_ammo && !web_repeat_default_fire(previous)) return 1;
 +		if (previous->fire_at_nearest && !target_set_closest(TARGET_KILL | TARGET_QUIET, NULL))
 +			return 1;
 +#endif
@@ -4301,6 +4326,22 @@ index 372be5a..469c78c 100644
  
  	textblock *tb;
  	region area = { 0, 0, 0, 0 };
+@@ -679,4 +679,15 @@ int context_menu_object(struct object *obj)
+ 	/* 'I' is used for inspect in both keymaps. */
+ 	menu_dynamic_add_label(m, "Inspect", 'I', MENU_VALUE_INSPECT, labels);
++#ifdef __EMSCRIPTEN__
++	enum { WEB_SET_AMMO = MENU_VALUE_HELP + 1, WEB_CLEAR_AMMO };
++	if (tval_is_ammo(obj) && object_is_in_quiver(player, obj)) {
++		if (!web_is_default_ammo(obj))
++			menu_dynamic_add_label(m, "Set as default", 'F', WEB_SET_AMMO, labels);
++		if (web_missing_default_ammo(obj->tval))
++			menu_dynamic_add_label(m, "Clear unavailable default", 'C', WEB_CLEAR_AMMO, labels);
++	}
++	if (web_is_default_ammo(obj))
++		menu_dynamic_add_label(m, "Clear default", 'F', WEB_CLEAR_AMMO, labels);
++#endif
+
+ 	if (obj_can_browse(obj)) {
 @@ -750,7 +750,7 @@ int context_menu_object(struct object *obj)
  									   MENU_VALUE_DROP_ALL, labels);
  			}
@@ -4310,7 +4351,7 @@ index 372be5a..469c78c 100644
  		}
  	} else {
  		menu_row_validity_t valid = (inven_carry_okay(obj)) ?
-@@ -795,13 +795,37 @@ int context_menu_object(struct object *obj)
+@@ -795,13 +795,43 @@ int context_menu_object(struct object *obj)
  	region_erase_bordered(&r);
  
  	prt(format("(Enter to select, ESC) Command for %s:", header), 0, 0);
@@ -4344,6 +4385,12 @@ index 372be5a..469c78c 100644
  
 +#ifdef __EMSCRIPTEN__
 +	if (selected == CMD_INSCRIBE) return 1;
++	if (selected == WEB_SET_AMMO || selected == WEB_CLEAR_AMMO) {
++		web_set_default_ammo(obj, selected == WEB_CLEAR_AMMO);
++		player->upkeep->command_wrk = object_is_in_quiver(player, obj) ?
++			USE_QUIVER : USE_INVEN;
++		return 3;
++	}
 +#endif
  	cmdkey = cmd_lookup_key(selected, mode);
  
@@ -4697,7 +4744,7 @@ diff --git a/src/ui-object.c b/src/ui-object.c
  	}
  
  	if (event->type == EVT_KBRD) {
-@@ -1002,6 +1014,78 @@ static bool get_item_action(struct menu *menu, const ui_event *event, int oid)
+@@ -1002,6 +1014,83 @@ static bool get_item_action(struct menu *menu, const ui_event *event, int oid)
  	return false;
  }
  
@@ -4743,6 +4790,11 @@ diff --git a/src/ui-object.c b/src/ui-object.c
 +			}
 +		} else {
 +			my_strcpy(name, "(nothing)", sizeof(name));
++		}
++		if (obj && (item_mode & SHOW_EMPTY) && web_is_default_ammo(obj)) {
++			if (detail[0]) my_strcat(detail, " · ", sizeof(detail));
++			my_strcat(detail, object_is_in_quiver(player, obj) ?
++				"Default" : "Default unavailable", sizeof(detail));
 +		}
 +		if (items[i].equip_label[0]) {
 +			if (detail[0])
@@ -11089,7 +11141,16 @@ index 85f161f..4748ce2 100644
  				  (int) N_ELEMENTS(ranged_hit_types));
  }
  
-@@ -1440,7 +1475,10 @@ void do_cmd_fire_at_nearest(void) {
+@@ -1423,3 +1458,7 @@ void do_cmd_fire_at_nearest(void) {
+ 	/* Find first eligible ammo in the quiver */
++#ifdef __EMSCRIPTEN__
++	if (!web_choose_default_ammo(&ammo)) return;
++	bool use_default = ammo && web_is_default_ammo(ammo);
++#endif
+-	for (i = 0; i < z_info->quiver_size; i++) {
++	for (i = 0; !ammo && i < z_info->quiver_size; i++) {
+ 		if (!player->upkeep->quiver[i])
+@@ -1440,7 +1475,11 @@ void do_cmd_fire_at_nearest(void) {
  	if (!target_set_closest((TARGET_KILL | TARGET_QUIET), NULL)) return;
  
  	/* Fire! */
@@ -11097,6 +11158,7 @@ index 85f161f..4748ce2 100644
 +	if (cmdq_push(CMD_FIRE)) return;
 +#ifdef __EMSCRIPTEN__
 +	cmdq_peek()->fire_at_nearest = true;
++	cmdq_peek()->web_default_ammo = use_default;
 +#endif
  	cmd_set_arg_item(cmdq_peek(), "item", ammo);
  	cmd_set_arg_target(cmdq_peek(), "target", dir);

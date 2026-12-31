@@ -3149,7 +3149,7 @@ function controlsHelp() {
         ["Actions & commands",
             "Tap Actions for available commands. Open Menu → Commands for the full list or Menu → Keyboard to enter keys on screen.",
             "When asked for a direction, swipe on the map. To act on your own grid, tap Here when available. For a chest there, look for Open here or Disarm here.",
-            "Use Actions → Fire to aim manually. Add Fire at nearest target to Shortcuts to fire the first compatible ammunition in your quiver at the nearest target."],
+            "Use Actions → Fire to choose ammunition and aim manually. Nearest changes only the target. Fire at nearest target uses the first compatible stack in your quiver. In Quiver, choose Set as default for arrows, bolts or shots to use a specific stack instead. If it becomes unavailable, Fire nearest asks before using another stack. Clear default restores quiver order. Defaults stay on this device."],
         ["Shortcuts",
             "Tap Shortcuts → + Add shortcut to add a command, spell or item. Tap a shortcut to use it. Fire and Throw still let you aim. Tap a dimmed shortcut to see why it is unavailable.",
             "The key beside an item or spell shows its base command. For example, r starts Read a scroll. Tap the shortcut to read that specific scroll.",
@@ -5304,6 +5304,13 @@ function makeActionCommand(command, roguelike) {
     return button;
 }
 
+function fireAmmoLabel(ammo, detailed) {
+    if (!ammo) return "";
+    if (ammo.warning) return ammo.warning;
+    const name = detailed && ammo.ego ? ammo.name + " " + ammo.ego : ammo.name;
+    return name + "\u00a0×" + ammo.count;
+}
+
 function renderMapActions(state) {
     const { actions, here, walkTo, canFire, canFireNearest, primaryAction } = context.mapCell;
     const buttons = [];
@@ -5327,9 +5334,20 @@ function renderMapActions(state) {
         else buttons.push(button);
     }
     if (primaryButton) footer.push(primaryButton);
-    if (canFire && state) {
-        buttons.push(makeActionCommand(fireCommand, state.roguelike));
-        if (canFireNearest) buttons.push(makeActionCommand(fireNearestCommand, state.roguelike));
+    if (canFire && state) buttons.push(makeActionCommand(fireCommand, state.roguelike));
+    if (canFireNearest && state) {
+        const button = makeActionCommand(fireNearestCommand, state.roguelike);
+        const ammo = state.quickActions?.fireAmmo;
+        if (ammo) {
+            const label = document.createElement("span");
+            const detail = document.createElement("small");
+            detail.className = ammo.warning ? "shortcut-warning" : "fire-ammo";
+            detail.textContent = fireAmmoLabel(ammo, false);
+            label.append(button.lastChild, " · ", detail);
+            button.append(label);
+            button.setAttribute("aria-label", fireNearestCommand[1] + " · " + fireAmmoLabel(ammo, true));
+        }
+        buttons.push(button);
     }
     mapCellActions.setAttribute("aria-label", here ? "Actions" : "Cell actions");
     mapActionButtons.replaceChildren(...buttons);
@@ -5645,8 +5663,10 @@ function renderShortcut(element, { binding, pin }, index, available) {
     const selection = choice?.multiple ? (choice.action === "Cast" ? "Choose book" : "Choose item") : "";
     const costs = choice?.cost?.split(" · ");
     if (lowMana && costs) costs.splice(1, 0, "SP " + world.sp);
-    const detail = [costs?.join(" · ") ?? choice?.amount, selection, reason].filter(Boolean).join(" · ");
     const pinned = pinnedShortcuts.contains(element);
+    const ammo = binding === "fire-nearest" ? world.quickActions?.fireAmmo : undefined;
+    const detail = ammo ? fireAmmoLabel(ammo, !pinned) :
+        [costs?.join(" · ") ?? choice?.amount, selection, reason].filter(Boolean).join(" · ");
     element.dataset.shortcut = index;
     element.setAttribute("aria-disabled", String(!!reason));
     if (command) {
@@ -5658,7 +5678,7 @@ function renderShortcut(element, { binding, pin }, index, available) {
         element.dataset.input = "shortcut";
         element.dataset.value = binding.id;
     }
-    const title = [pin ? "Pinned" : "", name, detail].filter(Boolean).join(" · ");
+    const title = [pin ? "Pinned" : "", name, ammo ? fireAmmoLabel(ammo, true) : detail].filter(Boolean).join(" · ");
     if (pinned && element.title === title && !choice?.maxDamage) return;
     element.title = title;
     element.setAttribute("aria-label", title);
@@ -5693,8 +5713,9 @@ function renderShortcut(element, { binding, pin }, index, available) {
             if (selection) status.append(" · " + selection);
             if (reason) status.append(" · " + reason);
         }
-        if (reason || (!pinned && (lowMana || lethalDamage))) status.classList.add("shortcut-warning");
-        if (pinned || reason) label.append(status);
+        if (ammo) status.classList.add("shortcut-cost");
+        if (reason || ammo?.warning || (!pinned && (lowMana || lethalDamage))) status.classList.add("shortcut-warning");
+        if (pinned || reason || ammo) label.append(status);
         else element.append(status);
     }
     if (pin && !pinned) element.append(menuIcon("pin"));

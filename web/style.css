@@ -1745,7 +1745,11 @@ main:has(#shortcut-sheet:not([hidden])) > #hud,
 #actions-screen .shortcut-run[data-input] > kbd, #actions-screen .shortcut-run > kbd.unavailable { color: var(--muted); }
 #actions-screen .shortcut-run > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #actions-screen .shortcut-run small { flex: none; max-width: 35%; font-size: 0.8125rem; text-align: end; }
-#actions-screen .shortcut-warning, #pinned-shortcuts .shortcut-warning { color: var(--alert); }
+#actions-screen.menu-rows .shortcut-run:has(.shortcut-cost) { padding-block: 0.375rem; }
+#actions-screen .shortcut-run .shortcut-cost, .action-buttons .fire-ammo { color: var(--muted); }
+.action-buttons span small { font-size: 0.8125rem; }
+#actions-screen .shortcut-run .shortcut-warning, #pinned-shortcuts .shortcut-warning,
+.action-buttons .shortcut-warning { color: var(--alert); }
 #actions-screen .shortcut-choice { overflow-wrap: anywhere; }
 #actions-screen.menu-rows .shortcut-option {
     display: flex;
