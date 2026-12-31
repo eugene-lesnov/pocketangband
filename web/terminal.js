@@ -5736,7 +5736,7 @@ function renderShortcut(element, { binding, pin }, index, { available, pinned = 
             if (fail) parts.push(fail);
             for (const part of parts.filter(Boolean)) {
                 const value = document.createElement("span");
-                const damage = part.includes("Self-damage ");
+                const damage = part.startsWith("Self-damage") || part.startsWith("! Self-damage ");
                 const mana = part.startsWith("Mana ") || part.startsWith("SP ");
                 if ((damage && lethalDamage) || (mana && lowMana)) value.className = "shortcut-warning";
                 if (damage) value.classList.add("shortcut-damage");

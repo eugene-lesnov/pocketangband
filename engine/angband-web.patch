@@ -2945,7 +2945,22 @@ index 4aa25c8..6c13c78 100644
  
  				/*
  				 * Now that the user's done with the display
-@@ -1268,3 +1315,8 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1203,10 +1250,6 @@
+  */
+-static bool pile_has_known(const struct object *obj) {
+-	for (const struct object *o = obj; o != NULL; o = o->next) {
+-		struct object *base_obj = cave->objects[o->oidx];
+-		if (!is_unknown(base_obj)) {
+-			return true;
+-		}
+-	}
+-	return false;
++static bool pile_has_known(struct loc grid) {
++	struct object *item;
++
++	return !player->timed[TMD_IMAGE] && scan_distant_floor(&item, 1, player, grid) > 0;
+ }
+@@ -1268,3 +1311,8 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
 
  	int wid, hgt, help_prompt_loc;
 +#ifdef __EMSCRIPTEN__
@@ -2954,7 +2969,7 @@ index 4aa25c8..6c13c78 100644
 +	struct monster_race *race = player->upkeep->monster_race;
 +#endif
 
-@@ -1304,6 +1356,12 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1304,6 +1352,12 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  	/* Prepare the target set */
  	struct point_set *targets = target_get_monsters(mode, NULL, true);
  	int target_index = 0;
@@ -2967,7 +2982,12 @@ index 4aa25c8..6c13c78 100644
  
  	/* Interact */
  	while (!done) {
-@@ -1341,8 +1399,25 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1327,3 +1381,3 @@
+ 			bool has_object = !(mode & TARGET_KILL)
+-					&& pile_has_known(square_object(cave, loc(x, y)));
++					&& pile_has_known(loc(x, y));
+ 			target_display_help(has_target, has_object,
+@@ -1341,8 +1395,25 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  					player->grid.y, player->grid.x);
  
  		/* Describe and Prompt */
@@ -2981,7 +3001,7 @@ index 4aa25c8..6c13c78 100644
 +			square_monster(cave, grid) : NULL;
 +		bool can_inspect = square_in_bounds(cave, grid) &&
 +			!player->timed[TMD_IMAGE] && ((mon && monster_is_obvious(mon)) ||
-+				pile_has_known(square_object(cave, grid)));
++				pile_has_known(grid));
 +		web_set_target_options(use_free_mode, point_set_size(targets),
 +			can_select, can_inspect, attack, allow_pathfinding && (mode & TARGET_LOOK), x, y);
 +#endif
@@ -2993,7 +3013,7 @@ index 4aa25c8..6c13c78 100644
  
  		/* Remove the path */
  		if (path_drawn) load_path(path_n, path_g, path_char, path_attr);
-@@ -1373,5 +1448,8 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1373,5 +1444,8 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  				}
  			}
 +#ifdef __EMSCRIPTEN__
@@ -3002,7 +3022,7 @@ index 4aa25c8..6c13c78 100644
 
  		} else if (allow_pathfinding
  				&& event_is_mouse_m(press, 2, KC_MOD_ALT)) {
-@@ -1389,13 +1467,28 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1389,13 +1463,28 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  				/* Free/kill mode: Clicked current location, set target */
  				target_set_location(y, x);
 +#ifdef __EMSCRIPTEN__
@@ -3032,7 +3052,7 @@ index 4aa25c8..6c13c78 100644
  			/* If they clicked on an edge of the map, drag the cursor further
  			   to trigger a panel scroll */
  			if (press.mouse.y <= 1) {
-@@ -1407,6 +1500,7 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1407,6 +1496,7 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  			} else if (press.mouse.x >= Term->wid - 2) {
  				x++;
  			}
@@ -3040,7 +3060,7 @@ index 4aa25c8..6c13c78 100644
  
  			/* Restrict cursor to inbounds */
  			x = MAX(0, MIN(x, cave->width - 1));
-@@ -1418,6 +1512,9 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1418,6 +1508,9 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  			 */
  			adjust_panel_help(y, x, help, player, mode, &targets,
  				&show_interesting, &target_index);
@@ -3050,7 +3070,7 @@ index 4aa25c8..6c13c78 100644
  
  		} else if (event_is_key(press, ESCAPE) || event_is_key(press, 'q')) {
  			/* Cancel */
-@@ -1425,12 +1522,26 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1425,12 +1518,26 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  
  		} else if (event_is_key(press, ' ') || event_is_key(press, '*')
  				|| event_is_key(press, '+')) {
@@ -3077,7 +3097,7 @@ index 4aa25c8..6c13c78 100644
  			/* Cycle interesting target backwards */
  			if (use_interesting_mode && target_index-- == 0) {
  				target_index = point_set_size(targets) - 1;
-@@ -1471,5 +1582,10 @@
+@@ -1471,5 +1578,10 @@
  				|| event_is_key(press, '0') || event_is_key(press, '.')) {
  			/* Set a target and done */
 +#ifdef __EMSCRIPTEN__
@@ -3088,7 +3108,7 @@ index 4aa25c8..6c13c78 100644
 +#endif
  				struct monster *m_local = square_monster(cave, loc(x, y));
  
-@@ -1484,5 +1600,8 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1484,5 +1596,8 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  				target_set_location(y, x);
  				done = true;
  			}
@@ -3097,7 +3117,7 @@ index 4aa25c8..6c13c78 100644
 +#endif
 
  		} else if (allow_pathfinding && event_is_key(press, 'g')) {
-@@ -1658,4 +1777,11 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
+@@ -1658,4 +1773,11 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
  	allow_animations();
 
 +#ifdef __EMSCRIPTEN__
@@ -6912,7 +6932,7 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
  
  static const menu_iter spell_menu_iter = {
  	NULL,	/* get_tag = NULL, just use lowercase selections */
-@@ -215,6 +242,96 @@ static const menu_iter spell_menu_iter = {
+@@ -215,6 +242,106 @@ static const menu_iter spell_menu_iter = {
  	NULL	/* no resize hook */
  };
  
@@ -6934,6 +6954,16 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
 +		}
 +	}
 +	if (high > 0) {
++		int flags = player->spell_flags[spell->sidx];
++		bool worked = (flags & PY_SPELL_WORKED) && !(flags & PY_SPELL_FORGOTTEN);
++		bool explicit_cost = low == high && spell->text &&
++			(strstr(spell->text, format("Exchanges %d hitpoints for", high)) ||
++			 strstr(spell->text, format("at the cost of %d hitpoints", high)) ||
++			 strstr(spell->text, format("at the cost of %d HP", high)));
++		if (!worked && !explicit_cost) {
++			my_strcat(detail, " · Self-damage", len);
++			return 0;
++		}
 +		if (low == high)
 +			my_strcat(detail, format(" · Self-damage %d HP", high), len);
 +		else
@@ -7009,7 +7039,7 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
  /**
   * Create and initialise a spell menu, given an object and a validity hook
   */
-@@ -249,7 +365,13 @@ static struct menu *spell_menu_new(const struct object *obj,
+@@ -249,7 +375,13 @@ static struct menu *spell_menu_new(const struct object *obj,
  	m->header = "Name                             Lv Mana Fail Info";
  	m->flags = MN_CASELESS_TAGS | MN_KEYMAP_ESC;
  	m->selections = all_letters_nohjkl;
@@ -7023,7 +7053,7 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
  	m->cmd_keys = "?";
  
  	/* Set size */
-@@ -287,6 +409,10 @@ static int spell_menu_select(struct menu *m, const char *noun, const char *verb)
+@@ -287,6 +419,10 @@ static int spell_menu_select(struct menu *m, const char *noun, const char *verb)
  	my_strcap(buf);
  	prt(buf, 0, 0);
  
@@ -7034,7 +7064,7 @@ diff --git a/src/ui-spell.c b/src/ui-spell.c
  	menu_select(m, 0, true);
  	screen_load();
  
-@@ -306,6 +432,10 @@ static void spell_menu_browse(struct menu *m, const char *noun)
+@@ -306,6 +442,10 @@ static void spell_menu_browse(struct menu *m, const char *noun)
  	prt(format("Browsing %ss. ('?' to toggle description)", noun), 0, 0);
  
  	d->browse = true;
