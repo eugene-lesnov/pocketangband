@@ -8302,7 +8302,7 @@ const viewResize = new ResizeObserver((entries) => {
     const gap = parseFloat(getComputedStyle(main).gap);
     const tools = getComputedStyle(viewBar);
     const inset = parseFloat(preferences.mapButtonSide === "left" ? tools.insetInlineStart : tools.insetInlineEnd);
-    const spare = activeView.viewport.clientHeight - (inWorld ? mapOverlay.offsetHeight + gap : 0)
+    const spare = height - (inWorld ? mapOverlay.offsetHeight + gap : 0)
         - length - 2 * inset;
     const short = main.classList.toggle("short-map", spare < (main.classList.contains("short-map") ? gap : 0));
     main.classList.toggle("shared-tools", !short && inWorld && spare < monsterHealth.offsetHeight + gap);
