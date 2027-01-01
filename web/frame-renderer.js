@@ -22,7 +22,8 @@ function readableInk(color) {
     if (!color || !color.startsWith("var(--game-")) return color;
     if (color === "var(--game-white)") return "var(--text)";
     if (["var(--game-dark)", "var(--game-light-dark)", "var(--game-shade)"].includes(color)) return "var(--muted)";
-    return `color-mix(in srgb, ${color} 70%, var(--text))`;
+    const name = color.slice("var(--game-".length, -1);
+    return `var(--game-text-${name}, color-mix(in srgb, ${color} 70%, var(--text)))`;
 }
 
 export function gameTextColor(hex) {

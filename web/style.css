@@ -133,6 +133,26 @@
     --game-shade: #d3cdbd;
 }
 
+:root[data-theme="dark"] {
+    --game-text-red: #ff8985;
+    --game-text-orange: #ffa453;
+    --game-text-yellow: #ffdf69;
+    --game-text-teal: #69c4bf;
+    --game-text-slate: #9faebd;
+    --game-text-blue: #91afff;
+}
+:root[data-theme="light"] {
+    --game-text-red: #821d29;
+    --game-text-light-red: #a3312c;
+    --game-text-orange: #994008;
+    --game-text-yellow: #765700;
+    --game-text-mustard: #514909;
+    --game-text-teal: #00424a;
+    --game-text-light-teal: #006448;
+    --game-text-slate: #373f50;
+    --game-text-blue: #243b93;
+}
+
 :root:has(#map-screen) { touch-action: manipulation; }
 
 * { box-sizing: border-box; }
@@ -1555,6 +1575,7 @@ main:not(.in-world) #map-swipe-hint { display: none; }
     &::-webkit-scrollbar { display: none; }
 }
 .low-hp { --warning-color: var(--game-red); }
+:root[data-theme="dark"] :is(.in-world #message-recall, #paused-recall):active .low-hp { --warning-color: var(--game-text-red); }
 .journal-entry.warning:not(.history) .journal-text { color: var(--warning-color, var(--accent)); font-weight: 600; }
 :is(.in-world #journal, #recent-messages) .journal-entry.history { opacity: 0.75; }
 :root[data-theme="light"] :is(.in-world #journal, #recent-messages) .journal-entry.history { opacity: 0.88; }
@@ -2898,6 +2919,7 @@ main.inscribing #text-title { font-size: 1rem; }
 :is(.menu-rows, #map-list-actions, .action-buttons, #map-action-footer, .visible-list-row, .defense-rows) :is(button:enabled, a, summary):active {
     background: color-mix(in srgb, var(--pressed) 80%, var(--text));
     border-radius: var(--control-radius);
+    &.game-ink { background: var(--pressed); }
 }
 #actions-screen h3 {
     margin: var(--section-gap) var(--row-inset) 0;

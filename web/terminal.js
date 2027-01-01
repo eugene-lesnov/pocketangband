@@ -3451,7 +3451,10 @@ function renderVisibleList(list) {
         const name = document.createElement("span");
         name.className = "visible-list-name";
         name.textContent = text;
-        if (color) name.style.color = gameTextColor(color);
+        if (color) {
+            entry.classList.add("game-ink");
+            name.style.color = gameTextColor(color);
+        }
         const distance = document.createElement("span");
         distance.className = "visible-list-location";
         distance.textContent = location;
@@ -6777,6 +6780,7 @@ function renderStoreSummary(summary, { store, rows }, stockIndex) {
 function renderMenuLabel(button, row, label, birth = false) {
     const description = document.createElement("span");
     const spell = row.spellInfo !== undefined;
+    button.classList.toggle("game-ink", !!row.color);
     description.textContent = label;
     if (row.unaffordable) description.style.color = "var(--muted)";
     else if (row.color && (!spell || !button.disabled)) description.style.color = gameTextColor(row.color);
