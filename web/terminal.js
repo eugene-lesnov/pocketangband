@@ -8220,9 +8220,18 @@ const viewResize = new ResizeObserver((entries) => {
     const effectsHeight = mapEffects.hidden ? 0 : mapEffects.offsetHeight + parseFloat(getComputedStyle(mapEffects).rowGap);
     const height = activeView.viewport.clientHeight - effectsHeight;
     const fontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    main.classList.toggle("short-map", height < (main.classList.contains("in-world") ? 232 + 7 * fontSize : 244));
+    const inWorld = main.classList.contains("in-world");
+    const length = Math.max(viewBar.offsetWidth, viewBar.offsetHeight);
+    const gap = parseFloat(getComputedStyle(main).gap);
+    const tools = getComputedStyle(viewBar);
+    const inset = parseFloat(preferences.mapButtonSide === "left" ? tools.insetInlineStart : tools.insetInlineEnd);
+    const spare = activeView.viewport.clientHeight - (inWorld ? mapOverlay.offsetHeight + gap : 0)
+        - length - 2 * inset;
+    const short = main.classList.toggle("short-map", spare < (main.classList.contains("short-map") ? gap : 0));
+    main.classList.toggle("shared-tools", !short && inWorld && spare < monsterHealth.offsetHeight + gap);
     const tinyHeight = 44 + 9 * fontSize;
-    const tiny = main.classList.toggle("tiny-map", height < tinyHeight);
+    const tiny = main.classList.toggle("tiny-map", short && height < tinyHeight &&
+        activeView.viewport.clientWidth >= length + 4 * fontSize);
     mapEffectsFit = mainView.clientHeight >= tinyHeight;
     updateMapEffects();
     if (tiny) monsterHealth.style.setProperty("--tools-width", `${viewBar.offsetWidth}px`);

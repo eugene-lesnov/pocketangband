@@ -811,13 +811,17 @@ dt { color: var(--muted); }
 }
 :is(.in-world, .inspecting-map)[data-map-button-side="right"] > .view > .view-bar { inset-inline: auto 0.375rem; }
 .in-world:not(.short-map) > .view {
-    --map-tools-offset: var(--map-overlay-offset, calc(var(--map-journal-height) + 2px + var(--panel-gap)));
+    --map-tools-offset: var(--map-overlay-offset, 0px);
 }
 :is(.in-world, .inspecting-map) .view-bar #zoom { flex-direction: inherit; }
 .short-map:is(.in-world, .inspecting-map) > .view > .view-bar { flex-direction: row; --zoom-divider: 1px 100%; }
 
-@media (max-height: 560px) {
-    .inspecting-map > .view > .view-bar { flex-direction: row; --zoom-divider: 1px 100%; }
+.in-world.shared-tools #monster-health {
+    width: auto;
+    inset-inline-start: calc(44px + 0.75rem);
+}
+.in-world.shared-tools[data-map-button-side="right"] #monster-health {
+    inset-inline: 0 calc(44px + 0.75rem);
 }
 .in-world.short-map #map-lists {
     inset-block-end: 0.375rem;
