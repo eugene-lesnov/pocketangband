@@ -178,6 +178,11 @@ main {
     main { --swipe-play-height: 54px; }
 }
 
+@media (max-height: 38rem) {
+    main { --swipe-play-height: 48px; }
+    main .view { --map-journal-lines: 2; }
+}
+
 main:not(.starting) {
     height: 100dvh;
 }
@@ -2003,6 +2008,7 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 #pad-actions > #stop-action .key-hint { color: inherit; }
 #pad-actions > #repeat-action { grid-area: 3 / 2; }
 .compact-controls .game-controls-row {
+    container: play / inline-size;
     touch-action: none;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-template-rows: repeat(2, var(--swipe-play-height));
@@ -2118,6 +2124,17 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .compact-controls #pad-actions > :is(#explore-action, #stop-action) { grid-area: -2 / 4; }
 
 .compact-controls #quick-actions button { padding-inline: 0; }
+@container play (width < 16rem) {
+    .compact-controls :is(#quick-actions, #pad-actions, #play-keys) button:has(.key-hint),
+    .compact-controls :is(#open-shortcuts, #pad-actions > #hero-actions) {
+        grid-template-rows: 1fr;
+        overflow-wrap: anywhere;
+        padding-block: 0;
+        font-size: min(0.75rem, 5cqw);
+    }
+    .compact-controls .key-hint,
+    .compact-controls :is(#open-shortcuts, #hero-actions)::after { display: none; }
+}
 #pinned-shortcuts {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
