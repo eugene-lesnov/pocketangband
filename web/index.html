@@ -186,6 +186,9 @@
                     <canvas id="target-tiles" class="tile-grid" aria-hidden="true" hidden></canvas>
                 </div>
             </div>
+            <button id="map-effects" type="button" aria-haspopup="dialog" aria-controls="journal-dialog" hidden>
+                <span id="effect-preview" aria-live="polite"></span><span id="effect-more"></span>
+            </button>
             <button id="monster-health" type="button" aria-haspopup="dialog" aria-controls="monster-dialog"
                 aria-expanded="false" disabled hidden>
                 <span id="monster-name"></span>
@@ -401,9 +404,6 @@
             <div id="map-overlay">
                 <p id="save-status" class="status" role="status" hidden></p>
                 <p id="command-prompt" hidden></p>
-                <button id="map-effects" type="button" aria-haspopup="dialog" aria-controls="journal-dialog" hidden>
-                    <span id="effect-preview" aria-live="polite"></span><span id="effect-more"></span>
-                </button>
                 <div id="message-row" hidden>
                     <span id="journal" hidden>
                         <span class="journal-preview">
@@ -603,7 +603,7 @@
             <button id="collapse-effects" type="button" aria-label="Collapse effects" hidden>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                     stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="m6 9 6 6 6-6"/>
+                    <path d="m6 15 6-6 6 6"/>
                 </svg>
             </button>
             <button id="expand-journal" type="button" aria-label="Message recall" title="Message recall"

@@ -195,7 +195,7 @@ const mapSwipeLabel = document.querySelector("#map-swipe-label");
 const mapSwipeHint = document.querySelector("#map-swipe-hint");
 const mapSwipeOrigin = document.querySelector("#map-swipe-origin");
 const exploreCamera = new ExploreCamera(discoveryArrow,
-    [monsterHealth, mapOverlay, zoom, mapKeyboardToggle, openMenu, openMapLists], draw);
+    [mapEffects, monsterHealth, mapOverlay, zoom, mapKeyboardToggle, openMenu, openMapLists], draw);
 const stopAction = document.querySelector("#stop-action");
 const exploreAction = document.querySelector("#explore-action");
 const nearest = document.querySelector("#nearest");
@@ -829,6 +829,7 @@ function draw() {
 }
 
 function mapTop(top) {
+    if (!mapEffects.hidden) top = Math.max(top, mapEffects.getBoundingClientRect().bottom);
     if (!monsterHealth.hidden) top = Math.max(top, monsterHealth.getBoundingClientRect().bottom);
     if (main.classList.contains("short-map") && main.classList.contains("in-world") && zoom.parentElement === viewBar)
         top = Math.max(top, viewBar.getBoundingClientRect().bottom);
@@ -7789,7 +7790,8 @@ function positionJournalDialog() {
     const top = visualViewport?.offsetTop ?? 0;
     const bottom = top + (visualViewport?.height ?? innerHeight);
     const height = journalDialog.getBoundingClientRect().height;
-    journalDialog.style.top = Math.max(top, Math.min(rect.bottom, bottom) - height) + "px";
+    const anchor = collapseEffects.hidden ? rect.bottom - height : rect.top;
+    journalDialog.style.top = Math.max(top, Math.min(anchor, bottom - height)) + "px";
     journalDialog.style.setProperty("--journal-preview-height", rect.height + "px");
 }
 
@@ -8214,8 +8216,8 @@ const viewResize = new ResizeObserver((entries) => {
     if (overlay) mainView.style.setProperty("--map-overlay-height", `${overlay.contentRect.height}px`);
     if (activeView.viewport.hidden || !entries.some(({ target }) => target === activeView.viewport ||
         (activeView !== views.terminal &&
-            (target === viewBar || target === monsterHealth || target === mapOverlay)))) return;
-    const effectsHeight = mapEffects.hidden ? 0 : mapEffects.offsetHeight + parseFloat(getComputedStyle(mapOverlay).rowGap);
+            (target === viewBar || target === mapEffects || target === monsterHealth || target === mapOverlay)))) return;
+    const effectsHeight = mapEffects.hidden ? 0 : mapEffects.offsetHeight + parseFloat(getComputedStyle(mapEffects).rowGap);
     const height = activeView.viewport.clientHeight - effectsHeight;
     const fontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
     main.classList.toggle("short-map", height < (main.classList.contains("in-world") ? 232 + 7 * fontSize : 244));
@@ -8225,8 +8227,7 @@ const viewResize = new ResizeObserver((entries) => {
     updateMapEffects();
     if (tiny) monsterHealth.style.setProperty("--tools-width", `${viewBar.offsetWidth}px`);
     if (activeView === views.map && (main.classList.contains("in-world") || context.list)) {
-        const top = monsterHealth.hidden && !main.classList.contains("short-map") ?
-            0 : activeView.viewport.getBoundingClientRect().top;
+        const top = activeView.viewport.getBoundingClientRect().top;
         const covered = mapTop(top) - top;
         const offset = covered ? `${covered}px` : "";
         if (mapDanger.style.getPropertyValue("--map-danger-top") !== offset)
@@ -8239,6 +8240,7 @@ const viewResize = new ResizeObserver((entries) => {
 for (const { viewport } of Object.values(views)) viewResize.observe(viewport);
 viewResize.observe(viewBar);
 viewResize.observe(mapOverlay);
+viewResize.observe(mapEffects);
 viewResize.observe(monsterHealth);
 let mapHiddenByList = false;
 const mapResize = new ResizeObserver((entries) => {
