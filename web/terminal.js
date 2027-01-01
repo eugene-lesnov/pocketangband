@@ -104,6 +104,8 @@ const defenseToggle = document.querySelector("#defense-toggle");
 const characterProgress = document.querySelector("#character-progress");
 const journal = document.querySelector("#journal");
 const mapOverlay = document.querySelector("#map-overlay");
+const mapDanger = document.querySelector("#map-danger");
+const hasIndicatorGutter = CSS.supports("overflow-clip-margin", "3px");
 const messageRow = document.querySelector("#message-row");
 const messageRecall = document.querySelector("#message-recall");
 const messages = document.querySelector("#messages");
@@ -373,6 +375,7 @@ function menuIcon(name) {
 }
 const layoutByMapButtonSide = { left: "Right-handed", right: "Left-handed" };
 const themeNames = { system: "System", light: "Light", dark: "Dark" };
+const dangerIndicatorNames = { off: "Off", critical: "Critical only", all: "All warnings" };
 window.addEventListener("atlas-theme-change", () => {
     const light = document.documentElement.dataset.theme === "light";
     const theme = actionsScreen.querySelector('[data-panel="theme"]');
@@ -494,6 +497,7 @@ const shortcutGroups = new Map([
 const implicitShortcutActions = new Set(["Cast", "Quaff", "Eat", "Read", "Aim", "Use", "Zap"]);
 
 const panelTitles = { menu: "Menu", commands: "Commands", controls: "Controls", theme: "Theme",
+    dangerIndicator: "Danger indicator",
     shortcutCommands: "Commands", shortcutItems: "Items", addShortcut: "Add shortcut",
     shortcuts: "Shortcuts", tiles: "Tiles", character: "Character" };
 const screenTitles = new Map([
@@ -615,7 +619,7 @@ let loadingTiles;
 let backgroundSaveRequested = false;
 let drawPending = false;
 let centerPending = false;
-let zoomBeforeLook;
+let cameraBeforeLook;
 let lookZoomAnchor;
 let keyboardOpen = false;
 let keyboardLayer = 0;
@@ -661,13 +665,15 @@ for (const saved of Object.values(preferences.shortcuts)) {
 
 function loadPreferences() {
     const defaults = {
-        mapButtonSide: "left", runDistance: defaultRunDistance, tiles: 0, lastSave: "",
+        mapButtonSide: "left", dangerIndicator: "all", runDistance: defaultRunDistance, tiles: 0, lastSave: "",
         useCategories: {}, shortcuts: {}, expandedMenus: {},
     };
     try {
         const saved = JSON.parse(localStorage.getItem(preferencesKey));
         if (!saved || typeof saved !== "object" || Array.isArray(saved)) return defaults;
         if (saved.mapButtonSide !== "right") saved.mapButtonSide = defaults.mapButtonSide;
+        saved.dangerIndicator ??= saved.dangerGlow;
+        delete saved.dangerGlow;
         delete saved.controlMode;
         delete saved.keepDirectionPad;
         delete saved.leftHanded;
@@ -681,6 +687,7 @@ function loadPreferences() {
         if (saved.runDistance < min || saved.runDistance > max || (saved.runDistance - min) % step !== 0)
             saved.runDistance = defaults.runDistance;
         if (!graphicsModes.has(saved.tiles)) saved.tiles = defaults.tiles;
+        if (!Object.hasOwn(dangerIndicatorNames, saved.dangerIndicator)) saved.dangerIndicator = defaults.dangerIndicator;
         if (!saved.useCategories || Array.isArray(saved.useCategories)) saved.useCategories = {};
         if (!saved.shortcuts || Array.isArray(saved.shortcuts)) saved.shortcuts = {};
         if (!saved.expandedMenus || Array.isArray(saved.expandedMenus)) saved.expandedMenus = {};
@@ -753,11 +760,11 @@ function draw() {
                     Boolean(graphicsModes.get(source.graphicsMode)?.atlas && source.terrainAttributes));
             }
             updateViewZoom(view);
-            const restore = view.restoreListCamera;
-            view.restoreListCamera = undefined;
+            const restore = view.restoreCamera;
+            view.restoreCamera = undefined;
             if (restore) view.position = restore;
             const recenter = (!restore && (centerPending || focusChanged)) || sizeChanged || graphicsChanged;
-            if (view.position && (view.fit || (!steadyMap && context.sortByExp === undefined) || recenter || frameStop)) {
+            if (view.position && (view.fit || (!steadyMap && !context.list) || recenter || frameStop)) {
                 view.gridElement.parentElement.style.removeProperty("padding-block");
             }
             if (!view.fit && isLooking() && lookZoomAnchor && !focusChanged) {
@@ -777,7 +784,7 @@ function draw() {
                 const tracked = !aimCell && showDiscoveries && !discoveries?.size && !monsterHealth.hidden ?
                     world?.monsterHealth?.cell : undefined;
                 keepMapPosition(view, player, aimCell, tracked, recenter || frameStop);
-            } else if (!view.fit && player && inspectionCell && context.sortByExp !== undefined) {
+            } else if (!view.fit && player && inspectionCell && context.list) {
                 keepMapPosition(view, player, inspectionCell, undefined, recenter);
             } else view.position = undefined;
             region = visibleMapRegion(view);
@@ -822,14 +829,24 @@ function draw() {
     });
 }
 
-function mapArea(screen) {
-    let top = screen.top;
+function mapTop(top) {
     if (!monsterHealth.hidden) top = Math.max(top, monsterHealth.getBoundingClientRect().bottom);
     if (main.classList.contains("short-map") && main.classList.contains("in-world") && zoom.parentElement === viewBar)
         top = Math.max(top, viewBar.getBoundingClientRect().bottom);
+    return top;
+}
+
+function mapArea(screen) {
+    const controlsBottom = mapTop(screen.top);
+    let top = controlsBottom;
+    if (activeView === views.map && !activeView.fit && (main.classList.contains("in-world") || context.list) &&
+        (top > screen.top || !hasIndicatorGutter)) {
+        const style = getComputedStyle(mapDanger);
+        top += parseFloat(style.marginBlockStart) + parseFloat(style.getPropertyValue("--indicator-max-width"));
+    }
     const row = mapOverlay.getBoundingClientRect();
     const bottom = row.height ? Math.min(screen.bottom, row.top) : screen.bottom;
-    return bottom > top + 2 ? { top, bottom, height: bottom - top } : screen;
+    return bottom > top + 2 ? { top, controlsBottom, bottom, height: bottom - top } : screen;
 }
 
 function selectedMapCell() {
@@ -854,7 +871,11 @@ function keepMapPosition(view, player, target, tracked, reset) {
         playerVisible: bounds.top + player.y * height >= screen.top &&
             bounds.top + (player.y + 1) * height <= screen.bottom,
     };
-    if (resized || changed || target || tracked) {
+    const playerTop = anchor.y + player.y * height;
+    const underIndicator = panned && !resized && area.controlsBottom < area.top &&
+        playerTop >= Math.floor(area.controlsBottom) && playerTop < area.top;
+    if (underIndicator) anchor.y += Math.ceil(area.top - playerTop);
+    if (resized || changed || target || tracked || underIndicator) {
         const fit = (origin, start, end, size, hero, focus = hero) => {
             const together = (Math.abs(focus - hero) + 1) * size <= end - start;
             const first = together ? Math.min(hero, focus) : focus;
@@ -884,10 +905,11 @@ function keepMapPosition(view, player, target, tracked, reset) {
                 y += offset.y;
             }
         }
-        const above = Math.ceil(y - screen.top);
+        const above = y - screen.top;
         const below = Math.ceil(screen.bottom - y - bounds.height);
-        const padding = value => value > screen.height / 2 ? `${value}px` : "50cqh";
-        gridElement.parentElement.style.paddingBlock = `${padding(above)} ${padding(below)}`;
+        const paddingTop = above + Math.max(0, Math.ceil(screen.height / 2 - above));
+        const paddingBottom = below > screen.height / 2 ? `${below}px` : "50cqh";
+        gridElement.parentElement.style.paddingBlock = `${paddingTop}px ${paddingBottom}`;
         viewport.scrollBy(bounds.left - x, gridElement.getBoundingClientRect().top - y);
     }
     view.position = { x: anchor.x, y: anchor.y, playerVisible: anchor.playerVisible, target, tracked,
@@ -1072,7 +1094,8 @@ function changeZoom(step, point) {
 }
 
 function renderMonsterHealth(health) {
-    monsterHealth.hidden = hud.hidden || !characterPanel.hidden || context.sortByExp !== undefined || !health?.name;
+    if (!menuBackdrop.hidden) return;
+    monsterHealth.hidden = hud.hidden || !characterPanel.hidden || !health?.name;
     if (monsterHealth.hidden) return;
     const { name, segments, color, visual } = health;
     renderHeading(monsterName, name, visual);
@@ -1189,6 +1212,20 @@ function renderHudSummary(state, previousSpeed) {
     renderMapEffects(state.conditions);
 }
 
+function updateDangerIndicator() {
+    const visibleMap = menuBackdrop.hidden && activeView === views.map && !views.map.viewport.hidden &&
+        (main.classList.contains("in-world") || !!context.list);
+    const selecting = isTargeting() || isDirectionPrompt() || mapDirectionAction;
+    const outsidePlay = menu?.store || context.trade || context.postmortem || context.outcome ||
+        isRetirement() || isFailedSaveQuit();
+    const hidden = preferences.dangerIndicator === "off" || document.hidden || !playingGame || !world ||
+        !visibleMap || !!outsidePlay || (!running && !!selecting);
+    if (mapDanger.hidden !== hidden) mapDanger.hidden = hidden;
+    if (hidden) return;
+    const level = world.mapDanger === "warning" && preferences.dangerIndicator === "critical" ? "none" : world.mapDanger;
+    if (mapDanger.dataset.level !== level) mapDanger.dataset.level = level;
+}
+
 function renderWorld(state, previousSpeed) {
     if (!hud.hidden) {
         renderHudSummary(state, previousSpeed);
@@ -1213,6 +1250,7 @@ function renderWorld(state, previousSpeed) {
     hudCharacterLevel.textContent = state.level;
     renderMonsterHealth(state.monsterHealth);
     hudCharacter.setAttribute("aria-label", ["Open Character", `HP ${hpValue.textContent}`,
+        state.lowHp && "Low HP",
         state.damage && `${state.damage} damage`,
         state.magic && `SP ${spValue.textContent}`,
         `Armor class ${state.ac}`, `Level ${state.level}`]
@@ -1803,8 +1841,10 @@ function updateMenuSheet() {
     }
     const visible = !!menuSection || (!!openPanel && !shortcuts && openPanel !== "character");
     if (visible === !menuBackdrop.hidden) return;
-    for (const element of [views.map.viewport, hud]) {
-        const bounds = visible && element.getBoundingClientRect();
+    const map = visible && views.map.viewport.getBoundingClientRect();
+    const health = visible && monsterHealth.getBoundingClientRect();
+    for (const [element, bounds] of [[views.map.viewport, map], [monsterHealth, health],
+        [hud, visible && hud.getBoundingClientRect()]]) {
         for (const name of ["top", "height"]) {
             if (visible) element.style.setProperty("--map-" + name, bounds[name] + "px");
             else element.style.removeProperty("--map-" + name);
@@ -1925,6 +1965,7 @@ function updateControls() {
     updatePickerOverflow();
     updateMapSwipeControls();
     updateMapEffects();
+    updateDangerIndicator();
 }
 
 function updateSwipeActions(disabled = request === undefined || saving || deletingSave || stopped || applyingUpdate) {
@@ -2614,6 +2655,7 @@ function showMessagePause(data) {
     cancelJournalAnimation();
     mapSwipeHint.classList.remove("visible");
     messagePause.hidden = false;
+    updateDangerIndicator();
     updateMapEffects();
     updateSwipeActions();
     if (pausedRecall.hidden) {
@@ -2919,14 +2961,24 @@ function updateJournal(showHistory) {
 new ResizeObserver(renderJournal).observe(journal);
 new ResizeObserver(renderPausedJournal).observe(pausedRecall);
 
+function mapCameraPosition() {
+    if (!views.map.position) return;
+    const { x, y, playerVisible } = views.map.position;
+    return { x, y, playerVisible };
+}
+
 function updateView(state = world, region = views.target.crop, returningToTarget = false) {
     const previousSpeed = world?.speed;
     world = state;
     if (isLooking()) {
-        zoomBeforeLook ??= { zoom: views.map.zoom, fit: views.map.fit };
-    } else if (zoomBeforeLook && (mode === "command" || !playingGame)) {
-        Object.assign(views.map, zoomBeforeLook);
-        zoomBeforeLook = lookZoomAnchor = undefined;
+        cameraBeforeLook ??= { zoom: views.map.zoom, fit: views.map.fit,
+            position: mapCameraPosition(), player: views.map.frame?.player };
+    } else if (cameraBeforeLook && (mode === "command" || !playingGame)) {
+        const { zoom, fit, position, player } = cameraBeforeLook;
+        Object.assign(views.map, { zoom, fit });
+        if (playingGame && player && player.x === world?.x && player.y === world.y && player.depth === world.depth)
+            views.map.restoreCamera = position;
+        cameraBeforeLook = lookZoomAnchor = undefined;
         centerPending = true;
     }
     updateMenuSheet();
@@ -2993,7 +3045,7 @@ function updateView(state = world, region = views.target.crop, returningToTarget
 function updateHudVisibility() {
     if (hud.parentElement === messageDialog) return;
     const expanded = inspectionExpanded || (!picker.hidden && pickerExpanded);
-    const showMapHud = inspectionPanel.hidden ? main.classList.contains("in-world") : context.sortByExp !== undefined;
+    const showMapHud = inspectionPanel.hidden ? main.classList.contains("in-world") : !!context.list;
     hud.inert = !messagePause.hidden || !menuBackdrop.hidden || isShortcutPanel();
     hud.hidden = !world || !(showMapHud || (playingGame && (expanded || !characterPanel.hidden)));
     const owned = [];
@@ -3001,7 +3053,7 @@ function updateHudVisibility() {
     if (!picker.hidden && !pickerExpanded && !zoom.hidden) owned.push(zoom.id);
     if (owned.length) controls.setAttribute("aria-owns", owned.join(" "));
     else controls.removeAttribute("aria-owns");
-    if (hud.hidden) monsterHealth.hidden = true;
+    if (hud.hidden && menuBackdrop.hidden) monsterHealth.hidden = true;
 }
 
 function updateMainView(region, returningToTarget, inventory = false) {
@@ -3620,12 +3672,16 @@ function handleWorkerMessage({ data }) {
                     updateControls();
                     draw();
                 } else if (!running && stopTimer === undefined) {
+                    updateDangerIndicator();
                     stopTimer = setTimeout(() => {
                         stopAction.hidden = false;
                         updateControls();
                     }, 150);
                 }
-                if (data.world) refreshWorldDuringCommand(data.world);
+                if (data.world) {
+                    refreshWorldDuringCommand(data.world);
+                    updateDangerIndicator();
+                }
                 updatePrompt();
             }
             break;
@@ -3805,13 +3861,12 @@ function handleWorkerMessage({ data }) {
                 pickerExpanded = pickerExpanded && isExpandableList(menu) &&
                     (isExpandableList(data.menu) || (wasInventory && !!data.menu?.choice));
             }
-            if (data.context.sortByExp !== undefined) {
+            if (data.context.list) {
                 if (mode === "command" && views.map.position) {
-                    const { x, y, playerVisible } = views.map.position;
-                    data.context.listCamera = { zoom: zoomIndex(views.map), x, y, playerVisible };
+                    data.context.listCamera = { zoom: zoomIndex(views.map), ...mapCameraPosition() };
                 } else data.context.listCamera = context.listCamera;
-            } else if (data.mode === "command" && context.sortByExp !== undefined) {
-                if (context.listCamera?.zoom === zoomIndex(views.map)) views.map.restoreListCamera = context.listCamera;
+            } else if (data.mode === "command" && context.list) {
+                if (context.listCamera?.zoom === zoomIndex(views.map)) views.map.restoreCamera = context.listCamera;
                 else centerPending = true;
             }
             const finishingNameEdit = !characterNameEditor.hidden;
@@ -3819,7 +3874,7 @@ function handleWorkerMessage({ data }) {
             if (mode === "results-file") clearResultFile();
             if (changed) {
                 const stayingOnMap = activeView === views.map &&
-                    (data.context.worldView || data.context.sortByExp !== undefined ||
+                    (data.context.worldView || data.context.list ||
                         data.menu?.choice || data.menu?.burden || promptModes.has(data.mode) ||
                         isTextPrompt(data.mode, data.context));
                 if (!stayingOnMap || !!data.context.looking !== !!context.looking) centerPending = true;
@@ -6174,17 +6229,20 @@ function renderActionsPanel() {
         worker.postMessage({ type: "shortcut-choices", request, action: openPanel });
         return;
     }
-    if (openPanel === "controls" || openPanel === "theme") {
+    if (openPanel === "controls" || openPanel === "theme" || openPanel === "dangerIndicator") {
         const theme = openPanel === "theme";
+        const layout = openPanel === "controls";
+        const preference = layout ? "mapButtonSide" : openPanel;
         const label = document.createElement("h3");
-        label.textContent = theme ? "Appearance" : "Control layout";
-        label.hidden = theme;
+        label.textContent = layout ? "Control layout" : theme ? "Appearance" : panelTitles.dangerIndicator;
+        label.hidden = !layout;
         const choices = document.createElement("div");
         choices.className = "setting-choices";
         choices.setAttribute("role", "group");
         choices.setAttribute("aria-label", label.textContent);
-        const selected = theme ? atlasTheme.choice : preferences.mapButtonSide;
-        for (const [value, name] of Object.entries(theme ? themeNames : layoutByMapButtonSide)) {
+        const selected = theme ? atlasTheme.choice : preferences[preference];
+        const names = layout ? layoutByMapButtonSide : theme ? themeNames : dangerIndicatorNames;
+        for (const [value, name] of Object.entries(names)) {
             const button = makeButton(name);
             if (theme) button.dataset.theme = value;
             button.setAttribute("aria-pressed", String(selected === value));
@@ -6193,15 +6251,16 @@ function renderActionsPanel() {
                     if (atlasTheme.choice !== value) atlasTheme.set(value);
                     return;
                 }
-                preferences.mapButtonSide = value;
-                main.dataset.mapButtonSide = value;
+                preferences[preference] = value;
+                if (layout) main.dataset.mapButtonSide = value;
+                else updateDangerIndicator();
                 savePreferences();
-                for (const side of choices.children) side.setAttribute("aria-pressed", String(side === button));
+                for (const choice of choices.children) choice.setAttribute("aria-pressed", String(choice === button));
             };
             choices.append(button);
         }
         actionsScreen.replaceChildren(label, choices);
-        if (!theme) {
+        if (layout) {
             const row = document.createElement("div");
             row.className = "run-distance";
             const heading = document.createElement("h3");
@@ -6315,6 +6374,7 @@ function renderActionsPanel() {
             mapInfoActions, commands, keys,
             group("Interface",
                 panelButton("controls", "Controls", layoutByMapButtonSide[preferences.mapButtonSide]),
+                panelButton("dangerIndicator", panelTitles.dangerIndicator, dangerIndicatorNames[preferences.dangerIndicator]),
                 panelButton("tiles", "Tiles", graphicsModes.get(currentGraphics).label),
                 panelButton("theme", "Theme", themeNames[atlasTheme.choice], light ? "sun" : "moon")),
             group("Game",
@@ -8175,8 +8235,16 @@ const viewResize = new ResizeObserver((entries) => {
     mapEffectsFit = mainView.clientHeight >= tinyHeight;
     updateMapEffects();
     if (tiny) monsterHealth.style.setProperty("--tools-width", `${viewBar.offsetWidth}px`);
+    if (activeView === views.map && (main.classList.contains("in-world") || context.list)) {
+        const top = monsterHealth.hidden && !main.classList.contains("short-map") ?
+            0 : activeView.viewport.getBoundingClientRect().top;
+        const covered = mapTop(top) - top;
+        const offset = covered ? `${covered}px` : "";
+        if (mapDanger.style.getPropertyValue("--map-danger-top") !== offset)
+            mapDanger.style.setProperty("--map-danger-top", offset);
+    }
     if (activeView === views.map && (inspectionPanel.hidden ||
-        (context.sortByExp !== undefined && !context.listSelection?.cell))) draw();
+        (context.list && !context.listSelection?.cell))) draw();
     else recenterView();
 });
 for (const { viewport } of Object.values(views)) viewResize.observe(viewport);
@@ -8188,7 +8256,7 @@ const mapResize = new ResizeObserver((entries) => {
     const grid = entries.find(entry => entry.target === views.map.gridElement);
     if (grid) {
         const returning = mapHiddenByList;
-        mapHiddenByList = !grid.contentRect.width && inspectionExpanded && context.sortByExp !== undefined;
+        mapHiddenByList = !grid.contentRect.width && (inspectionExpanded || (!picker.hidden && pickerExpanded));
         if (entries.length === 1 && (isLooking() || returning || mapHiddenByList)) return;
     }
     if (activeView === views.map && !hud.hidden && !hud.inert) recenterView();
@@ -8207,6 +8275,7 @@ function requestBackgroundSave() {
 }
 
 document.addEventListener("visibilitychange", () => {
+    updateDangerIndicator();
     if (document.hidden) {
         buttonPress = undefined;
         requestBackgroundSave();

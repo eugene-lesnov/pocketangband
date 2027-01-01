@@ -2419,11 +2419,11 @@ static void publish_quick_actions(void)
 }
 
 EM_JS(void, send_world, (int depth, const char *depth_label, int hp, int max_hp, const char *hp_color,
-        int sp, int max_sp, const char *sp_color, int ac, int level, bool low_hp,
+        int sp, int max_sp, const char *sp_color, int ac, int level, bool low_hp, const char *map_danger,
         bool magic, const char *speed, const char *speed_color, int x, int y,
         const char *last_message, int repeat_count, bool roguelike, bool commands, int damage, unsigned damage_id), {
     Module['sendWorld']({ depth, depthLabel: UTF8ToString(depth_label), hp, maxHp: max_hp, sp, maxSp: max_sp, ac, level, lowHp: !!low_hp,
-        damage, damageId: damage_id,
+        damage, damageId: damage_id, mapDanger: UTF8ToString(map_danger),
         hpColor: UTF8ToString(hp_color), spColor: UTF8ToString(sp_color),
         magic: !!magic, speed: UTF8ToString(speed), speedColor: UTF8ToString(speed_color),
         x, y, roguelike: !!roguelike,
@@ -2568,8 +2568,38 @@ static const char *effect_full_label(int effect)
     }
 }
 
-static void publish_conditions(void)
+enum map_danger { DANGER_NONE, DANGER_WARNING, DANGER_CRITICAL };
+
+static enum map_danger effect_map_danger(int effect)
 {
+    switch (effect) {
+        case TMD_PARALYZED:
+            return DANGER_CRITICAL;
+        case TMD_POISONED:
+        case TMD_CONFUSED:
+        case TMD_BLIND:
+            return DANGER_WARNING;
+        case TMD_CUT:
+            if (player_has(player, PF_ROCK)) break;
+            if (player_timed_grade_eq(player, effect, "Mortal Wound")) return DANGER_CRITICAL;
+            if (player_timed_grade_eq(player, effect, "Severe Cut") ||
+                    player_timed_grade_eq(player, effect, "Deep Gash")) return DANGER_WARNING;
+            break;
+        case TMD_STUN:
+            if (player_timed_grade_eq(player, effect, "Knocked Out")) return DANGER_CRITICAL;
+            if (player_timed_grade_eq(player, effect, "Heavy Stun")) return DANGER_WARNING;
+            break;
+        case TMD_FOOD:
+            if (player_timed_grade_eq(player, effect, "Starving")) return DANGER_CRITICAL;
+            if (player_timed_grade_eq(player, effect, "Faint")) return DANGER_WARNING;
+            break;
+    }
+    return DANGER_NONE;
+}
+
+static enum map_danger publish_conditions(void)
+{
+    enum map_danger danger = DANGER_NONE;
     char title[80];
     if (fmt_title(title, sizeof(title), true)) publish_condition(title, COLOUR_L_BLUE, HUD_NORMAL, NULL);
 
@@ -2587,11 +2617,15 @@ static void publish_conditions(void)
     for (int effect = 0; effect < TMD_MAX; ++effect) {
         uint8_t attr;
         const char *label = timed_effect_status(effect, &attr);
-        if (label) publish_condition(label, attr, effect_hud_priority(effect), effect_full_label(effect));
+        if (!label) continue;
+        publish_condition(label, attr, effect_hud_priority(effect), effect_full_label(effect));
+        enum map_danger level = effect_map_danger(effect);
+        if (level > danger) danger = level;
     }
     if (square_isdtrap(cave, player->grid))
         publish_condition("DTrap", square_dtrap_edge(cave, player->grid) ? COLOUR_YELLOW : COLOUR_L_GREEN,
             HUD_TERRAIN, "Trap-detected area");
+    return danger;
 }
 
 EM_JS(void, start_world_status, (void), {
@@ -2665,7 +2699,7 @@ static void publish_world(bool commands)
 
     start_world_status();
     publish_map_status();
-    publish_conditions();
+    enum map_danger danger = publish_conditions();
     const struct player_upkeep *upkeep = player->upkeep;
     bool blocked = !loc_is_zero(upkeep->explore_obstacle);
     if (blocked || upkeep->explore_find_count) {
@@ -2696,11 +2730,14 @@ static void publish_world(bool commands)
     }
     char hp_color[8], sp_color[8];
     int hp_attr = player_hp_attr(player);
+    bool low_hp = hp_attr == COLOUR_RED;
+    if (low_hp) danger = DANGER_CRITICAL;
+    static const char *const danger_names[] = { "none", "warning", "critical" };
     web_text_color(hp_color, sizeof(hp_color), hp_attr);
     web_text_color(sp_color, sizeof(sp_color), player_sp_attr(player));
     last_world_grid = player->grid;
     send_world(player->depth, depth, player->chp, player->mhp, hp_color, player->csp, player->msp, sp_color,
-        player->known_state.ac + player->known_state.to_a, player->lev, hp_attr == COLOUR_RED,
+        player->known_state.ac + player->known_state.to_a, player->lev, low_hp, danger_names[danger],
         magic, speed, speed_color,
         player->grid.x - map->offset_x, player->grid.y - map->offset_y,
         messages_num() ? message_str(0) : NULL, message_count(0),

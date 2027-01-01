@@ -44,7 +44,7 @@
     --mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 
-:root, .tile-grid {
+:root, .tile-grid, #map-screen:has(#map-tiles:not([hidden])) ~ #map-danger {
     --game-dark: #111d28;
     --game-white: #f0ece0;
     --game-slate: #8796a1;
@@ -139,6 +139,7 @@
 [hidden] { display: none !important; }
 body { margin: 0; }
 .game-app {
+    min-height: 100dvh;
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
@@ -814,7 +815,7 @@ dt { color: var(--muted); }
     max-height: calc(100% - 44px - 1rem);
 }
 .in-world:is(.choosing, .targeting-controls) .view-bar :is(#open-map-lists, #map-keyboard-toggle, #open-menu):disabled,
-.inspecting-monsters .view-bar :is(#open-map-lists, #map-keyboard-toggle, #open-menu):disabled {
+.inspecting-map .view-bar :is(#open-map-lists, #map-keyboard-toggle, #open-menu):disabled {
     display: none;
 }
 .in-world.short-map:not(.compact-aim) > .view > .view-bar {
@@ -823,7 +824,7 @@ dt { color: var(--muted); }
 main.choosing .view:not(:has(:is(#message-row, #message-pause, #save-status):not([hidden]))) {
     --journal-track: 0px;
 }
-:is(.in-world, .inspecting-map) #monster-health {
+:is(.in-world, .inspecting-map, .menu-open) #monster-health {
     position: absolute;
     grid-area: content;
     display: grid;
@@ -857,7 +858,7 @@ main.choosing .view:not(:has(:is(#message-row, #message-pause, #save-status):not
 .in-world.tiny-map:not(.compact-aim)[data-map-button-side="right"] #monster-health {
     padding-inline-end: calc(var(--tools-width, 232px) + 0.75rem);
 }
-:is(.in-world, .inspecting-map) #monster-name {
+:is(.in-world, .inspecting-map, .menu-open) #monster-name {
     margin: 0;
     font-size: 0.9375rem;
     font-weight: 550;
@@ -865,8 +866,8 @@ main.choosing .view:not(:has(:is(#message-row, #message-pause, #save-status):not
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-:is(.in-world, .inspecting-map, #monster-dialog) .monster-health-bar { height: 3px; }
-:is(.in-world, .inspecting-map, #monster-dialog) .monster-health-bar > :not(.filled) {
+:is(.in-world, .inspecting-map, .menu-open, #monster-dialog) .monster-health-bar { height: 3px; }
+:is(.in-world, .inspecting-map, .menu-open, #monster-dialog) .monster-health-bar > :not(.filled) {
     background: color-mix(in srgb, var(--track) 50%, var(--map));
 }
 #zoom button {
@@ -1078,6 +1079,56 @@ main:has(#map-cell-actions:not([hidden], .player-actions)) > .view > .view-bar {
 #map-screen:has(canvas:not([hidden])), #target-screen:has(canvas:not([hidden])) { background: #111d28; }
 #map-screen { touch-action: pan-x pan-y; }
 #map-screen.swipe-movement { touch-action: none; }
+@supports (overflow-clip-margin: 3px) {
+    :is(.in-world, .inspecting-map) > .view:has(> #map-danger:not([hidden])) {
+        overflow-clip-margin: 3px;
+        --indicator-gutter: 3px;
+    }
+}
+#map-danger {
+    --indicator-max-width: 3px;
+    --indicator-width: 2px;
+    --indicator-offset: calc(-1 * min(var(--indicator-width), var(--indicator-gutter, 0px)));
+    --indicator-radius: calc(var(--panel-radius) - var(--indicator-offset));
+    position: absolute;
+    grid-area: content;
+    z-index: 1;
+    inset: var(--map-danger-top, var(--indicator-offset)) var(--indicator-offset) var(--map-overlay-offset, 0px);
+    border: var(--indicator-width) solid;
+    border-bottom: 0;
+    border-radius: var(--indicator-radius) /
+        var(--indicator-radius) var(--indicator-radius) var(--panel-radius) var(--panel-radius);
+    color: transparent;
+    pointer-events: none;
+}
+#map-danger:has(~ #monster-health:not([hidden])) {
+    margin-block-start: var(--panel-gap);
+    &:not([data-level="none"]) {
+        --indicator-clearance: calc(var(--panel-radius) + var(--panel-gap));
+        box-shadow: 0 0 0 var(--indicator-clearance) var(--page);
+        clip-path: inset(calc(-1 * var(--indicator-clearance)) 0 0);
+    }
+}
+#map-screen:focus-visible:not(.fit-map):has(~ #map-danger:not([hidden], [data-level="none"])) {
+    outline-style: dashed;
+    outline-offset: calc(-7px + var(--indicator-gutter, 0px));
+}
+#map-danger[data-level="warning"] {
+    color: color-mix(in srgb, var(--game-orange) 65%, var(--game-dark));
+    --indicator-time: 150ms;
+}
+#map-danger[data-level="critical"] {
+    --indicator-width: var(--indicator-max-width);
+    color: color-mix(in srgb, var(--game-red) 75%, var(--game-dark));
+    --indicator-time: 90ms;
+}
+@media (prefers-reduced-motion: no-preference) {
+    #map-danger { transition: color var(--indicator-time, 180ms) ease-out; }
+}
+@media (forced-colors: active) {
+    #map-danger[data-level="none"] { display: none; }
+}
+#map-screen.fit-map ~ #map-danger { display: none; }
 main #map { pointer-events: none; }
 #map-swipe {
     position: fixed;
@@ -1403,12 +1454,12 @@ main:not(.in-world) #map-swipe-hint { display: none; }
         position: absolute;
         grid-area: content;
         inset: auto 0 var(--map-overlay-offset);
-        height: var(--panel-radius);
+        height: calc(var(--panel-radius) + 1px);
         border-radius: 0 0 var(--panel-radius) var(--panel-radius);
         box-shadow: 0 0 0 var(--panel-radius) var(--page);
-        clip-path: inset(0 0 calc(-1 * var(--panel-gap)));
+        clip-path: inset(1px 0 calc(-1 * var(--panel-gap) - 1px));
         pointer-events: none;
-        z-index: 1;
+        z-index: 0;
     }
 }
 .in-world #map-overlay:has(> :not([hidden])) {
@@ -3514,7 +3565,7 @@ main:has(.previewing-run) > #run-preview { opacity: 1; transition: none; }
     background: rgb(0 0 0 / 48%);
     touch-action: none;
 }
-.menu-open :is(#map-screen, #hud) {
+.menu-open :is(#map-screen, #hud, #monster-health) {
     position: fixed;
     top: var(--map-top);
     left: calc(max(0px, 50% - 24rem) + var(--play-left));
@@ -3524,6 +3575,7 @@ main:has(.previewing-run) > #run-preview { opacity: 1; transition: none; }
 }
 .menu-open #hud { display: grid !important; z-index: -2; }
 .menu-open #map-screen { display: block !important; visibility: visible; z-index: -4; outline: none; }
+.menu-open #monster-health { width: auto; justify-self: stretch; z-index: -4; }
 .menu-open #save-status:not(.error) { display: none; }
 main.menu-open > .view {
     flex: 1;
@@ -3567,7 +3619,7 @@ main.menu-open.choosing .controls {
     main.menu-open.menu-entering { --menu-transition: none; }
     main.menu-open[inert] { --menu-transition: transform var(--menu-close-time) ease-in, opacity var(--menu-close-time) ease-in; }
     main.menu-open::before,
-    main.menu-open > .view > :not(#map-screen),
+    main.menu-open > .view > :not(#map-screen, #monster-health),
     main.menu-open > .controls {
         opacity: var(--menu-opacity, 1);
         transform: var(--menu-transform, none);
