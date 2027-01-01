@@ -1516,6 +1516,11 @@ main:not(.in-world) #map-swipe-hint { display: none; }
     height: var(--map-journal-height);
 }
 .in-world #journal, main.swipe-message-pause #paused-recall { font-size: var(--journal-font-size); line-height: 1.2; }
+.in-world #journal .latest-message,
+.in-world #journal .latest-message .journal-entry:not(.notice) .journal-text {
+    overflow: clip;
+    overflow-clip-margin: 2px;
+}
 .in-world #journal .journal-entry.notice .journal-text {
     display: block;
     max-height: calc(var(--journal-lines) * 1lh);
