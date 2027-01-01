@@ -838,6 +838,7 @@ dt { color: var(--muted); }
 }
 
 .in-world.shared-tools #monster-health {
+    justify-self: stretch;
     width: auto;
     inset-inline-start: calc(44px + 0.75rem);
 }
