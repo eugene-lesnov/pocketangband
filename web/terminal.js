@@ -619,7 +619,7 @@ let loadingTiles;
 let backgroundSaveRequested = false;
 let drawPending = false;
 let centerPending = false;
-let cameraBeforeLook;
+let cameraBeforeTarget;
 let lookZoomAnchor;
 let keyboardOpen = false;
 let keyboardLayer = 0;
@@ -917,7 +917,8 @@ function keepMapPosition(view, player, target, tracked, reset) {
         viewport.scrollBy(bounds.left - x, gridElement.getBoundingClientRect().top - y);
     }
     view.position = { x: anchor.x, y: anchor.y, playerVisible: anchor.playerVisible, target, tracked,
-        bottom: area.bottom, top: area.top, scrollTop: viewport.scrollTop, scrollLeft: viewport.scrollLeft };
+        bottom: area.bottom, top: area.top, scrollTop: viewport.scrollTop, scrollLeft: viewport.scrollLeft,
+        width: bounds.width, height: bounds.height };
 }
 
 function visibleMapRegion({ viewport, gridElement, grid: { columns, rows } }) {
@@ -3021,15 +3022,15 @@ function mapCameraPosition() {
 function updateView(state = world, region = views.target.crop, returningToTarget = false) {
     const previousSpeed = world?.speed;
     world = state;
-    if (isLooking()) {
-        cameraBeforeLook ??= { zoom: views.map.zoom, fit: views.map.fit,
+    if (isTargeting() || isGridDirection()) {
+        cameraBeforeTarget ??= { zoom: views.map.zoom, fit: views.map.fit,
             position: mapCameraPosition(), player: views.map.frame?.player };
-    } else if (cameraBeforeLook && (mode === "command" || !playingGame)) {
-        const { zoom, fit, position, player } = cameraBeforeLook;
+    } else if (cameraBeforeTarget && (mode === "command" || !playingGame)) {
+        const { zoom, fit, position, player } = cameraBeforeTarget;
         Object.assign(views.map, { zoom, fit });
         if (playingGame && player && player.x === world?.x && player.y === world.y && player.depth === world.depth)
             views.map.restoreCamera = position;
-        cameraBeforeLook = lookZoomAnchor = undefined;
+        cameraBeforeTarget = lookZoomAnchor = undefined;
         centerPending = true;
     }
     updateMenuSheet();
@@ -8349,7 +8350,9 @@ const mapResize = new ResizeObserver((entries) => {
     if (grid) {
         const returning = mapHiddenByList;
         mapHiddenByList = !grid.contentRect.width && (inspectionExpanded || (!picker.hidden && pickerExpanded));
-        if (entries.length === 1 && (isLooking() || returning || mapHiddenByList)) return;
+        const position = views.map.position;
+        const positioned = position?.width === grid.contentRect.width && position.height === grid.contentRect.height;
+        if (entries.length === 1 && (positioned || isLooking() || returning || mapHiddenByList)) return;
     }
     if (activeView === views.map && !hud.hidden && !hud.inert) recenterView();
 });
