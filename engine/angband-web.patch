@@ -2921,12 +2921,18 @@ index 4aa25c8..6c13c78 100644
  		} else {
  			char o_name[80];
  
-@@ -501,7 +510,11 @@ static bool aux_hallucinate(struct chunk *c, struct player *p,
+@@ -455,3 +464,3 @@ static bool aux_reinit(struct chunk *c, struct player *p,
+ 		} else {
+-			mon = square_monster(c, auxst->grid);
++			mon = p->timed[TMD_IMAGE] ? NULL : square_monster(c, auxst->grid);
+ 			if (mon && monster_is_obvious(mon)) {
+@@ -501,7 +510,12 @@ static bool aux_hallucinate(struct chunk *c, struct player *p,
  	prt(out_val, 0, 0);
  	move_cursor_relative(auxst->grid.y, auxst->grid.x);
  
 +#ifdef __EMSCRIPTEN__
 +	auxst->press = inkey_m();
++	return true;
 +#else
  	auxst->press.key = inkey();
 +#endif
