@@ -990,13 +990,14 @@ function updateMapScale(view) {
     view.zoomPending = false;
     const manual = preferences[zoomPreference()];
     if (manual) {
+        view.zoomLayout = undefined;
         view.zoom = mapScales.indexOf(manual);
         return;
     }
     const { viewport, gridElement, grid } = view;
     const tiles = gridElement.classList.contains("tiles");
     const width = viewport.clientWidth;
-    const height = viewport.clientHeight - journal.offsetHeight - mapEffects.offsetHeight;
+    const height = main.clientHeight;
     const previous = view.zoomLayout;
     const font = getComputedStyle(document.documentElement).fontSize;
     if (previous && previous.tiles === tiles && previous.font === font &&
@@ -1007,7 +1008,11 @@ function updateMapScale(view) {
     const cellHeight = gridElement.offsetHeight / grid.rows / scale;
     const columns = tiles ? 17 : 30;
     const rows = tiles ? 14 : 16;
-    const limit = Math.min(width / (columns * cellWidth), height / (rows * cellHeight));
+    const gap = parseFloat(getComputedStyle(main).gap);
+    const effects = parseFloat(getComputedStyle(mapEffects).minHeight);
+    const available = viewport.clientHeight - mapOverlay.offsetHeight - effects - gap -
+        parseFloat(getComputedStyle(mapDanger).getPropertyValue("--indicator-max-width"));
+    const limit = Math.min(width / (columns * cellWidth), available / (rows * cellHeight));
     const next = limit >= 1.25 ? defaultZoom : mapScales.indexOf(limit >= 1 ? 1 : 0.875);
     if (next !== zoomIndex(view)) centerPending = true;
     view.zoom = next;
@@ -8331,14 +8336,16 @@ viewResize.observe(monsterHealth);
 let mapHiddenByList = false;
 let mapScaleTimer;
 const mapResize = new ResizeObserver((entries) => {
-    if (entries.some(entry => entry.target === document.documentElement)) {
+    const grid = entries.find(entry => entry.target === views.map.gridElement);
+    const layout = views.map.zoomLayout;
+    if (entries.some(entry => entry.target === document.documentElement) ||
+        (grid?.contentRect.width && layout && layout.font !== getComputedStyle(document.documentElement).fontSize)) {
         clearTimeout(mapScaleTimer);
         mapScaleTimer = setTimeout(() => {
             views.map.zoomPending = true;
             if (activeView === views.map) draw();
         }, 200);
     }
-    const grid = entries.find(entry => entry.target === views.map.gridElement);
     if (grid) {
         const returning = mapHiddenByList;
         mapHiddenByList = !grid.contentRect.width && (inspectionExpanded || (!picker.hidden && pickerExpanded));
