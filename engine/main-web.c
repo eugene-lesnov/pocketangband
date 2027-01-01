@@ -292,7 +292,14 @@ EM_JS(void, web_commit_turn, (void), {
     }
 });
 
-EM_JS(void, append_action_message, (const char *message, int type, const char *color, bool notice, bool recovery, bool attack, bool warning), {
+static const char *message_warning(int type)
+{
+    if (type == MSG_HITPOINT_WARN) return "low-hp";
+    if (type == MSG_DRAIN_STAT) return "stat-drain";
+    return NULL;
+}
+
+EM_JS(void, append_action_message, (const char *message, int type, const char *color, bool notice, bool recovery, bool attack, const char *warning), {
     const entries = Module['actionMessages'];
     const text = UTF8ToString(message);
     const previous = entries.at(-1);
@@ -304,7 +311,7 @@ EM_JS(void, append_action_message, (const char *message, int type, const char *c
     const id = (Module['journalCount'] || 0) + 1;
     Module['journalCount'] = id;
     const entry = { id, text, type, count: 1, color: UTF8ToString(color), notice: !!notice,
-        recovery: !!recovery, attack: !!attack, warning: !!warning };
+        recovery: !!recovery, attack: !!attack, warning: warning ? UTF8ToString(warning) : null };
     entries.push(entry);
     if (!Module['recentMessages']) Module['recentMessages'] = [];
     const recent = Module['recentMessages'];
@@ -340,8 +347,7 @@ bool web_capture_action_message(const char *message, int type)
     bool attack = type == MSG_HIT || type == MSG_MISS || type == MSG_SHOOT_HIT ||
         (type >= MSG_HIT_GOOD && type <= MSG_HIT_HI_SUPERB) ||
         type == MSG_KILL || type == MSG_KILL_UNIQUE || type == MSG_KILL_KING;
-    append_action_message(message, type, color, type == MSG_NOTICE, type == MSG_RECOVER, attack,
-        type == MSG_DRAIN_STAT || type == MSG_HITPOINT_WARN);
+    append_action_message(message, type, color, type == MSG_NOTICE, type == MSG_RECOVER, attack, message_warning(type));
     action_messages_pending = true;
     if (capture_next_explore_stop_message) web_mark_explore_stop_message();
     return true;
@@ -2421,13 +2427,15 @@ static void publish_quick_actions(void)
 EM_JS(void, send_world, (int depth, const char *depth_label, int hp, int max_hp, const char *hp_color,
         int sp, int max_sp, const char *sp_color, int ac, int level, bool low_hp, const char *map_danger,
         bool magic, const char *speed, const char *speed_color, int x, int y,
-        const char *last_message, int repeat_count, bool roguelike, bool commands, int damage, unsigned damage_id), {
+        const char *last_message, int repeat_count, const char *last_warning, bool roguelike, bool commands,
+        int damage, unsigned damage_id), {
     Module['sendWorld']({ depth, depthLabel: UTF8ToString(depth_label), hp, maxHp: max_hp, sp, maxSp: max_sp, ac, level, lowHp: !!low_hp,
         damage, damageId: damage_id, mapDanger: UTF8ToString(map_danger),
         hpColor: UTF8ToString(hp_color), spColor: UTF8ToString(sp_color),
         magic: !!magic, speed: UTF8ToString(speed), speedColor: UTF8ToString(speed_color),
         x, y, roguelike: !!roguelike,
-        lastMessage: last_message ? { text: UTF8ToString(last_message), count: repeat_count } : null,
+        lastMessage: last_message ? { text: UTF8ToString(last_message), count: repeat_count,
+            warning: last_warning ? UTF8ToString(last_warning) : null } : null,
         conditions: Module['worldConditions'], stats: Module['worldStats'],
         mapStatus: Module['worldMapStatus'],
         monsterHealth: Module['worldMonsterHealth'],
@@ -2439,9 +2447,9 @@ EM_JS(void, start_message_recall, (void), {
     Module['messageRecall'] = [];
 });
 
-EM_JS(void, add_recalled_message, (const char *text, int count, const char *color, int turn, bool summary, bool warning), {
+EM_JS(void, add_recalled_message, (const char *text, int count, const char *color, int turn, bool summary, const char *warning), {
     Module['messageRecall'].push({ text: UTF8ToString(text), count, color: UTF8ToString(color), turn,
-        summary: !!summary, warning: !!warning });
+        summary: !!summary, warning: warning ? UTF8ToString(warning) : null });
 });
 
 EM_JS(void, finish_message_recall, (unsigned int request), {
@@ -2453,7 +2461,7 @@ static void collect_recalled_message(const char *text, uint16_t count, uint16_t 
 {
     char color[8];
     web_text_color(color, sizeof(color), message_type_color(type));
-    add_recalled_message(text, count, color, turn, summary, type == MSG_DRAIN_STAT || type == MSG_HITPOINT_WARN);
+    add_recalled_message(text, count, color, turn, summary, message_warning(type));
 }
 
 EMSCRIPTEN_KEEPALIVE void web_message_recall(unsigned int request)
@@ -2475,10 +2483,10 @@ EM_JS(void, set_world_map_status, (int light, const char *terrain, const char *t
 });
 
 EM_JS(void, add_world_condition, (const char *label, const char *color, const char *group, int priority,
-        bool critical, const char *full_label, bool terrain), {
+        bool critical, const char *full_label, bool terrain, bool timed), {
     Module['worldConditions'].push({ label: UTF8ToString(label), color: UTF8ToString(color),
         group: UTF8ToString(group), hudPriority: priority, critical: !!critical, terrain: !!terrain,
-        fullLabel: full_label ? UTF8ToString(full_label) : undefined });
+        timed: !!timed, fullLabel: full_label ? UTF8ToString(full_label) : undefined });
 });
 
 EM_JS(void, start_explore_discoveries, (int x, int y), {
@@ -2491,12 +2499,18 @@ EM_JS(void, add_explore_discovery, (int cell), {
 
 enum hud_priority { HUD_REMINDER, HUD_STUDY, HUD_TERRAIN, HUD_NORMAL, HUD_BENEFIT, HUD_URGENT, HUD_CRITICAL };
 
-static void publish_condition(const char *label, int attr, enum hud_priority priority, const char *full_label)
+static void publish_status(const char *label, int attr, enum hud_priority priority, const char *full_label, bool timed)
 {
     char color[8];
     web_text_color(color, sizeof(color), attr);
     const char *group = priority >= HUD_URGENT ? "warnings" : priority == HUD_BENEFIT ? "benefits" : "other";
-    add_world_condition(label, color, group, priority, priority == HUD_CRITICAL, full_label, priority == HUD_TERRAIN);
+    add_world_condition(label, color, group, priority, priority == HUD_CRITICAL, full_label,
+        priority == HUD_TERRAIN, timed);
+}
+
+static void publish_condition(const char *label, int attr, enum hud_priority priority, const char *full_label)
+{
+    publish_status(label, attr, priority, full_label, false);
 }
 
 static void publish_map_status(void)
@@ -2618,7 +2632,7 @@ static enum map_danger publish_conditions(void)
         uint8_t attr;
         const char *label = timed_effect_status(effect, &attr);
         if (!label) continue;
-        publish_condition(label, attr, effect_hud_priority(effect), effect_full_label(effect));
+        publish_status(label, attr, effect_hud_priority(effect), effect_full_label(effect), true);
         enum map_danger level = effect_map_danger(effect);
         if (level > danger) danger = level;
     }
@@ -2740,7 +2754,7 @@ static void publish_world(bool commands)
         player->known_state.ac + player->known_state.to_a, player->lev, low_hp, danger_names[danger],
         magic, speed, speed_color,
         player->grid.x - map->offset_x, player->grid.y - map->offset_y,
-        messages_num() ? message_str(0) : NULL, message_count(0),
+        messages_num() ? message_str(0) : NULL, message_count(0), message_warning(message_type(0)),
         OPT(player, rogue_like_commands), commands, pending_damage ? pending_damage : last_damage, damage_sequence);
 }
 

@@ -379,8 +379,7 @@ main.licenses { --panel-gap: 0.625rem; height: auto; line-height: 1.55; overflow
 #effect-more { font-weight: 600; }
 #effect-more:empty { display: none; }
 :is(#effect-preview, #recent-messages, .status-list) > [data-group="warnings"] { color: var(--game-orange); font-weight: 550; }
-:is(#effect-preview, #recent-messages, .status-list) > [data-group="benefits"] { color: var(--hp-color); }
-:is(#effect-preview, #recent-messages, .status-list) > .critical { color: var(--alert); font-weight: 650; }
+:is(#effect-preview, #recent-messages, .status-list) > .critical { font-weight: 650; }
 #character-panel {
     display: grid;
     grid-template: auto auto auto minmax(0, 1fr) / minmax(0, 1fr);
@@ -599,7 +598,7 @@ main:has(#character-panel:not([hidden])) #hud-character-level { color: var(--lev
 #hp { --meter-color: var(--hp-color); }
 #sp { --meter-color: var(--sp-color); }
 #hp-damage { color: var(--alert); font-weight: 600; margin-inline-start: 0.25em; }
-#hp.low { --meter-color: var(--alert); }
+#hp.low { --meter-color: var(--game-red); }
 #hp.low .vital-value > :first-child::before { content: "! "; }
 #hp.hit .vital-meter {
     background: linear-gradient(to right, var(--meter-color) var(--fill),
@@ -1555,7 +1554,8 @@ main:not(.in-world) #map-swipe-hint { display: none; }
     scrollbar-width: none;
     &::-webkit-scrollbar { display: none; }
 }
-:is(.in-world #journal, #recent-messages) .journal-entry.warning:not(.history) .journal-text { color: var(--accent); font-weight: 600; }
+.low-hp { --warning-color: var(--game-red); }
+.journal-entry.warning:not(.history) .journal-text { color: var(--warning-color, var(--accent)); font-weight: 600; }
 :is(.in-world #journal, #recent-messages) .journal-entry.history { opacity: 0.75; }
 :root[data-theme="light"] :is(.in-world #journal, #recent-messages) .journal-entry.history { opacity: 0.88; }
 .journal-entry.summary .journal-text, .journal-entry.history .journal-text,
@@ -1597,7 +1597,7 @@ main:not(.in-world) :is(.view:has(#journal:not([hidden])), .shop-view) #message-
     align-items: center;
 }
 #paused-recall:active { background: var(--pressed); }
-#paused-recall .warning .journal-text { -webkit-line-clamp: var(--journal-lines); font-weight: 600; }
+#paused-recall .warning .journal-text { -webkit-line-clamp: var(--journal-lines); }
 #paused-text {
     max-height: 100%;
     overflow: auto;
@@ -3570,7 +3570,7 @@ main.picker-expanded .controls, main.stat-method .controls {
 #messages .message-turn:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
 #messages .message-summary { padding: 0.5rem var(--content-inset); border-radius: var(--control-radius); background: var(--panel); }
 .message-kind { display: block; color: var(--muted); font-size: 0.75rem; }
-#messages .message-warning { padding-inline-start: 0.5rem; border-inline-start: 2px solid var(--accent); color: var(--accent); font-weight: 600; }
+#messages .message-warning { padding-inline-start: 0.5rem; border-inline-start: 2px solid currentColor; color: var(--warning-color, var(--accent)); font-weight: 600; }
 #messages mark { background: var(--accent); color: var(--page); border-radius: 0.125rem; }
 #message-dialog form button { width: 100%; }
 

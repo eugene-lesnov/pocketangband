@@ -1172,12 +1172,12 @@ function renderResource(element, value, current, maximum, color) {
     element.style.setProperty("--fill", `${fill}%`);
 }
 
-function statusLabel(tag, { label, group, color, critical }, text = label) {
+function statusLabel(tag, { label, group, color, critical, timed }, text = label) {
     const item = document.createElement(tag);
     item.textContent = text;
     item.dataset.group = group;
     item.classList.toggle("critical", critical);
-    if (group === "other") item.style.color = gameTextColor(color);
+    if (timed || group === "other") item.style.color = gameTextColor(color);
     return item;
 }
 
@@ -1211,9 +1211,10 @@ function updateMapEffects() {
 
 function renderMapEffects(conditions) {
     const entries = conditions.filter(effect => !effect.terrain).sort((a, b) => b.hudPriority - a.hudPriority);
-    if (entries.length === mapConditions.length && entries.every(({ label, fullLabel, color, group, critical }, i) =>
+    if (entries.length === mapConditions.length && entries.every(({ label, fullLabel, color, group, critical, timed }, i) =>
         label === mapConditions[i].label && fullLabel === mapConditions[i].fullLabel && color === mapConditions[i].color &&
-        group === mapConditions[i].group && critical === mapConditions[i].critical)) return;
+        group === mapConditions[i].group && timed === mapConditions[i].timed &&
+        critical === mapConditions[i].critical)) return;
     mapConditions = entries;
     mapEffects.setAttribute("aria-label", ["Effects", ...entries.map(effect => effect.fullLabel ?? effect.label)].join(", "));
     updateMapEffects();
@@ -1290,7 +1291,7 @@ function renderWorld(state, previousSpeed) {
     if (!hud.hidden) {
         renderHudSummary(state, previousSpeed);
     }
-    renderResource(hp, hpValue, state.hp, state.maxHp, state.hpColor);
+    renderResource(hp, hpValue, state.hp, state.maxHp, state.lowHp ? "var(--meter-color)" : state.hpColor);
     hp.classList.toggle("low", state.lowHp);
     hpDamage.hidden = !state.damage;
     if (!state.damage) {
@@ -2854,12 +2855,12 @@ function formatMessage({ text, count }) {
 function journalEntry({ text, count, color, warning, summary }) {
     const row = document.createElement("span");
     row.className = "journal-entry";
-    if (warning) row.classList.add("warning");
+    if (warning) row.classList.add("warning", warning);
     if (summary) row.classList.add("summary");
     const label = document.createElement("span");
     label.className = "journal-text";
     label.textContent = text;
-    if (color) label.style.color = gameTextColor(color);
+    if (color && !warning) label.style.color = gameTextColor(color);
     row.append(label);
     if (count > 1) {
         const repeat = document.createElement("span");
@@ -7627,7 +7628,7 @@ function renderMessageRecall() {
         }
         const item = document.createElement("li");
         const summary = isMessageSummary(entry);
-        item.className = summary ? "message-summary" : entry.warning ? "message-warning" : "message-event";
+        item.className = summary ? "message-summary" : entry.warning ? `message-warning ${entry.warning}` : "message-event";
         if (summary) {
             const label = document.createElement("span");
             label.className = "message-kind";
