@@ -2213,8 +2213,15 @@ function updateTerminalControls({ disabled, outcome, resultChild, stopVisible, t
         (!!menu && !selectedRow));
 
     updateKeyButton(cancelKey, getCancelLabel(), mode === "confirm" ? "n" : "Escape");
-    if (isRetirement() || isFailedSaveQuit()) cancelKey.setAttribute("aria-describedby", pickerPrompt.id);
-    else cancelKey.removeAttribute("aria-describedby");
+    if (context.castWarning) {
+        const description = `${pickerPrompt.id} ${pickerWarning.id}`;
+        cancelKey.setAttribute("aria-describedby", description);
+        confirmKey.setAttribute("aria-describedby", description);
+    } else {
+        confirmKey.removeAttribute("aria-describedby");
+        if (isRetirement() || isFailedSaveQuit()) cancelKey.setAttribute("aria-describedby", pickerPrompt.id);
+        else cancelKey.removeAttribute("aria-describedby");
+    }
     cancelKey.hidden = (closesScreen && !context.browseKey) || mode === "victory";
 }
 
@@ -3507,11 +3514,25 @@ function renderPicker() {
     else if (menu?.birth) pickerHeading.setAttribute("aria-describedby", "birth-choice");
     else pickerHeading.removeAttribute("aria-describedby");
     renderHeading(pickerHeading, title, menu?.card?.visual);
-    pickerPrompt.textContent = isFailedSaveQuit() ? "If you quit now, you may lose your latest progress." :
-        context.castWarning && context.prepared ? preparedActionLabel(context.prepared) :
-        promptTitle && !isTextPrompt() ? context.prompt || "" : "";
+    if (context.castWarning && context.prepared) {
+        const { name, mana, sp, fail, damage, lethal } = context.prepared;
+        const cost = document.createElement("span");
+        cost.className = "shortcut-warning";
+        cost.textContent = `Mana ${mana} · SP ${sp}`;
+        pickerPrompt.replaceChildren(name, "\n", cost, ` · Fail ${fail}%`, damage);
+        if (lethal) {
+            const risk = document.createElement("strong");
+            risk.className = "shortcut-warning";
+            risk.textContent = " (potentially lethal)";
+            pickerPrompt.append(risk);
+        }
+    } else {
+        pickerPrompt.textContent = isFailedSaveQuit() ? "If you quit now, you may lose your latest progress." :
+            promptTitle && !isTextPrompt() ? context.prompt || "" : "";
+    }
     pickerPrompt.hidden = !pickerPrompt.textContent;
-    pickerWarning.textContent = mode === "confirm" ? context.castWarning || "" : "";
+    pickerWarning.textContent = mode === "confirm" && context.castWarning ?
+        `${context.castWarning}\nEven if you fail, you may become paralyzed and lose CON. CON loss can be permanent.` : "";
     pickerWarning.hidden = !pickerWarning.textContent;
     pickerToggle.setAttribute("aria-controls", trade ? "trade-details" :
         inspectingChoice ? "picker-description" : "picker-list");

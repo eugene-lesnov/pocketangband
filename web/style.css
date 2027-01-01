@@ -1584,6 +1584,8 @@ main.swipe-message-pause #message-pause:has(#paused-recall:not([hidden])) { heig
     .controls:has(> .key-panel:not([hidden])) #picker-prompt { padding-block: 0.25rem; line-height: 1.25; }
 }
 #picker .command-warning { border-top: var(--list-divider); }
+#picker-prompt:has(+ #picker-warning:not([hidden])) { flex: none; max-height: none; }
+.choosing .controls:has(#picker-warning:not([hidden])) { max-height: clamp(50%, 24rem, 90%); }
 #include-memory[aria-pressed="true"]::after,
 #actions-screen .setting-choices button[aria-pressed="true"]::after,
 #actions-screen [data-input="set-tiles"][aria-current="true"]::after {
@@ -1748,7 +1750,7 @@ main:has(#shortcut-sheet:not([hidden])) > #hud,
 }
 #pinned-shortcuts .shortcut-damage { order: 1; flex-basis: 100%; }
 #actions-screen .shortcut-run .shortcut-warning, #pinned-shortcuts .shortcut-warning,
-.action-buttons .shortcut-warning { color: var(--alert); }
+#picker-prompt .shortcut-warning, .action-buttons .shortcut-warning { color: var(--alert); }
 #actions-screen .shortcut-choice { overflow-wrap: anywhere; }
 #actions-screen.menu-rows .shortcut-option {
     display: flex;

@@ -356,8 +356,8 @@ void web_add_journal_message(const char *message)
 bool web_confirm_cast(struct command *cmd, const char *warning, const char *prompt)
 {
     message_add(warning, MSG_GENERIC);
-    web_set_aim_command(cmd);
     cast_warning = warning;
+    web_set_aim_command(cmd);
     bool confirmed = get_check(prompt);
     cast_warning = NULL;
     web_set_aim_command(NULL);
@@ -385,6 +385,10 @@ EM_JS(void, set_aim_command, (const char *name, int mana), {
     Module['aimCommand'] = name ? { name: UTF8ToString(name), mana } : undefined;
 });
 
+EM_JS(void, set_cast_confirmation, (const char *name, int mana, int sp, int fail, const char *damage, bool lethal), {
+    Module['aimCommand'] = { name: UTF8ToString(name), mana, sp, fail, damage: UTF8ToString(damage), lethal: !!lethal };
+});
+
 void web_set_aim_command(struct command *cmd)
 {
     char name[192];
@@ -401,6 +405,13 @@ void web_set_aim_command(struct command *cmd)
     }
     if (cmd->code == CMD_CAST && cmd_get_arg_choice(cmd, "spell", &index) == CMD_OK) {
         const struct class_spell *spell = spell_by_index(player, index);
+        if (cast_warning) {
+            char damage[80] = "";
+            int maximum = web_spell_cost(damage, sizeof(damage), spell);
+            set_cast_confirmation(spell->name, spell->smana, player->csp, spell_chance(index),
+                damage, maximum > 0 && maximum > player->chp);
+            return;
+        }
         my_strcpy(name, spell->name, sizeof(name));
         web_spell_cost(name, sizeof(name), spell);
         for (struct effect *e = spell->effect; e; e = effect_next(e)) {
