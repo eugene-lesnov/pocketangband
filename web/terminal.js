@@ -642,8 +642,7 @@ let journalExploreStop;
 let journalHistory = false;
 let journalTurnStart;
 let lastJournal;
-let journalShown = false;
-let journalAnimation;
+let promptAnimation;
 const preferencesKey = "__POCKETANGBAND_PROFILE__-touch";
 const preferences = loadPreferences();
 main.dataset.mapButtonSide = preferences.mapButtonSide;
@@ -2652,7 +2651,7 @@ function showMessagePause(data) {
     pausedText.hidden = !pausedRecall.hidden;
     continueMessage.setAttribute("aria-describedby", pausedRecall.hidden ? "paused-text" : "paused-message");
     cancelControlGesture();
-    cancelJournalAnimation();
+    cancelPromptAnimation();
     mapSwipeHint.classList.remove("visible");
     messagePause.hidden = false;
     updateDangerIndicator();
@@ -2705,47 +2704,37 @@ function setPromptText(element, text) {
     element.scrollTop = 0;
 }
 
-function cancelJournalAnimation() {
-    if (!journalAnimation) return;
-    journalAnimation.overlay.onfinish = null;
-    journalAnimation.overlay.cancel();
-    journalAnimation.slide.cancel();
-    journalAnimation = undefined;
+function cancelPromptAnimation() {
+    if (!promptAnimation) return;
+    promptAnimation.overlay.onfinish = null;
+    promptAnimation.overlay.cancel();
+    promptAnimation.slide.cancel();
+    promptAnimation = undefined;
 }
 
-function animateJournal(content, elapsed) {
-    const hiding = content === commandPrompt;
-    const timing = { duration: 150, easing: "ease-out", direction: hiding ? "reverse" : "normal", fill: "forwards" };
+function animatePromptExit() {
+    const timing = { duration: 150, easing: "ease-out", direction: "reverse", fill: "forwards" };
     const overlay = mapOverlay.animate([
         { opacity: 0, clipPath: "inset(14px 0 0)" },
         { opacity: 1, clipPath: "inset(0)" }
     ], timing);
-    const slide = content.animate([{ transform: "translateY(14px)" }, { transform: "none" }], timing);
-    if (elapsed != null) overlay.currentTime = slide.currentTime = timing.duration - elapsed;
-    journalAnimation = { overlay, slide };
+    const slide = commandPrompt.animate([{ transform: "translateY(14px)" }, { transform: "none" }], timing);
+    promptAnimation = { overlay, slide };
     overlay.onfinish = () => {
-        if (hiding) commandPrompt.hidden = true;
-        cancelJournalAnimation();
+        commandPrompt.hidden = true;
+        cancelPromptAnimation();
     };
 }
 
 function updateMapPrompt(commandText, hasMessages) {
     const onMap = playingGame && main.classList.contains("in-world");
-    if (!playingGame) journalShown = false;
     if (onMap && mode === "command" && !commandText && !hasMessages && !lastJournal &&
         !commandPrompt.hidden && saveStatus.hidden && !reducedMotion.matches) {
-        if (!journalAnimation) animateJournal(commandPrompt);
+        if (!promptAnimation) animatePromptExit();
         return;
     }
 
-    if (onMap && !journal.hidden && !journalShown) {
-        journalShown = true;
-        const elapsed = journalAnimation?.overlay.currentTime;
-        cancelJournalAnimation();
-        if (!reducedMotion.matches) animateJournal(messageRow, elapsed);
-    } else if (journal.hidden || !commandPrompt.hidden) {
-        cancelJournalAnimation();
-    }
+    cancelPromptAnimation();
     commandPrompt.hidden = !commandText;
     setPromptText(commandPrompt, commandText);
 }
