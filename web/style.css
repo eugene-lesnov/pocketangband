@@ -187,7 +187,7 @@ main:not(.starting) {
     height: 100dvh;
 }
 main > :not(.view) { flex: none; }
-main:not(.starting) .view { flex: 1; min-height: 7rem; }
+main:not(.starting) .view { flex: 1; min-height: min(7rem, 24dvh); }
 main:not(.starting) > .view:has(> .menu-screen:not([hidden])) { min-height: 0; }
 .view-bar, .picker-bar, #character-panel header {
     display: grid;
@@ -879,7 +879,7 @@ main.choosing .view:not(:has(:is(#message-row, #message-pause, #save-status):not
     grid-template-columns: minmax(0, 1fr);
     gap: 0.25rem;
     min-height: calc(44px + 0.375rem);
-    padding-block-start: calc(0.75rem + 1px);
+    padding-block-start: min(0.75rem + 1px, 14px);
 }
 .in-world.tiny-map:not(.compact-aim)[data-map-button-side="left"] #monster-health {
     padding-inline-start: calc(var(--tools-width, 232px) + 0.75rem);
@@ -889,7 +889,7 @@ main.choosing .view:not(:has(:is(#message-row, #message-pause, #save-status):not
 }
 :is(.in-world, .inspecting-map, .menu-open) #monster-name {
     margin: 0;
-    font-size: 0.9375rem;
+    font-size: min(0.9375rem, 6vw);
     font-weight: 550;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1516,7 +1516,7 @@ main:not(.in-world) #map-swipe-hint { display: none; }
     --overlay-limit: calc(5.5rem + 2px);
 }
 .in-world.short-map #map-overlay {
-    --overlay-limit: calc(100% - 44px - 4.5rem);
+    --overlay-limit: max(44px, 100% - 44px - min(4.5rem, 16dvh));
 }
 .in-world.tiny-map #map-overlay {
     --overlay-limit: max(44px, 100% - 44px - 2rem);
@@ -2301,11 +2301,11 @@ button kbd:not(.key-hint) {
     align-self: center;
     padding: 0.5rem;
 }
-#target-info { min-width: 0; overflow-wrap: anywhere; font-size: 0.875rem; line-height: 1.3; }
+#target-info { min-width: 0; overflow-wrap: anywhere; font-size: min(0.875rem, 6vw); line-height: 1.3; }
 #target-heading { text-wrap: balance; }
 #target-title:has(+ #target-prepared:not([hidden])) { margin-inline-end: 0.25rem; }
-#target-title { color: var(--accent); font-size: 0.875rem; font-weight: 600; }
-#target-prepared { color: var(--text); font-size: 0.9375rem; }
+#target-title { color: var(--accent); font-size: inherit; font-weight: 600; }
+#target-prepared { color: var(--text); font-size: min(0.9375rem, 6vw); }
 #target-description { color: var(--muted); }
 #target-navigation {
     display: grid;
@@ -2313,7 +2313,7 @@ button kbd:not(.key-hint) {
     width: 9.5rem;
     min-width: 0;
 }
-#target-navigation button { min-width: 44px; }
+#target-navigation button { min-width: 44px; font-size: min(0.875rem, 6vw); }
 #target-navigation #target-inspect { grid-area: 2 / 1 / 3 / -1; }
 #target-navigation :is(#aim-mode, #target-mode) { grid-area: 3 / 1 / 4 / -1; }
 #target-footer #look-center {
@@ -2333,12 +2333,12 @@ main:not(.in-world) #target-pad:has(#direction-pad:not([hidden])) { padding-bloc
 #target-footer { display: flex; }
 #target-footer > button { flex: 1; min-width: 0; padding-inline: 0.25rem; overflow-wrap: anywhere; }
 main.in-world.targeting-controls > .view {
-    --map-min-height: 7rem;
+    --map-min-height: min(7rem, 24dvh);
     min-height: min-content;
 }
 .in-world #target-info {
-    max-height: 5.5rem;
-    padding: 0.25rem var(--content-inset);
+    max-height: min(5.5rem, 18dvh);
+    padding: min(0.25rem, 1dvh) var(--content-inset);
     pointer-events: auto;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -2356,17 +2356,27 @@ main.targeting-controls .game-controls-row { display: none; }
 .in-world #target-pad:has(#target-navigation:not([hidden])) {
     gap: var(--panel-gap);
     > * { flex: 1; }
-    .direction-pad { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .direction-pad {
+        min-width: min(calc(3 * var(--button-min-height) + 2px), 100% - 2 * var(--button-min-height) - 1px - var(--panel-gap));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
 }
 #target-pad:has(#direction-pad[hidden]) { display: none; }
 @media (max-height: 680px) {
     .in-world.targeting-controls:has(#direction-pad:not([hidden])) {
         --swipe-action-height: 44px;
-        #target-info:has(#target-prepared[hidden]) { max-height: 4.25rem; }
+        #target-info:has(#target-prepared[hidden]) { max-height: min(4.25rem, 15dvh); }
     }
 }
+#target-pad :is(#target-navigation, .direction-pad) button:has(.key-hint) {
+    padding-block: 0;
+    row-gap: 1px;
+}
+#target-pad :is(.direction-pad button, #previous-target, #next-target) { font-size: min(1.25rem, 22px); }
+:is(#target-pad, #target-footer) button .key-hint { font-size: min(0.6875rem, 12px); }
+#target-footer button { font-size: min(0.875rem, 5.5vw); }
 .in-world #target-controls > #keyboard { margin: 0; }
-main.in-world.compact-aim > .view { --map-min-height: 6rem; }
+main.in-world.compact-aim > .view { --map-min-height: min(6rem, 20dvh); }
 .compact-aim #keyboard {
     --map-button-size: 44px;
     --map-button-background: var(--button);
@@ -2479,8 +2489,11 @@ main:has(#option-digits:not([hidden])) #store-more { display: none !important; }
 
 .key-panel { display: grid; }
 .keyboard-row { display: flex; gap: 1px; }
-.keyboard-row button { font-size: 1rem; flex: 1; min-width: 0; padding-inline: 0; }
-.keyboard-utility-row button { background: var(--pressed); font-size: 0.875rem; }
+.keyboard-row button { font-size: min(1rem, 6vw); flex: 1; min-width: 0; padding-inline: 0; }
+.keyboard-utility-row button { background: var(--pressed); font-size: min(0.875rem, 5vw); }
+#keyboard button[data-key="Tab"] { flex-grow: 1.4; }
+#keyboard-utilities button { font-size: min(0.875rem, 6vw); }
+.compact-aim #keyboard .keyboard-utility-row button { font-size: min(0.875rem, 4vw); }
 .keyboard-row .space-key { flex: 1.5; }
 .keyboard-utility-row button { min-width: min(44px, 15%); }
 :is(.keyboard-row, #keyboard-utilities) button[aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 -2px; }
