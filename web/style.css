@@ -729,14 +729,6 @@ dt { color: var(--muted); }
     }
 
 }
-#monster-health:enabled::after {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-end: 0.75rem;
-    margin-block: auto;
-    color: var(--accent);
-    pointer-events: none;
-}
 #monster-health:enabled:active, #expand-monster:enabled:active { background: var(--pressed); }
 #monster-name { display: block; margin-bottom: 0.25rem; overflow-wrap: anywhere; font: 0.8125rem/1.2 system-ui, sans-serif; }
 #monster-name .visible-list-symbol { margin-inline-end: var(--overlay-inset); vertical-align: top; }
@@ -839,7 +831,7 @@ main.choosing .view:not(:has(:is(#message-row, #message-pause, #save-status):not
     gap: 0.25rem;
     inset: 0 0 auto;
     min-height: 44px;
-    padding: 0.5rem 2rem 0.5rem var(--content-inset);
+    padding: 0.5rem var(--content-inset);
     min-width: 0;
     width: 100%;
     border-radius: var(--panel-radius);
@@ -863,10 +855,7 @@ main.choosing .view:not(:has(:is(#message-row, #message-pause, #save-status):not
     padding-inline-start: calc(var(--tools-width, 232px) + 0.75rem);
 }
 .in-world.tiny-map:not(.compact-aim)[data-map-button-side="right"] #monster-health {
-    --tools-space: calc(var(--tools-width, 232px) + 0.75rem);
-    padding-inline-end: var(--tools-space);
-    &:enabled { padding-inline-end: calc(var(--tools-space) + 1.5rem); }
-    &:enabled::after { inset-inline-end: calc(var(--tools-space) + 0.5rem); }
+    padding-inline-end: calc(var(--tools-width, 232px) + 0.75rem);
 }
 :is(.in-world, .inspecting-map) #monster-name {
     margin: 0;
@@ -1825,7 +1814,6 @@ h2 > .visible-list-symbol.term-tile { align-self: center; }
 }
 :is(#picker-toggle, #inspection-toggle, #hero-actions, #store-more, #open-shortcuts)[aria-expanded]::after,
 :is(.defense-rows button, .equipment-card button, .visible-list-entry)[aria-expanded]::after,
-#monster-health:enabled::after,
 details > summary::after {
     content: "";
     width: 0.55rem;
