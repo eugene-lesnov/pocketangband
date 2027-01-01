@@ -2150,7 +2150,8 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: minmax(var(--swipe-play-height), auto);
-    min-height: min-content;
+    min-height: calc(2 * var(--swipe-play-height));
+    max-height: 30dvh;
 }
 #pinned-shortcuts:has(> button:only-child) {
     align-content: center;
@@ -2158,7 +2159,9 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 }
 #pinned-shortcuts button + button { border-top: var(--list-divider); padding-bottom: 10px; }
 #pinned-shortcuts button {
-    overflow: hidden;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
     min-width: 0;
     min-height: var(--swipe-play-height);
     padding: 0.25rem;
