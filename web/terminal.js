@@ -758,6 +758,7 @@ function draw() {
                 view.gridElement.classList.toggle("tiles",
                     Boolean(graphicsModes.get(source.graphicsMode)?.atlas && source.terrainAttributes));
             }
+            if (graphicsChanged || view.zoomPending) updateMapScale(view);
             updateViewZoom(view);
             const restore = view.restoreCamera;
             view.restoreCamera = undefined;
@@ -966,6 +967,37 @@ function centerCell(view, cell, companion, keepVisible) {
     viewport.scrollTop += bounds.top - area.top - viewport.clientTop + y * cellHeight - area.height / 2;
 }
 
+function regularMap() {
+    return mode === "command" && !openPanel && !context.mapCell && !mapDirectionAction &&
+        keyboard.hidden && picker.hidden && messagePause.hidden && saveStatus.hidden &&
+        main.classList.contains("compact-controls");
+}
+
+function updateMapScale(view) {
+    view.zoomPending = true;
+    if (!regularMap() || view.fit) return;
+    view.zoomPending = false;
+    if (view.manualZoom) return;
+    const { viewport, gridElement, grid } = view;
+    const tiles = gridElement.classList.contains("tiles");
+    const width = viewport.clientWidth;
+    const height = viewport.clientHeight - journal.offsetHeight - mapEffects.offsetHeight;
+    const previous = view.zoomLayout;
+    const font = getComputedStyle(document.documentElement).fontSize;
+    if (previous && previous.tiles === tiles && previous.font === font &&
+        Math.abs(previous.width - width) < 8 && Math.abs(previous.height - height) < 48) return;
+    view.zoomLayout = { width, height, tiles, font };
+    const scale = Number(viewport.style.getPropertyValue("--zoom")) || 1;
+    const cellWidth = gridElement.offsetWidth / grid.columns / scale;
+    const cellHeight = gridElement.offsetHeight / grid.rows / scale;
+    const columns = tiles ? 17 : 30;
+    const rows = tiles ? 14 : 16;
+    const limit = Math.min(width / (columns * cellWidth), height / (rows * cellHeight));
+    const next = limit >= 1.25 ? defaultZoom : mapScales.indexOf(limit >= 1 ? 1 : 0.875);
+    if (next !== zoomIndex(view)) centerPending = true;
+    view.zoom = next;
+}
+
 function zoomIndex(view) {
     return view.zoom ?? defaultZoom;
 }
@@ -1088,6 +1120,7 @@ function changeZoom(step, point) {
         }
         activeView.fit = false;
         activeView.zoom = next;
+        if (activeView === views.map && regularMap()) activeView.manualZoom = true;
         recenterView();
     }
     return false;
@@ -8252,7 +8285,15 @@ viewResize.observe(mapOverlay);
 viewResize.observe(mapEffects);
 viewResize.observe(monsterHealth);
 let mapHiddenByList = false;
+let mapScaleTimer;
 const mapResize = new ResizeObserver((entries) => {
+    if (entries.some(entry => entry.target === document.documentElement)) {
+        clearTimeout(mapScaleTimer);
+        mapScaleTimer = setTimeout(() => {
+            views.map.zoomPending = true;
+            if (activeView === views.map) draw();
+        }, 200);
+    }
     const grid = entries.find(entry => entry.target === views.map.gridElement);
     if (grid) {
         const returning = mapHiddenByList;
