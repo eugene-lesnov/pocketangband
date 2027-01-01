@@ -2339,7 +2339,7 @@ function updateTargetControls(disabled, active) {
 
 function updatePromptControls(disabled, stopVisible) {
     nameFields.disabled = textFields.disabled = disabled;
-    setActions(quantity, mode === "quantity" && (!context.trade || context.trade.maximum > 1), disabled);
+    setActions(quantity, mode === "quantity" && !context.trade?.fixed, disabled);
     setActions(optionDigits, mode === "option-number", disabled);
     setActions(rest, mode === "rest" && !stopVisible, disabled);
 }
@@ -3519,16 +3519,17 @@ function renderPicker() {
     renderMenu(menu, inspectingChoice ? context.detail : undefined);
     tradeDetails.hidden = !trade?.description?.codepoints.length;
     renderDescription(tradeDetails.lastElementChild, trade?.description ?? "");
-    tradeQuantityLabel.hidden = trade ? trade.maximum <= 1 : !context.quantity?.verb;
+    tradeQuantityLabel.hidden = trade ? trade.fixed : !context.quantity?.verb;
     tradeQuantityLabel.textContent = tradeQuantityLabel.hidden ? "" : trade ? context.prompt :
         `${context.quantity.verb || "Choose"} how many? (max ${context.quantity.maximum})`;
     tradeSummary.classList.toggle("invalid", context.quantity?.valid === false || !!trade && !trade.amount);
-    tradeSummary.hidden = !trade || (trade.amount > 0 && trade.price < 0);
+    tradeSummary.hidden = !trade || (trade.amount > 0 && trade.price < 0 && trade.verb !== "Give");
     if (context.quantity?.valid === false) {
         tradeSummary.hidden = false;
         tradeSummary.textContent = `Enter a quantity from 0 to ${context.quantity.maximum}.`;
     } else if (!tradeSummary.hidden) {
         if (!trade.amount) tradeSummary.textContent = `Enter a quantity from 1 to ${trade.maximum}.`;
+        else if (trade.verb === "Give") tradeSummary.textContent = "You receive no gold.";
         else {
             const balanceLabel = trade.verb === "Buy" ? "Gold Remaining after purchase" :
                 trade.verb === "Sell" ? "Gold Remaining after sale" : "Gold Remaining";
@@ -3536,7 +3537,7 @@ function renderPicker() {
             tradeSummary.textContent = `${balanceLabel}: ${balance} au`;
         }
     }
-    editValue.hidden = isTextPrompt() || (trade && trade.maximum <= 1) || context.value === undefined;
+    editValue.hidden = isTextPrompt() || trade?.fixed || context.value === undefined;
     if (!editValue.hidden) {
         const value = mode === "rest" ? restLabels.get(context.value.trim()) ?? context.value :
             mode === "quantity" && !trade && context.value === "*" ? "All" : context.value;
@@ -4365,7 +4366,7 @@ function sendInput(input) {
     if (context.quantity?.valid === false && input.type === "key" && input.code === keyCode("Enter")) return false;
     if (context.trade && input.type === "key") {
         if (input.code === keyCode("Enter") && !context.trade.amount) return false;
-        if (context.trade.maximum <= 1 && ![keyCode("Enter"), keyCode("Escape")].includes(input.code)) return false;
+        if (context.trade.fixed && ![keyCode("Enter"), keyCode("Escape")].includes(input.code)) return false;
     }
     if (context.birthStats) {
         if (input.type === "key" && input.code === keyCode("Enter")) {

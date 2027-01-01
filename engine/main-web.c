@@ -474,6 +474,7 @@ struct web_store_trade {
     const char *verb;
     int stock_index;
     int maximum;
+    bool all;
 };
 
 static const struct web_store_trade *current_trade;
@@ -555,14 +556,14 @@ int web_get_quantity(const char *prompt, int maximum)
     return amount;
 }
 
-int web_store_quantity(struct store *store, struct object *item, int stock_index, bool single)
+int web_store_quantity(struct store *store, struct object *item, int stock_index, bool fixed)
 {
     bool from_stock = stock_index >= 0;
     bool home = store->feat == FEAT_HOME;
     const char *verb = from_stock ? (home ? "Take" : "Buy") :
         home ? "Stash" : OPT(player, birth_no_selling) ? "Give" : "Sell";
-    struct web_store_trade trade = { store, item, verb, stock_index, item->number };
-    if (from_stock) trade.maximum = stock_limit(&trade, single);
+    struct web_store_trade trade = { store, item, verb, stock_index, item->number, !from_stock && fixed };
+    if (from_stock) trade.maximum = stock_limit(&trade, fixed);
     if (!trade.maximum) return 0;
     int owned = from_stock && (home || object_flavor_is_aware(item)) ? find_inven(item) : 0;
     char prompt[80], value[8] = "1";
@@ -570,11 +571,13 @@ int web_store_quantity(struct store *store, struct object *item, int stock_index
         owned ? format(" (you have %d)", owned) : "", trade.maximum);
 
     enum web_input_mode previous = web_set_input_mode(WEB_INPUT_QUANTITY);
+    if (trade.all) my_strcpy(value, "*", sizeof(value));
     current_trade = &trade;
     bool entered = get_string(prompt, value, sizeof(value));
     current_trade = NULL;
     web_set_input_mode(previous);
-    return entered ? MAX(0, quantity_amount(value, trade.maximum, false)) : 0;
+    if (!entered) return 0;
+    return trade.all ? trade.maximum : MAX(0, quantity_amount(value, trade.maximum, false));
 }
 
 EM_JS(void, set_edit_value, (const char *value, int cursor, bool initial), {
@@ -586,9 +589,9 @@ EM_JS(void, set_quantity_limit, (int maximum, bool valid, const char *verb), {
 });
 
 EM_JS(void, set_trade_quote, (const char *verb, const char *item, int maximum, int amount,
-        int price, int gold, bool usable, int stock_index), {
+        int price, int gold, bool usable, int stock_index, bool fixed), {
     Module['inputContext'].trade = { verb: UTF8ToString(verb), item: UTF8ToString(item), maximum, amount,
-        price, gold, usable: !!usable, stockIndex: stock_index };
+        price, gold, usable: !!usable, stockIndex: stock_index, fixed: !!fixed };
 });
 
 EM_JS(void, add_inscription_details, (const char *scope, const char *type, bool wearable, bool equipped,
@@ -819,7 +822,7 @@ void web_set_edit_value(const char *value, int cursor, bool initial)
 
     bool home = trade->store->feat == FEAT_HOME;
     bool buying = trade->stock_index >= 0 && !home;
-    int amount = MAX(0, quantity_amount(value, trade->maximum, false));
+    int amount = trade->all ? trade->maximum : MAX(0, quantity_amount(value, trade->maximum, false));
     struct object part = { 0 };
     char name[512];
     object_copy_amt(&part, trade->item, amount ? amount : 1);
@@ -827,7 +830,8 @@ void web_set_edit_value(const char *value, int cursor, bool initial)
     bool selling = trade->stock_index < 0 && !home && !OPT(player, birth_no_selling);
     int price = buying || selling ? price_item(trade->store, &part, selling, part.number) : -1;
     bool usable = !buying || !tval_is_book_k(part.kind) || obj_can_browse(&part);
-    set_trade_quote(trade->verb, name, trade->maximum, amount, price, player->au, usable, trade->stock_index);
+    set_trade_quote(trade->verb, name, trade->maximum, amount, price, player->au, usable, trade->stock_index,
+        trade->all || trade->maximum == 1);
     object_wipe(&part);
     if (initial && !buying) {
         textblock *tb = object_info(trade->item, OINFO_NONE);
