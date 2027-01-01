@@ -102,12 +102,13 @@ export class ExploreCamera {
         this.button.hidden = true;
     }
 
-    update(view, discoveries) {
+    update(view, discoveries, mapArea) {
         const { viewport, gridElement, grid } = view;
         const origin = viewport.getBoundingClientRect();
         const surface = gridElement.getBoundingClientRect();
         const width = surface.width / grid.columns, height = surface.height / grid.rows;
-        const screen = rect(0, 0, viewport.clientWidth, viewport.clientHeight);
+        const area = mapArea(origin);
+        const screen = rect(0, Math.ceil(area.top - origin.top), viewport.clientWidth, Math.floor(area.bottom - origin.top));
         const boxes = this.controls.filter(control => !control.hidden).map(control => {
             const box = control.getBoundingClientRect();
             return rect(Math.floor(box.left - origin.left), Math.floor(box.top - origin.top),
@@ -125,10 +126,10 @@ export class ExploreCamera {
         const focus = lastIndex < 0 ? cells : [hero, marks[lastIndex]];
         if (!this.framed && focus.some(cell => !visible(cell, screen, boxes))) {
             const marginX = Math.ceil(width), marginY = Math.ceil(height);
-            const padded = rect(marginX, marginY, screen.right - marginX, screen.bottom - marginY);
+            const padded = rect(marginX, screen.top + marginY, screen.right - marginX, screen.bottom - marginY);
             const beforeX = viewport.scrollLeft, beforeY = viewport.scrollTop;
             const limits = rect(beforeX + screen.right - viewport.scrollWidth,
-                beforeY + screen.bottom - viewport.scrollHeight, beforeX, beforeY);
+                beforeY + viewport.clientHeight - viewport.scrollHeight, beforeX, beforeY);
             const frame = targets => nearestOffset(targets, padded, boxes, limits) ??
                 nearestOffset(targets, screen, boxes, limits);
             const offset = frame(focus) ?? (lastIndex < 0 ? nearestOffset([hero], screen, boxes, limits) :

@@ -195,7 +195,7 @@ const mapSwipeLabel = document.querySelector("#map-swipe-label");
 const mapSwipeHint = document.querySelector("#map-swipe-hint");
 const mapSwipeOrigin = document.querySelector("#map-swipe-origin");
 const exploreCamera = new ExploreCamera(discoveryArrow,
-    [mapEffects, monsterHealth, mapOverlay, zoom, mapKeyboardToggle, openMenu, openMapLists], draw);
+    [zoom, mapKeyboardToggle, openMenu, openMapLists], draw);
 const stopAction = document.querySelector("#stop-action");
 const exploreAction = document.querySelector("#explore-action");
 const nearest = document.querySelector("#nearest");
@@ -781,7 +781,7 @@ function draw() {
                     inspectionCell && reading ? player : undefined, inspectionCell && !reading);
             }
             lookZoomAnchor = undefined;
-            if (!view.fit && showDiscoveries && discoveries?.size) exploreCamera.update(view, discoveries);
+            if (!view.fit && showDiscoveries && discoveries?.size) exploreCamera.update(view, discoveries, mapArea);
             else discoveryArrow.hidden = true;
             if (!view.fit && steadyMap) {
                 const tracked = !aimCell && showDiscoveries && !discoveries?.size && !monsterHealth.hidden ?
@@ -849,7 +849,7 @@ function mapArea(screen) {
         top += parseFloat(style.marginBlockStart) + parseFloat(style.getPropertyValue("--indicator-max-width"));
     }
     const row = mapOverlay.getBoundingClientRect();
-    const bottom = row.height ? Math.min(screen.bottom, row.top) : screen.bottom;
+    const bottom = row.height ? Math.min(screen.bottom, row.top - parseFloat(getComputedStyle(main).gap)) : screen.bottom;
     return bottom > top + 2 ? { top, controlsBottom, bottom, height: bottom - top } : screen;
 }
 
@@ -887,7 +887,7 @@ function keepMapPosition(view, player, target, tracked, reset) {
             const margin = (mapDirectionAction || isGridDirection()) && end - start >= 3 * size ? size : 0;
             return Math.max(start + margin - first * size, Math.min(origin, end - margin - (last + 1) * size));
         };
-        const bottom = Math.max(area.top + height, area.bottom);
+        const bottom = Math.max(area.top + height, Math.floor(area.bottom));
         const fitView = resized || changed;
         let x = fitView && target ? fit(anchor.x, screen.left, screen.right, width, player.x, target.x) : anchor.x;
         let y = fitView && (target || anchor.playerVisible) ?
@@ -1010,7 +1010,7 @@ function updateMapScale(view) {
     const rows = tiles ? 14 : 16;
     const gap = parseFloat(getComputedStyle(main).gap);
     const effects = parseFloat(getComputedStyle(mapEffects).minHeight);
-    const available = viewport.clientHeight - mapOverlay.offsetHeight - effects - gap -
+    const available = viewport.clientHeight - mapOverlay.offsetHeight - effects - 2 * gap -
         parseFloat(getComputedStyle(mapDanger).getPropertyValue("--indicator-max-width"));
     const limit = Math.min(width / (columns * cellWidth), available / (rows * cellHeight));
     const next = limit >= 1.25 ? defaultZoom : mapScales.indexOf(limit >= 1 ? 1 : 0.875);
