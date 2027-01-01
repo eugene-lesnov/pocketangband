@@ -3439,10 +3439,10 @@ main.picker-expanded .controls, main.stat-method .controls {
 }
 #journal-dialog::backdrop, #monster-dialog::backdrop { background: rgb(0 0 0 / 20%); }
 #recent-messages { height: 6lh; max-height: calc(100% - 0.625rem); }
-#journal-dialog.show-effects #recent-messages { height: auto; max-height: min(6lh, 100% - 0.625rem); line-height: 1.55; }
+#journal-dialog.show-effects #recent-messages { align-self: stretch; height: auto; max-height: 6lh; line-height: 1.55; }
 #journal-dialog.show-effects #recent-messages > span { display: block; }
 @media (max-height: 640px) {
-    #journal-dialog.show-effects #recent-messages { max-height: min(3lh, 100% - 0.625rem); }
+    #journal-dialog.show-effects #recent-messages { max-height: 3lh; }
 }
 #recent-messages, #monster-description {
     margin: 0.5rem var(--content-inset) 0.125rem;
