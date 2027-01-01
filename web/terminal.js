@@ -619,7 +619,7 @@ let loadingTiles;
 let backgroundSaveRequested = false;
 let drawPending = false;
 let centerPending = false;
-let cameraBeforeTarget;
+let savedMapCamera;
 let lookZoomAnchor;
 let keyboardOpen = false;
 let keyboardLayer = 0;
@@ -761,6 +761,7 @@ function draw() {
                 view.gridElement.classList.toggle("tiles",
                     Boolean(graphicsModes.get(source.graphicsMode)?.atlas && source.terrainAttributes));
             }
+            if (savedMapCamera && regularMap()) restoreMapCamera();
             if (graphicsChanged || view.zoomPending) updateMapScale(view);
             updateViewZoom(view);
             const restore = view.restoreCamera;
@@ -1128,6 +1129,8 @@ function changeZoom(step, point) {
     const levels = activeView === views.terminal ? scales : mapScales;
     const minimum = canFit && activeView !== views.map ? levels.findIndex((scale) => scale > activeView.fitScale) : 0;
     const index = fitted ? minimum - 1 : zoomIndex(activeView);
+    const rememberZoom = activeView === views.map && regularMap();
+    if (activeView === views.map && !rememberZoom) saveMapCamera();
     if (canFit && index + step < minimum) {
         activeView.fit = true;
         activeView.viewport.scrollTo(0, 0);
@@ -1141,7 +1144,7 @@ function changeZoom(step, point) {
         }
         activeView.fit = false;
         activeView.zoom = next;
-        if (activeView === views.map && regularMap()) {
+        if (rememberZoom) {
             preferences[zoomPreference()] = levels[next];
             savePreferences();
         }
@@ -3019,19 +3022,27 @@ function mapCameraPosition() {
     return { x, y, playerVisible };
 }
 
+function saveMapCamera() {
+    savedMapCamera ??= { zoom: views.map.zoom, fit: views.map.fit,
+        position: mapCameraPosition(), player: views.map.frame?.player };
+}
+
+function restoreMapCamera() {
+    const { zoom, fit, position, player } = savedMapCamera;
+    Object.assign(views.map, { zoom, fit });
+    if (playingGame && player && player.x === world?.x && player.y === world.y && player.depth === world.depth)
+        views.map.restoreCamera = position;
+    savedMapCamera = lookZoomAnchor = undefined;
+    centerPending = true;
+}
+
 function updateView(state = world, region = views.target.crop, returningToTarget = false) {
     const previousSpeed = world?.speed;
     world = state;
     if (isTargeting() || isGridDirection()) {
-        cameraBeforeTarget ??= { zoom: views.map.zoom, fit: views.map.fit,
-            position: mapCameraPosition(), player: views.map.frame?.player };
-    } else if (cameraBeforeTarget && (mode === "command" || !playingGame)) {
-        const { zoom, fit, position, player } = cameraBeforeTarget;
-        Object.assign(views.map, { zoom, fit });
-        if (playingGame && player && player.x === world?.x && player.y === world.y && player.depth === world.depth)
-            views.map.restoreCamera = position;
-        cameraBeforeTarget = lookZoomAnchor = undefined;
-        centerPending = true;
+        saveMapCamera();
+    } else if (savedMapCamera && (mode === "command" || !playingGame)) {
+        restoreMapCamera();
     }
     updateMenuSheet();
     if (!world?.mapStatus?.discoveries?.cells.size) exploreCamera.reset();
