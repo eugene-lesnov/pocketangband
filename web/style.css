@@ -150,7 +150,7 @@ body { margin: 0; }
     -webkit-touch-callout: default;
 }
 main, #message-dialog {
-    --hud-height: max(64px, 4rem);
+    --hud-height: clamp(64px, 4rem, 25vw);
     --play-top: max(var(--panel-gap), env(safe-area-inset-top));
     --play-bottom: max(var(--panel-gap), env(safe-area-inset-bottom));
     --play-left: max(var(--panel-gap), env(safe-area-inset-left));
@@ -294,7 +294,7 @@ main.licenses { --panel-gap: 0.625rem; height: auto; line-height: 1.55; overflow
     align-items: center;
     min-height: var(--hud-height);
     padding-inline: var(--hud-inset);
-    gap: 5px 0.5rem;
+    gap: 5px min(0.5rem, 2.5vw);
     padding-block: 0.375rem;
     color: var(--text);
     background: var(--panel);
@@ -328,7 +328,7 @@ main.licenses { --panel-gap: 0.625rem; height: auto; line-height: 1.55; overflow
 }
 #hud .vital-stat { display: flex; align-items: baseline; gap: 0.25em; }
 #hud .vital-stat strong { font-size: 0.8125rem; }
-#hud .vital-value { flex-wrap: wrap; }
+#hud .vital-value { flex-wrap: wrap; white-space: normal; row-gap: 0; }
 #hud :is(#hp-value, #sp-value) > :first-child { font-size: 1.125em; }
 #hud-tabs button, #character-name-edit {
     padding: 0;
@@ -533,6 +533,11 @@ main:has(#character-panel:not([hidden])) #hud-character-level { color: var(--lev
 @container hud (max-width: 19rem) {
     #hud-level, #hud .vital-stats { gap: 0.25rem; }
     #hud-details { font-size: 0.75rem; }
+}
+@container hud (width < 16rem) {
+    #hud .vital-stats { flex-direction: column; align-items: end; gap: 0; }
+    #hud :is(.vital-value, .vital-stat, .vital-stat strong) { font-size: min(0.75rem, 6cqw); }
+    #hud-level { font-size: min(0.75rem, 6cqw); }
 }
 @media (max-height: 880px) {
     #character-panel header:has(form:not([hidden])) { padding-block: 0; }
