@@ -7863,10 +7863,12 @@ function positionJournalDialog() {
     const rect = (collapseEffects.hidden ? journal : mapEffects).getBoundingClientRect();
     journalDialog.style.left = rect.left + "px";
     journalDialog.style.width = rect.width + "px";
-    updateJournalScroll();
     const top = visualViewport?.offsetTop ?? 0;
     const bottom = top + (visualViewport?.height ?? innerHeight);
+    journalDialog.style.maxHeight = (collapseEffects.hidden ? Math.min(rect.bottom, bottom) - top :
+        bottom - Math.max(rect.top, top)) + "px";
     const height = journalDialog.getBoundingClientRect().height;
+    updateJournalScroll();
     const anchor = collapseEffects.hidden ? rect.bottom - height : rect.top;
     journalDialog.style.top = Math.max(top, Math.min(anchor, bottom - height)) + "px";
     journalDialog.style.setProperty("--journal-preview-height", rect.height + "px");
