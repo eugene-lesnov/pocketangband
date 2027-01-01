@@ -40,16 +40,10 @@
                     </span>
                 </span>
             </div>
-            <div id="hud-status" role="group" aria-label="Effects">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M2 12h5l3-8 4 16 3-8h5"/>
-                </svg>
-                <span id="hud-effects"></span><span id="hud-more"></span>
-            </div>
             <span id="hud-level">
                 <span id="depth"></span>
                 <span id="hud-cell"></span>
+                <span id="hud-traps" hidden></span>
                 <span id="level-feeling" role="img" hidden>LF: <span id="feeling-danger"></span>–<span id="feeling-treasure"></span></span>
                 <span id="speed" hidden></span>
                 <span id="hud-cell-light"></span>
@@ -196,9 +190,6 @@
                 <span id="monster-name"></span>
                 <span class="monster-health-bar" aria-hidden="true"></span>
             </button>
-            <div id="pinned-lists" hidden>
-                <button id="monster-summary" type="button" data-key="[" aria-controls="visible-list-screen"></button>
-            </div>
             <div id="actions-screen" role="group" class="menu-screen menu-rows" aria-labelledby="view-title" tabindex="-1" inert hidden>
                 <div id="map-info-actions">
                     <button id="info-character" type="button" aria-controls="character-screen">
@@ -409,6 +400,9 @@
             <div id="map-overlay">
                 <p id="save-status" class="status" role="status" hidden></p>
                 <p id="command-prompt" hidden></p>
+                <button id="map-effects" type="button" aria-haspopup="dialog" aria-controls="journal-dialog" hidden>
+                    <span id="effect-preview" aria-live="polite"></span><span id="effect-more"></span>
+                </button>
                 <div id="message-row" hidden>
                     <span id="journal" hidden>
                         <span class="journal-preview">
@@ -438,13 +432,6 @@
                 <header class="view-bar">
                     <h2 id="inspection-title"></h2>
                     <button id="monster-sort" type="button" data-key="x" aria-pressed="false" hidden>Sort by exp</button>
-                    <button id="pin-monsters" type="button" class="list-pin" data-input="pin-monsters" hidden>
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M7 3h10v2l-2 1v5l3 3v2H6v-2l3-3V6L7 5Z"/>
-                            <path d="M12 16v6"/>
-                        </svg>
-                    </button>
                     <button id="inspection-toggle" type="button" aria-expanded="false" disabled hidden></button>
                 </header>
                 <div id="visible-list-screen" class="menu-screen detail-text visible-list" tabindex="0" hidden></div>
@@ -612,6 +599,12 @@
     <dialog id="journal-dialog" aria-labelledby="journal-dialog-title">
         <header class="view-bar">
             <h2 id="journal-dialog-title">Recent messages</h2>
+            <button id="collapse-effects" type="button" aria-label="Collapse effects" hidden>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6"/>
+                </svg>
+            </button>
             <button id="expand-journal" type="button" aria-label="Message recall" title="Message recall"
                 aria-haspopup="dialog" aria-controls="message-dialog">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"

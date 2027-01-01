@@ -51,11 +51,12 @@ const zoomIn = document.querySelector("#zoom-in");
 const hud = document.querySelector("#hud");
 const vitals = document.querySelector("#vitals");
 const hudCharacter = document.querySelector("#hud-character");
-const hudStatus = document.querySelector("#hud-status");
+const mapEffects = document.querySelector("#map-effects");
 const vitalValues = document.querySelector("#hud-vitals");
 const hudCharacterLevel = document.querySelector("#hud-character-level");
-const hudEffects = document.querySelector("#hud-effects");
-const hudMore = document.querySelector("#hud-more");
+const effectPreview = document.querySelector("#effect-preview");
+const effectMore = document.querySelector("#effect-more");
+const hudTraps = document.querySelector("#hud-traps");
 const hudCell = document.querySelector("#hud-cell");
 const hudCellLight = document.querySelector("#hud-cell-light");
 const characterPanel = document.querySelector("#character-panel");
@@ -76,9 +77,6 @@ const acValue = document.querySelector("#ac-value");
 const speed = document.querySelector("#speed");
 const monsterHealth = document.querySelector("#monster-health");
 const monsterName = document.querySelector("#monster-name");
-const pinnedLists = document.querySelector("#pinned-lists");
-const monsterSummary = document.querySelector("#monster-summary");
-const pinMonsters = document.querySelector("#pin-monsters");
 const monsterBar = monsterHealth.querySelector(".monster-health-bar");
 const monsterSegments = Array.from({ length: 10 }, () => document.createElement("span"));
 monsterBar.append(...monsterSegments);
@@ -195,7 +193,7 @@ const mapSwipeLabel = document.querySelector("#map-swipe-label");
 const mapSwipeHint = document.querySelector("#map-swipe-hint");
 const mapSwipeOrigin = document.querySelector("#map-swipe-origin");
 const exploreCamera = new ExploreCamera(discoveryArrow,
-    [monsterHealth, pinnedLists, mapOverlay, zoom, mapKeyboardToggle, openMenu, openMapLists], draw);
+    [monsterHealth, mapOverlay, zoom, mapKeyboardToggle, openMenu, openMapLists], draw);
 const stopAction = document.querySelector("#stop-action");
 const exploreAction = document.querySelector("#explore-action");
 const nearest = document.querySelector("#nearest");
@@ -222,6 +220,9 @@ const commandPrompt = document.querySelector("#command-prompt");
 const pickerPrompt = document.querySelector("#picker-prompt");
 const pickerWarning = document.querySelector("#picker-warning");
 const journalDialog = document.querySelector("#journal-dialog");
+const journalDialogTitle = document.querySelector("#journal-dialog-title");
+const expandJournal = document.querySelector("#expand-journal");
+const collapseEffects = document.querySelector("#collapse-effects");
 const recentMessages = document.querySelector("#recent-messages");
 const journalScrollThumb = document.querySelector("#journal-scroll-thumb");
 const messageDialog = document.querySelector("#message-dialog");
@@ -661,7 +662,7 @@ for (const saved of Object.values(preferences.shortcuts)) {
 function loadPreferences() {
     const defaults = {
         mapButtonSide: "left", runDistance: defaultRunDistance, tiles: 0, lastSave: "",
-        useCategories: {}, shortcuts: {}, expandedMenus: {}, monsterListPinned: false,
+        useCategories: {}, shortcuts: {}, expandedMenus: {},
     };
     try {
         const saved = JSON.parse(localStorage.getItem(preferencesKey));
@@ -672,6 +673,7 @@ function loadPreferences() {
         delete saved.leftHanded;
         delete saved.fastAim;
         delete saved.tapToMove;
+        delete saved.monsterListPinned;
         for (const [key, fallback] of Object.entries(defaults)) {
             if (typeof saved[key] !== typeof fallback) saved[key] = fallback;
         }
@@ -703,7 +705,6 @@ function draw() {
     requestAnimationFrame(() => {
         drawPending = false;
         const view = activeView;
-        updatePinnedLists();
         const showDiscoveries = view === views.map && !view.viewport.hidden && mode === "command" &&
             request !== undefined && !exploring && !context.mapCell && picker.hidden && mapLists.hidden &&
             messagePause.hidden;
@@ -773,8 +774,7 @@ function draw() {
             if (!view.fit && showDiscoveries && discoveries?.size) exploreCamera.update(view, discoveries);
             else discoveryArrow.hidden = true;
             if (!view.fit && steadyMap) {
-                const tracked = !aimCell && (showDiscoveries || !pinnedLists.hidden) &&
-                    !discoveries?.size && !monsterHealth.hidden ?
+                const tracked = !aimCell && showDiscoveries && !discoveries?.size && !monsterHealth.hidden ?
                     world?.monsterHealth?.cell : undefined;
                 keepMapPosition(view, player, aimCell, tracked, recenter || frameStop);
             } else if (!view.fit && player && inspectionCell && context.sortByExp !== undefined) {
@@ -824,7 +824,6 @@ function draw() {
 
 function mapArea(screen) {
     let top = screen.top;
-    if (!pinnedLists.hidden) top = Math.max(top, pinnedLists.getBoundingClientRect().bottom);
     if (!monsterHealth.hidden) top = Math.max(top, monsterHealth.getBoundingClientRect().bottom);
     if (main.classList.contains("short-map") && main.classList.contains("in-world") && zoom.parentElement === viewBar)
         top = Math.max(top, viewBar.getBoundingClientRect().bottom);
@@ -875,14 +874,6 @@ function keepMapPosition(view, player, target, tracked, reset) {
                     right: Math.ceil(left + width), bottom: Math.ceil(top + height) };
             };
             const limits = { left: screen.left, top: area.top, right: screen.right, bottom };
-            if (tracked && !pinnedLists.hidden && anchor.playerVisible && (!panned || resized)) {
-                const monster = cell(tracked);
-                if (monster.left < screen.right && monster.right > screen.left &&
-                        monster.top < area.top && monster.bottom > screen.top &&
-                        (Math.abs(player.y - tracked.y) + 1) * height <= area.height) {
-                    y = fit(y, area.top, bottom, height, player.y, tracked.y);
-                }
-            }
             const controls = [zoom, openMapLists, openMenu, mapKeyboardToggle];
             const selected = selectedMapCell();
             if (selected) controls.push(mapCellActions);
@@ -1080,80 +1071,6 @@ function changeZoom(step, point) {
     return false;
 }
 
-let summarySource, renderedSummary;
-
-function renderMonsterSummary(sections) {
-    if (sections === summarySource) return;
-    summarySource = sections;
-    const key = JSON.stringify(sections);
-    if (key === renderedSummary) return;
-    renderedSummary = key;
-    monsterSummary.replaceChildren(...sections.map(({ heading, name, sleep, remaining, color, visual }) => {
-        const section = document.createElement("span");
-        const title = document.createElement("span");
-        title.textContent = visual ? heading.replace(/:$/, "") : heading;
-        section.append(title);
-        if (!visual) {
-            title.style.color = gameTextColor(color);
-            return section;
-        }
-        const entry = document.createElement("span");
-        entry.className = "summary-entry";
-        const label = document.createElement("span");
-        label.textContent = name;
-        entry.style.color = gameTextColor(color);
-        entry.append(menuSymbol(visual), label, sleep);
-        if (remaining) {
-            const more = document.createElement("strong");
-            more.textContent = "+" + remaining;
-            entry.append(more);
-        }
-        section.append(entry);
-        return section;
-    }));
-    monsterSummary.setAttribute("aria-label", "Open Monster list. " + sections.map(
-        ({ heading, name, sleep }) => name ? heading + " " + name + sleep : heading).join(". "));
-}
-
-function updatePinnedLists() {
-    const sections = preferences.monsterListPinned && world?.monsterSummary;
-    if (!sections?.length && pinnedLists.hidden && !renderedSummary) return;
-    if (!sections?.length || activeView !== views.map || activeView.viewport.hidden || mode !== "command" ||
-        !context.worldView || world.quickActions?.commanding || running || !stopAction.hidden ||
-        !messagePause.hidden || (openPanel && !isShortcutPanel()) || mapDirectionAction || selectedMapCell() ||
-        !picker.hidden || !unavailableScreen.hidden || stopped) {
-        pinnedLists.hidden = true;
-        if (!sections?.length && renderedSummary) {
-            summarySource = renderedSummary = undefined;
-            monsterSummary.replaceChildren();
-            monsterSummary.removeAttribute("aria-label");
-        }
-        return;
-    }
-    monsterSummary.disabled = saving || deletingSave || applyingUpdate || !mapLists.hidden || keyboardOpen || playerSheetOpen();
-    renderMonsterSummary(sections);
-    positionPinnedLists();
-}
-
-function positionPinnedLists() {
-    const screen = activeView.viewport.getBoundingClientRect();
-    const tools = viewBar.getBoundingClientRect();
-    const short = main.classList.contains("short-map");
-    const health = monsterHealth.getBoundingClientRect();
-    const top = Math.max(screen.top, short ? tools.bottom : 0, health.bottom);
-    const overlay = mapOverlay.getBoundingClientRect();
-    const bottom = overlay.height ? Math.min(screen.bottom, overlay.top) : screen.bottom;
-    const available = bottom - top;
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    pinnedLists.hidden = available < 8 * rem;
-    if (pinnedLists.hidden) return;
-    pinnedLists.style.setProperty("--list-offset", Math.ceil(top - screen.top) + "px");
-    const compact = bottom - screen.top < 27 * rem && monsterSummary.childElementCount > 1;
-    monsterSummary.classList.toggle("counts-only", compact);
-    const beside = !short && tools.height && tools.top < pinnedLists.getBoundingClientRect().bottom + 4;
-    pinnedLists.classList.toggle("beside-tools", !!beside);
-}
-
 function renderMonsterHealth(health) {
     monsterHealth.hidden = hud.hidden || !characterPanel.hidden || context.sortByExp !== undefined || !health?.name;
     if (monsterHealth.hidden) return;
@@ -1181,33 +1098,44 @@ function statusLabel(tag, { label, group, color, critical }, text = label) {
     return item;
 }
 
-let hudConditions = [];
+let mapConditions = [];
+let mapEffectsFit = true;
 
-function fitHudEffects() {
-    if (!hudEffects.clientWidth) return;
-    const visible = hudConditions.slice(0, 3).map(effect => statusLabel("span", effect));
-    hudEffects.replaceChildren(...visible);
+function fitMapEffects() {
+    if (!effectPreview.clientWidth) return;
+    const visible = mapConditions.slice(0, 5).map(effect => statusLabel("span", effect));
+    effectPreview.replaceChildren(...visible);
     const updateCount = () => {
-        const more = hudConditions.length - hudEffects.childElementCount;
-        hudMore.textContent = more ? `+${more}` : "";
+        const more = mapConditions.length - effectPreview.childElementCount;
+        effectMore.textContent = more ? `+${more}` : "";
     };
     updateCount();
-    while (hudEffects.childElementCount > 1 && hudEffects.scrollWidth > hudEffects.clientWidth + 1) {
-        hudEffects.lastElementChild.remove();
+    while (effectPreview.childElementCount > 1 && effectPreview.scrollWidth > effectPreview.clientWidth + 1) {
+        effectPreview.lastElementChild.remove();
         updateCount();
     }
 }
 
-new ResizeObserver(fitHudEffects).observe(hudStatus);
+new ResizeObserver(fitMapEffects).observe(mapEffects);
 
-function renderHudEffects(conditions) {
-    const entries = [...conditions].sort((a, b) => b.hudPriority - a.hudPriority);
-    if (entries.length === hudConditions.length && entries.every(({ label, color, group, critical }, i) =>
-        label === hudConditions[i].label && color === hudConditions[i].color &&
-        group === hudConditions[i].group && critical === hudConditions[i].critical)) return;
-    hudConditions = entries;
-    hudStatus.setAttribute("aria-label", ["Effects", ...entries.map(effect => effect.label)].join(", "));
-    fitHudEffects();
+function updateMapEffects() {
+    const hidden = !mapConditions.length || hud.hidden || !main.classList.contains("compact-controls") ||
+        !main.classList.contains("in-world") || !mapEffectsFit ||
+        !messagePause.hidden || !commandPrompt.hidden || !saveStatus.hidden || !!selectedMapCell() || !!mapDirectionAction;
+    if (mapEffects.hidden !== hidden) mapEffects.hidden = hidden;
+    if (hidden && journalDialog.open && !collapseEffects.hidden) journalDialog.close();
+}
+
+function renderMapEffects(conditions) {
+    const entries = conditions.filter(effect => !effect.terrain).sort((a, b) => b.hudPriority - a.hudPriority);
+    if (entries.length === mapConditions.length && entries.every(({ label, fullLabel, color, group, critical }, i) =>
+        label === mapConditions[i].label && fullLabel === mapConditions[i].fullLabel && color === mapConditions[i].color &&
+        group === mapConditions[i].group && critical === mapConditions[i].critical)) return;
+    mapConditions = entries;
+    mapEffects.setAttribute("aria-label", ["Effects", ...entries.map(effect => effect.fullLabel ?? effect.label)].join(", "));
+    updateMapEffects();
+    fitMapEffects();
+    if (journalDialog.open && !collapseEffects.hidden) renderExpandedEffects();
 }
 
 function selectHudSection(button) {
@@ -1252,7 +1180,13 @@ function renderHudSummary(state, previousSpeed) {
         clearTimeout(speedHighlightTimer);
         speedHighlightTimer = setTimeout(() => hud.classList.remove("speed-changed"), 1200);
     }
-    renderHudEffects(state.conditions);
+    const traps = state.conditions.find(effect => effect.terrain);
+    hudTraps.hidden = !traps;
+    if (traps) {
+        hudTraps.textContent = traps.label;
+        hudTraps.style.color = gameTextColor(traps.color);
+    }
+    renderMapEffects(state.conditions);
 }
 
 function renderWorld(state, previousSpeed) {
@@ -1990,6 +1924,7 @@ function updateControls() {
     updateSwipeActions(disabled);
     updatePickerOverflow();
     updateMapSwipeControls();
+    updateMapEffects();
 }
 
 function updateSwipeActions(disabled = request === undefined || saving || deletingSave || stopped || applyingUpdate) {
@@ -2023,7 +1958,7 @@ function updateMenuControls(disabled, choosing, showKeyboard) {
     if (mode !== undefined && mode !== "save-slots") transferStatus.hidden = true;
     pickerToggle.disabled = disabled || !choosing;
     inspectionToggle.disabled = disabled;
-    pinMonsters.disabled = monsterSort.disabled = disabled;
+    monsterSort.disabled = disabled;
     monsterSort.setAttribute("aria-pressed", String(!!context.sortByExp));
 
     terminalKeys.classList.toggle("options-controls", Boolean(menu?.options));
@@ -2073,6 +2008,7 @@ function updateMapControls(disabled, showKeyboard, stopVisible) {
     setActions(standStillAction, showQuickActions || showPlayActions, disabled || stopVisible);
     const playerMenu = inspectingCell && context.mapCell.here && !commanding;
     const commandsDisabled = disabled || stopVisible || playerMenu || isShortcutPanel();
+    mapEffects.disabled = commandsDisabled;
     updateControlPages(showQuickActions, commandsDisabled);
     setActions(heroActions, showQuickActions, disabled || stopVisible || !context.worldView);
     setActions(repeatAction, showQuickActions, commandsDisabled);
@@ -2678,6 +2614,7 @@ function showMessagePause(data) {
     cancelJournalAnimation();
     mapSwipeHint.classList.remove("visible");
     messagePause.hidden = false;
+    updateMapEffects();
     updateSwipeActions();
     if (pausedRecall.hidden) {
         pausedText.textContent = terminalLine(0).replace(/\s*-more-\s*$/, "");
@@ -2803,11 +2740,12 @@ function updatePrompt() {
         !hasMessages || (isChoosing() && journalHistory);
     messageRow.hidden = journal.hidden;
     updateMapPrompt(showCommand ? commandText : "", hasMessages);
+    updateMapEffects();
     const expandable = canExpandJournal();
     messageRecall.setAttribute("aria-controls", expandable ? "journal-dialog" : "message-dialog");
     messageRecall.title = expandable ? "Recent messages" : "Message recall";
     messageRecall.setAttribute("aria-label", messageRecall.title);
-    if (!expandable) journalDialog.close();
+    if (!expandable && collapseEffects.hidden) journalDialog.close();
     if (journal.hidden && commandPrompt.hidden && messageDialog.open && messageRecallInput === undefined &&
         openPanel !== "menu") messageDialog.close();
 }
@@ -2840,7 +2778,7 @@ function renderJournal() {
     let entries = journalEntries ?? [];
     if (reason && !entries.includes(reason)) entries = [reason, ...entries];
     renderJournalPreview(journal, entries, { reason, history: journalHistory, turnStart: journalTurnStart });
-    if (journalDialog.open) {
+    if (journalDialog.open && collapseEffects.hidden) {
         const start = journalHistory ? Infinity : journalTurnStart ?? 0;
         recentMessages.replaceChildren(...entries.map(entry => mapMessageRow(entry, (entry.id ?? 1) <= start)));
         recentMessages.scrollTop = recentMessages.scrollHeight;
@@ -3182,7 +3120,7 @@ function controlsHelp() {
             "Open Menu → Character to review your character, change your name or save a character dump.",
             "Choose the Effects tab to review your active effects."],
         ["Monsters & items",
-            "Tap the eye icon to open the Monster list or Item list. In the Monster list, tap the pin to show or hide a summary on the map. Tap Sort by exp to sort by experience.",
+            "Tap the eye icon to open the Monster list or Item list. In the Monster list, tap Sort by exp to sort by experience.",
             "Tap an entry with a known location to center the map on it. When available, choose Details to inspect it or “Walk to” to follow a route there."],
         ["Menus & navigation",
             "Tap the three horizontal lines to open Menu. Tap a map message to see recent messages. Tap the expand icon or choose Message recall from Menu. Use the magnifying glass in Message recall or Knowledge to search.",
@@ -3320,7 +3258,7 @@ function updateDetailsScreen() {
     if (!detailsScreen.hidden) renderItemDescription(detailsScreen, detail);
     listDetailsScreen.hidden = !reading;
     visibleListScreen.hidden = !list || reading;
-    pinMonsters.hidden = monsterSort.hidden = visibleListScreen.hidden || sortByExp === undefined;
+    monsterSort.hidden = visibleListScreen.hidden || sortByExp === undefined;
     if (visibleListScreen.hidden && listDetailsScreen.hidden) {
         if (!inspectionPanel.hidden) closeInspectionPanel();
         return;
@@ -3685,7 +3623,6 @@ function handleWorkerMessage({ data }) {
                     stopTimer = setTimeout(() => {
                         stopAction.hidden = false;
                         updateControls();
-                        if (!pinnedLists.hidden) draw();
                     }, 150);
                 }
                 if (data.world) refreshWorldDuringCommand(data.world);
@@ -4066,12 +4003,7 @@ function handleWorkerMessage({ data }) {
             }
             if (commandOrigin && (mode === "command" || !playingGame)) {
                 if (playingGame && commandOrigin.back) {
-                    if (commandOrigin.summary) {
-                        requestAnimationFrame(() => {
-                            if (request === data.request && mode === "command")
-                                (pinnedLists.hidden ? openMapLists : monsterSummary).focus({ preventScroll: true });
-                        });
-                    } else if (commandOrigin.listButton) {
+                    if (commandOrigin.listButton) {
                         setMapListsOpen(true);
                         commandOrigin.listButton.focus({ preventScroll: true });
                     } else {
@@ -5121,17 +5053,6 @@ main.addEventListener("click", (event) => {
     if (!button || button.matches(":disabled, [aria-disabled=true]:not([data-shortcut])") || button.closest("[inert]") || (event.detail !== 0 &&
         (buttonPress?.button !== button || buttonPress.request !== request))) return;
 
-    if (button === pinMonsters) {
-        if (request === undefined || button.hidden || inspectionPanel.hidden) return;
-        preferences.monsterListPinned = !preferences.monsterListPinned;
-        savePreferences();
-        updateMonsterPin();
-        if (world) delete world.monsterSummary;
-        worker.postMessage({ type: "pin-monsters", pinned: preferences.monsterListPinned });
-        return;
-    }
-    if (button === monsterSummary && (request === undefined || mode !== "command" || pinnedLists.hidden ||
-        !mapSwipeEnabled() || multiTouch)) return;
     if (button.hasAttribute("data-shortcut")) {
         const fromList = actionsScreen.contains(button);
         if (request === undefined || mode !== "command" || !world?.quickActions || world.quickActions.commanding ||
@@ -5189,7 +5110,7 @@ main.addEventListener("click", (event) => {
     if (button.dataset.knowledge) input.code = keyCode("~");
     if (input.type === "key" && mode === "command" &&
             (playKeys.contains(button) || padActions.contains(button) || mapCellActions.contains(button) ||
-                actionsScreen.contains(button) || mapLists.contains(button) || button === monsterSummary)) {
+                actionsScreen.contains(button) || mapLists.contains(button))) {
         input.command = true;
     }
     if (input.type === "knowledge-section") {
@@ -5286,7 +5207,6 @@ main.addEventListener("click", (event) => {
     if (menu?.search && input.type === "menu-row") knowledgeScroll = pageList.scrollArea.scrollTop;
     if (input.type === "store-action") input.row = menuCursor;
     if (!sendInput(input)) return;
-    if (button === monsterSummary) commandOrigin = { summary: true };
     if (button.hasAttribute("data-shortcut") && event.detail) shortcutTap = { x: event.clientX, y: event.clientY, time: event.timeStamp };
     if (button.classList.contains("menu-link") || (openPanel === "commands" && key === "Enter")) {
         menuSection = { panel: openPanel, key, knowledge: button.dataset.knowledge, scroll: actionsScreen.scrollTop, scrolls: new Map() };
@@ -5545,15 +5465,6 @@ mapListActions.replaceChildren(...visibleListCommands.map(([key, announcement, ,
     addMenuShortcut(button, key);
     return button;
 }));
-
-updateMonsterPin();
-
-function updateMonsterPin() {
-    const pinned = preferences.monsterListPinned;
-    pinMonsters.setAttribute("aria-pressed", String(pinned));
-    pinMonsters.title = pinned ? "Unpin Monster list" : "Pin Monster list";
-    pinMonsters.setAttribute("aria-label", pinMonsters.title);
-}
 
 for (const button of document.querySelectorAll(
     "#play-keys [data-key], #pad-actions [data-key], #target-navigation [data-key], #terminal-keys [data-key], " +
@@ -7701,6 +7612,7 @@ function updateJournalScroll() {
     updateScrollThumb(recentMessages, journalScrollThumb);
 }
 recentMessages.addEventListener("scroll", updateJournalScroll);
+new ResizeObserver(positionJournalDialog).observe(recentMessages);
 
 let monsterRecallRequest = 0;
 let monsterTap;
@@ -7782,15 +7694,6 @@ function openMonsterRecall() {
 
 for (const surface of [monsterHealth, monsterDialog]) {
     surface.addEventListener("pointerdown", event => {
-        if (surface === monsterHealth) {
-            const name = monsterName.getBoundingClientRect();
-            const bar = monsterBar.getBoundingClientRect();
-            if (event.clientY < name.top || event.clientY > Math.max(name.bottom, bar.bottom) ||
-                event.clientX < Math.min(name.left, bar.left) || event.clientX > Math.max(name.right, bar.right)) {
-                monsterTap = undefined;
-                return;
-            }
-        }
         monsterTap = event.isPrimary && event.button === 0 ? {
             request, pointer: event.pointerId, button: event.target.closest("button"),
             x: event.clientX, y: event.clientY, time: event.timeStamp,
@@ -7830,9 +7733,10 @@ visualViewport?.addEventListener("resize", positionMonsterDialog);
 
 function positionJournalDialog() {
     if (!journalDialog.open) return;
-    const rect = journal.getBoundingClientRect();
+    const rect = (collapseEffects.hidden ? journal : mapEffects).getBoundingClientRect();
     journalDialog.style.left = rect.left + "px";
     journalDialog.style.width = rect.width + "px";
+    updateJournalScroll();
     const top = visualViewport?.offsetTop ?? 0;
     const bottom = top + (visualViewport?.height ?? innerHeight);
     const height = journalDialog.getBoundingClientRect().height;
@@ -7840,11 +7744,30 @@ function positionJournalDialog() {
     journalDialog.style.setProperty("--journal-preview-height", rect.height + "px");
 }
 
-messageRecall.addEventListener("click", () => {
-    if (!canExpandJournal()) return openMessageRecall();
+function renderExpandedEffects() {
+    recentMessages.replaceChildren(...mapConditions.map(effect => {
+        const name = effect.fullLabel;
+        return statusLabel("span", effect, name ? name[0].toUpperCase() + name.slice(1) : effect.label);
+    }));
+    recentMessages.scrollTop = 0;
+    positionJournalDialog();
+}
+
+function showJournalDialog(effects) {
+    journalDialog.classList.toggle("show-effects", effects);
+    journalDialogTitle.textContent = effects ? "Effects" : "Recent messages";
+    expandJournal.hidden = effects;
+    collapseEffects.hidden = !effects;
     journalDialog.showModal();
+    if (effects) return renderExpandedEffects();
     positionJournalDialog();
     renderJournal();
+}
+
+bindMapControl(mapEffects, () => showJournalDialog(true));
+messageRecall.addEventListener("click", () => {
+    if (!canExpandJournal()) return openMessageRecall();
+    showJournalDialog(false);
 });
 let journalTap;
 journalDialog.addEventListener("pointerdown", event => {
@@ -8243,10 +8166,14 @@ const viewResize = new ResizeObserver((entries) => {
     if (activeView.viewport.hidden || !entries.some(({ target }) => target === activeView.viewport ||
         (activeView !== views.terminal &&
             (target === viewBar || target === monsterHealth || target === mapOverlay)))) return;
-    const height = activeView.viewport.clientHeight;
+    const effectsHeight = mapEffects.hidden ? 0 : mapEffects.offsetHeight + parseFloat(getComputedStyle(mapOverlay).rowGap);
+    const height = activeView.viewport.clientHeight - effectsHeight;
     const fontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
     main.classList.toggle("short-map", height < (main.classList.contains("in-world") ? 232 + 7 * fontSize : 244));
-    const tiny = main.classList.toggle("tiny-map", height < 44 + 9 * fontSize);
+    const tinyHeight = 44 + 9 * fontSize;
+    const tiny = main.classList.toggle("tiny-map", height < tinyHeight);
+    mapEffectsFit = mainView.clientHeight >= tinyHeight;
+    updateMapEffects();
     if (tiny) monsterHealth.style.setProperty("--tools-width", `${viewBar.offsetWidth}px`);
     if (activeView === views.map && (inspectionPanel.hidden ||
         (context.sortByExp !== undefined && !context.listSelection?.cell))) draw();
@@ -8577,7 +8504,6 @@ async function start() {
         const workerURL = new URL("./engine-worker.js", import.meta.url);
         if (preferences.lastSave) workerURL.searchParams.set("slot", preferences.lastSave);
         worker = new Worker(workerURL, { type: "module" });
-        if (preferences.monsterListPinned) worker.postMessage({ type: "pin-monsters", pinned: true });
         worker.addEventListener("message", handleWorkerMessage);
         worker.addEventListener("error", (event) => {
             console.error(event.message);
