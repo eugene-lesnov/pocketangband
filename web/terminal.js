@@ -2897,31 +2897,19 @@ function mapMessageRow(entry, muted, stop = false) {
 }
 
 function renderMapMessages(latest, entries, reason, turnStart) {
-    const current = entries.filter(entry => (entry.id ?? 1) > turnStart);
-    const newest = entries.at(-1);
-    const previous = current.filter(entry => entry !== newest);
-    const important = previous.find(entry => entry.text === "You have won the game!") ||
-        previous.findLast(entry => entry.warning) ||
-        previous.findLast(entry => entry === reason || entry.exploreStop) ||
-        previous.findLast(entry => entry.recovery) || previous.findLast(entry => entry.attack) ||
-        previous.findLast(entry => entry.incomingHit);
-
     const style = getComputedStyle(latest);
     const lines = Number(style.getPropertyValue("--journal-lines"));
-    const preview = entries.slice(-lines);
-    if (important && !preview.includes(important)) preview[0] = important;
-    const rows = preview.map(entry => mapMessageRow(entry, !current.includes(entry), entry === reason));
+    const rows = entries.slice(-lines).map(entry => mapMessageRow(entry, (entry.id ?? 1) <= turnStart, entry === reason));
     latest.replaceChildren(...rows);
     const lineHeight = parseFloat(style.lineHeight);
     const heights = rows.map(row => Math.max(1, Math.round(row.getBoundingClientRect().height / lineHeight)));
-    const firstRequired = important === preview[0] ? 0 : Math.max(0, rows.length - 2);
     let remaining = lines;
     for (let i = rows.length - 1; i >= 0; i--) {
         if (!remaining) {
             rows[i].remove();
             continue;
         }
-        const reserve = Math.max(0, i - firstRequired);
+        const reserve = i === rows.length - 1 && i > 0 ? 1 : 0;
         const used = Math.min(heights[i], remaining - reserve);
         rows[i].style.setProperty("--journal-lines", used);
         remaining -= used;
